@@ -1,0 +1,35 @@
+﻿BREAK POINT   /   CENTRE COURT
+Windows x64 • Direct3D 11
+
+Extract the complete folder, keep the files together and run BreakPoint.exe.
+This standalone game does not use a browser or need an installed Unity Editor.
+It requires Windows x64 with Direct3D 11 feature level 11.0 and .NET Framework 4.8.
+It is a locally built unsigned application.
+
+Start with the keyboard or an Xbox-compatible gamepad. Use Up and Down to choose a row,
+Left and Right to change it. Press Enter or A to play. F1 opens the controls.
+
+Player 1        Arrows move or aim. Space serves and drives, X slices, C lobs, V drops.
+Player 2        WASD moves or aims. F serves and drives, G slices, H lobs, J drops.
+Controller      Left stick moves or aims. A serves and drives, X slices, Y lobs, B drops.
+
+Hold a shot to chase the ball. Aim toward an open side. Release the serve in the green zone.
+Run forward between shots to take a volley. Try a lob when the opponent comes to the net.
+
+T opens Stroke Studio from the menu. Change sides with Tab. Press B to switch preview
+camera and Space for half speed. Edit the serve, forehand, backhand, handedness, footwork
+and kit independently for each side. The four athletes and their motions are original.
+Real names select estimated skill ratings only.
+
+B / right bumper       Match camera
+R / View               Slow-motion replay
+Esc / Start            Pause or resume
+Q                      Return to menu while paused
+M                      Mute or unmute
+F11                    Borderless fullscreen
+Esc from main menu     Quit
+
+Quick 7 and First to 10 require a two-point margin. Local 2P uses Quick 7 scoring.
+Tour Cup runs four Quick 7 matches. Short Set is first to three games with advantage
+scoring and a tiebreak at 2–2. Settings and scores last for this session.
+

@@ -1,8 +1,48 @@
-﻿# Break Point | Championship Edition
+# Break Point | Centre Court
 
-A Windows arcade tennis prototype and a separate Unity 6.3 HDRP project for native development. The native project is an initial port. Its scene code has not been compiled or run in Unity.
+## Windows desktop edition
 
-## Play the current game
+The playable desktop game is a 64-bit Windows application with a C# simulation and a C++ Direct3D 11 renderer. It uses neither a web browser nor an installed game editor. The Unity project shares its C# rally code. The desktop edition is a playable development build with original, stylized athletes. It does not include licensed professional likenesses or captured signature motions.
+
+Extract CentreCourt-Windows.zip and run CentreCourt/BreakPoint.exe. Keep the renderer, shader, ratings and geometry in that directory. The build is unsigned. See [controls and game modes](native/PLAY.txt). Press F1 for controls, T for Stroke Studio, F11 for fullscreen and Enter to play.
+
+### Build Windows x64
+
+Use Windows, Visual Studio 2022 with the Desktop development with C++ workload and Windows SDK, .NET Framework 4.8 and Node.js 20+. Run these commands from the repository root in a Visual Studio x64 developer command prompt.
+
+```bat
+node tools\run.js --motion
+native\build.cmd
+dist\Court\BreakPoint.exe
+```
+
+The first step bakes four original athletes, 226 pose samples per athlete and three sets of venue markings. Re-run it after editing the procedural models. No network or npm dependencies are required. The build script uses Visual Studio Community if it runs outside a configured developer prompt.
+
+The game uses a 120 Hz simulation, GPU shadows, replay, an animated technique preview, day and night sessions, three surfaces, four opponent levels and keyboard or XInput control. Native motion banks are build products. Unity uses a smaller 64-sample set. The two editions have separate renderers and menus.
+
+### Verification
+
+Run the following from PowerShell in the repository root after the native build. The graphics checks initialize a real D3D11 device. The second test uses a hidden window. Neither checks controller hardware or perceived frame pacing.
+
+```powershell
+Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait
+Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--check-window' -WindowStyle Hidden -Wait
+Get-Content .\dist\Court\verify.log, .\dist\Court\window-test.log
+foreach ($name in 'Scenarios','Balance','SimulationTest') {
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:dist\$name.exe" Unity\Assets\Scripts\Rally.cs "tests\$name.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Compile failure' }
+    & ".\dist\$name.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Simulation failure' }
+}
+```
+
+The match suite covers 240 combinations of mode, difficulty, surface and technique. Balance compares scripted play down the middle and alternating corners. SimulationTest runs one match per roster entry.
+
+## Portable prototype and Unity project
+
+The portable prototype is also available. The instructions below describe the portable build and the separate Unity port. Unity Editor project integration still requires validation in an installed and licensed editor.
+
+### Play the portable game
 
 Open BreakPointChampionship.exe on Windows or open BreakPointChampionship.html in a WebGL 2 browser. The launcher writes its embedded HTML to LocalAppData/BreakPointChampionshipArcade and opens Microsoft Edge in app mode. It falls back to the default browser when Edge is unavailable. The game runs offline.
 

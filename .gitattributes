@@ -1,0 +1,6 @@
+﻿* text=auto
+*.bytes binary
+*.cs text eol=lf
+*.js text eol=lf
+*.meta text eol=lf
+*.json text eol=lf

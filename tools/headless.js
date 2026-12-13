@@ -1,0 +1,1 @@
+﻿const innerWidth=1440,innerHeight=900,requestAnimationFrame=()=>{},Option=function(){},els={},ctxMock=new Proxy({},{get:(_,k)=>k==='bufferData'?((_,v)=>{if(!v.every(Number.isFinite))throw Error('Invalid mesh')}):()=>true}),el=()=>({style:{},add(){},append(){},getContext(){return ctxMock},selectedIndex:0}),document={createElement:el,getElementById:id=>els[id]??=el()}

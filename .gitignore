@@ -1,0 +1,11 @@
+﻿dist/
+Unity/[Ll]ibrary/
+Unity/[Tt]emp/
+Unity/[Oo]bj/
+Unity/[Ll]ogs/
+Unity/[Uu]serSettings/
+Unity/[Bb]uild*/
+Unity/*.csproj
+Unity/*.sln
+.vs/
+.DS_Store

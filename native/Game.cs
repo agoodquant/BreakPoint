@@ -119,6 +119,7 @@ namespace BreakPoint
                 else if(y>=265&&y<661&&x<660){category=(y-265)/66;if(category<3)stroke=category;StudioKey(x<250?Keys.Left:Keys.Right);}
                 return;
             }
+            if(x>=1280&&x<1541&&y>=40&&y<92&&ChangeScreen!=null){ChangeScreen();return;}
             if(y>827&&x>378){Command(Keys.F1);return;}
             if(y>155&&y<236&&x>450&&x<660){Command(Keys.T);return;}
             if(x>700)return;

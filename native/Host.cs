@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -56,23 +56,25 @@ namespace BreakPoint
     Game g;
     Rectangle saved;
     bool fullscreen;
-    public TennisWindow(){
+    public TennisWindow(bool startFull=true){
         Text="Break Point  /  Centre Court";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.FixedSingle;
-        MaximizeBox=false;
+        MaximizeBox=true;
         int w=Math.Min(1600,Math.Min(Screen.PrimaryScreen.WorkingArea.Width-60,(Screen.PrimaryScreen.WorkingArea.Height-96)*16/9));
         ClientSize=new Size(w,w*9/16);KeyPreview=true;BackColor=Color.FromArgb(5,13,25);
         SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque|ControlStyles.UserPaint,true);
         Shown+=delegate{
+            if(startFull)ToggleScreen();
             GPU.Check(GPU.Init(Handle,1920,1080));g=new Game(false);
+            g.Fullscreen=fullscreen;
+            g.ChangeScreen=ToggleScreen;
             Application.Idle+=OnIdle;
         };
         FormClosed+=delegate{Application.Idle-=OnIdle;};
         KeyDown+=(o,e)=>{
             if(g==null)return;
-            if(e.KeyCode==Keys.F11&&!g.Down(Keys.F11)) ToggleScreen();
             if(g.keys.Add(e.KeyCode))g.Command(e.KeyCode);
             e.Handled=true;
         };
@@ -88,13 +90,31 @@ namespace BreakPoint
         }
         return base.IsInputKey(keyData);
     }
+    protected override void WndProc(ref Message m){
+        const int WM_SYSCOMMAND=0x112, SC_MAXIMIZE=0xf030, WM_KEYDOWN=0x100, WM_SYSKEYDOWN=0x104;
+        if(m.Msg==WM_SYSCOMMAND && (m.WParam.ToInt64()&0xfff0)==SC_MAXIMIZE){
+            if(!fullscreen)ToggleScreen();
+            return;
+        }
+        if(m.Msg==WM_KEYDOWN || m.Msg==WM_SYSKEYDOWN){
+            var key=(Keys)m.WParam.ToInt32();
+            long flags=m.LParam.ToInt64();
+            if(key==Keys.F11 || (key==Keys.Enter && (flags & (1L<<29))!=0)){
+                if((flags & (1L<<30))==0)ToggleScreen();
+                return;
+            }
+        }
+        base.WndProc(ref m);
+    }
     void ToggleScreen(){
         if(!fullscreen){
             saved=Bounds;
             var monitor=Screen.FromControl(this);
+            WindowState=FormWindowState.Normal;
             FormBorderStyle=FormBorderStyle.None;Bounds=monitor.Bounds;
         }else{FormBorderStyle=FormBorderStyle.FixedSingle;Bounds=saved;}
         fullscreen=!fullscreen;
+        if(g!=null){g.Fullscreen=fullscreen;}
     }
     readonly Stopwatch timer=Stopwatch.StartNew();
     double last;
@@ -116,13 +136,29 @@ namespace BreakPoint
             if(test){
                 if(args[0]=="--verify") Game.Verify();
                 else {
-                    using(var probe=new Form()){
-                        probe.ClientSize=new Size(1280,720);
+                    SetProcessDPIAware();
+                    using(var probe=new TennisWindow(false)){
                         GPU.Check(GPU.Init(probe.Handle,1280,720));
                         var client=new Game(true);
+                        probe.g=client;
+                        client.ChangeScreen=probe.ToggleScreen;
+                        var original=probe.Bounds;
+                        var monitor=Screen.FromControl(probe).Bounds;
+                        foreach(var msg in new[]{Message.Create(probe.Handle,0x112,(IntPtr)0xf030,IntPtr.Zero),
+                            Message.Create(probe.Handle,0x104,(IntPtr)13,(IntPtr)(1<<29)),
+                            Message.Create(probe.Handle,0x100,(IntPtr)122,IntPtr.Zero)}){
+                            var input=msg;
+                            probe.WndProc(ref input);
+                            if(!probe.fullscreen||probe.ClientRectangle.Size!=monitor.Size||probe.Bounds!=monitor||probe.Handle!=msg.HWnd)
+                                throw new Exception("Fullscreen failed: "+probe.Bounds+" expected "+monitor);
+                            client.Draw();
+                            client.Click(1400,60);
+                            if(probe.fullscreen||probe.Bounds!=original)throw new Exception("Window restore failed");
+                        }
+                        probe.ToggleScreen();
                         client.Draw();client.Command(Keys.Enter);client.keys.Add(Keys.Space);
                         for(int i=0;i<20;i++){client.Update(.05f);client.Draw();}
-                        File.WriteAllText("window-test.log","Presented menu and match frames to a Windows swap chain.");
+                        File.WriteAllText("window-test.log","Maximize, Alt+Enter, F11, menu restore and match presentation passed at "+monitor.Size);
                     }
                 }
                 return 0;
@@ -130,7 +166,7 @@ namespace BreakPoint
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-            Application.Run(new TennisWindow());return 0;
+            Application.Run(new TennisWindow(Array.IndexOf(args,"--windowed")<0));return 0;
         }catch(Exception ex){
             if(test)File.WriteAllText("verify.log",ex.ToString());
             else MessageBox.Show(ex.Message,"Break Point",MessageBoxButtons.OK,MessageBoxIcon.Error);

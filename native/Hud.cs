@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Text;
 using System.Drawing.Drawing2D;
@@ -36,12 +36,17 @@ namespace BreakPoint
             g.FillPolygon(b,new[]{new Point(x,y),new Point(x+9,y),new Point(x,y+19),new Point(x-9,y+19)});
     }
     int RowY(int i){return i<2?242+i*98:446+(i-2)*69;}
+    public Action ChangeScreen;
+    bool full;
+    public bool Fullscreen {get{return full;} set{full=value;dirty=true;}}
     void Menu(){
         using(var gradient=new LinearGradientBrush(new Rectangle(0,0,980,900),Col(Ink),Col(Ink,0),0f)){
             gradient.InterpolationColors=new ColorBlend{Positions=new float[]{0,.51f,.72f,1},Colors=new[]{Col(0x04111d),Col(0x061322,251),Col(0x081629,211),Col(0x061324,0)}};
             g.FillRectangle(gradient,0,0,979,900);
         }
         if(lab){DrawStudio();return;}
+        Fill(1280,40,261,52,Ink,230);
+        Text(Fullscreen?"F11    EXIT FULLSCREEN":"F11    FULLSCREEN",1410,53,18,Lime,false,true,1);
         for(int i=0;i<3;i++)Slash(81+14*i,55,Lime);
         Text("C E N T R E   C O U R T     /     W I N D O W S",137,53,15,White);
         Text("BREAK",65,90,72,White,true);

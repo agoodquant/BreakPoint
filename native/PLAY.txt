@@ -1,4 +1,4 @@
-﻿BREAK POINT   /   CENTRE COURT
+BREAK POINT   /   CENTRE COURT
 Windows x64 • Direct3D 11
 
 Extract the complete folder, keep the files together and run BreakPoint.exe.
@@ -26,7 +26,9 @@ R / View               Slow-motion replay
 Esc / Start            Pause or resume
 Q                      Return to menu while paused
 M                      Mute or unmute
-F11                    Borderless fullscreen
+F11 or Alt+Enter       Toggle fullscreen. The game starts fullscreen.
+                       Click the top-right menu button to switch modes.
+                       Use --windowed to launch in a window.
 Esc from main menu     Quit
 
 Quick 7 and First to 10 require a two-point margin. Local 2P uses Quick 7 scoring.

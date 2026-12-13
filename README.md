@@ -4,7 +4,7 @@
 
 The playable desktop game is a 64-bit Windows application with a C# simulation and a C++ Direct3D 11 renderer. It uses neither a web browser nor an installed game editor. The Unity project shares its C# rally code. The desktop edition is a playable development build with original, stylized athletes. It does not include licensed professional likenesses or captured signature motions.
 
-Extract CentreCourt-Windows.zip and run CentreCourt/BreakPoint.exe. Keep the renderer, shader, ratings and geometry in that directory. The build is unsigned. See [controls and game modes](native/PLAY.txt). Press F1 for controls, T for Stroke Studio, F11 for fullscreen and Enter to play.
+Extract CentreCourt-Windows.zip and run CentreCourt/BreakPoint.exe. Keep the renderer, shader, ratings and geometry in that directory. The build is unsigned. See [controls and game modes](native/PLAY.txt). Press F1 for controls, T for Stroke Studio, F11 or Alt+Enter to toggle fullscreen (the default) and Enter to play.
 
 ### Build Windows x64
 

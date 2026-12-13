@@ -176,7 +176,12 @@ static void targets(HWND hwnd){
     if(!device)throw std::runtime_error("Direct3D 11 is unavailable.");
     D3D11_TEXTURE2D_DESC t={};t.Width=width;t.Height=height;t.ArraySize=t.MipLevels=t.SampleDesc.Count=1;
     t.Format=DXGI_FORMAT_R8G8B8A8_UNORM;t.BindFlags=D3D11_BIND_RENDER_TARGET;
-    if(hwnd){CHECK(swapChain->GetBuffer(0,IID_PPV_ARGS(output.GetAddressOf())));}
+    if(hwnd){
+        ComPtr<IDXGIFactory> factory;
+        CHECK(swapChain->GetParent(IID_PPV_ARGS(factory.GetAddressOf())));
+        CHECK(factory->MakeWindowAssociation(hwnd,DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER));
+        CHECK(swapChain->GetBuffer(0,IID_PPV_ARGS(output.GetAddressOf())));
+    }
     else {CHECK(device->CreateTexture2D(&t,nullptr,&output));}
     CHECK(device->CreateRenderTargetView(output.Get(),nullptr,&back));
     t.Format=DXGI_FORMAT_R16G16B16A16_FLOAT;t.BindFlags|=D3D11_BIND_SHADER_RESOURCE;

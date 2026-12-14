@@ -1,6 +1,6 @@
 ﻿// Generate native motion banks into the build directory. See tools/export.js for the shared layout.
 fsys.mkdirSync('dist/Court',{recursive:true})
-for (let j=0;j<4;j++) {
+for (let j=0;j<(unityExport?2:4);j++) {
     const p=make(0)
     p.spec=[0,0,0,0,0,j]
     p.z=0
@@ -33,9 +33,10 @@ for (let j=0;j<4;j++) {
         for(let k=0;k<=12;k++){p.step=k*PI/6;poses.push(geometry())}
     }
     if(poses.length!==226) throw Error('Unexpected sample count')
-    bake('Motion'+j,rest,indices,poses)
+    bake((unityExport?'Athlete':'Motion')+j,rest,indices,poses)
 }
 // The different city markings, kit bags and flowers are authored in the stadium generator.
+if(unityExport)return;
 const push=upload
 upload=(model,isDynamic)=>{
     if(model===furniture)bake('Venue'+surf,V,I)

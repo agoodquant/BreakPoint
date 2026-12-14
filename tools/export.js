@@ -1,4 +1,4 @@
-﻿// Shared geometry exporter. Unity uses +Z for the opponent's end of the court.
+// Shared geometry exporter. Unity uses +Z for the opponent's end of the court.
 // Base positions and normals are baked in metres. Motion samples use millimetres.
 const fsys = require('fs')
 function save(name, bytes) {
@@ -55,25 +55,3 @@ upload = (o,dynamic) => {
     uploadGpu(o,dynamic)
 }
 scene()
-for (let j=0;j<2;j++) {
-    const p=make(0)
-    p.spec=builds[j];p.z=0;p.x=0
-    function geometry() {
-        V.length=I.length=0
-        athlete(p,0,0,false)
-        return V.slice()
-    }
-    const rest=geometry(), indices=I.slice(), poses=[]
-    for (let motion=0;motion<3;motion++) {
-        p.motion=motion
-        p.contact=motion===0?2.64:1.05
-        p.meet=motion===0?[.17,2.64,-.255]:[motion===1?.8:-.8,1.05,-.46]
-        for(let frame=0;frame<=16;frame++){
-            p.anim=frame/8-1
-            poses.push(geometry())
-        }
-    }
-    p.anim=-2;p.run=1;p.dx=5
-    for(let k=0;k<=12;k++){p.step=k*PI/6;poses.push(geometry())}
-    bake('Athlete'+j,rest,indices,poses)
-}

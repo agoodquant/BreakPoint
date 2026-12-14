@@ -14,8 +14,8 @@ class Scenarios {
         foreach(int level in new[]{0,1,2,3})
         foreach(int mode in new[]{0,1,2,3,4})
         for(int j=0;j<4;j++){
-            var a=Rally.Player.Parse(roster[total%80]);
-            var b=Rally.Player.Parse(roster[(total+1)%80]);
+            var a=Player.Parse(roster[total%80]);
+            var b=Player.Parse(roster[(total+1)%80]);
             a.Hand=(j%2==0)?1:-1;b.Hand=-a.Hand;
             a.Forehand=(level+j)%3;b.Forehand=(court+j)%3;
             a.Backhand=j%2;b.Backhand=1-j%2;

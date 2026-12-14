@@ -15,7 +15,7 @@ let serve=p.motion===0,fh=p.motion===1,two=p.motion===2&&a[2]===1&&!p.slice,high
 let u=p.anim??-2,prep=ease((u+1.12)/.67),finish=ease((u-.43)/.57),power=prep*(1-finish),wind=prep*(1-ease((u+.32)/.42)),follow=ease((u+.05)/.53)*(1-finish)
 let ext=power*ease((u+.32)/.32)*(1-ease(u/.39)),loop=fh&&a[1]===1,whip=fh&&a[1]===2
 let jump=high?.19*ext:0,crouch=.032+.049*(1-run)+wind*(serve?.137:.098)+slide*.09+(high?0:clamp(1-(p.contact||1),0,.88)*power*.205)
-let hip=.974-crouch+jump+abs(st)*.043*run+.007*sin(4*t)
+let hip=.962-crouch+jump+abs(st)*.043*run+.007*sin(4*t)
 let twist=(high||fh?1:-1)*(-wind*(serve?1.13:fh?.94:1.1)+follow*(two?1.18:.9)+.26*ext)+sin(2*t)*.038+clamp(p.dx*sg*handed*.055,-.34,.34)
 let bend=(.104+run*.19+slide*.105+.052*wind)*(1-power*.34)-(high?.28*wind:0)
 let tilt=clamp(p.dx*sg*handed*.025,-.19,.19)+(high?-.13*wind:(fh?1:-1)*.15*power)
@@ -63,17 +63,48 @@ oval(neck,.093,.026,.081,trim,6)
 for(let j=-1;j<=1;j++)rod(at(j*.021-.012,hip+.498,.133,twist),at(j*.021+.003,hip+.526,.128,twist),.0045,trim)
 let turn=twist*.31+(high?.12:fh?-.14:.14)*power
 function hp(x,y,z){return add(head,[x*cos(turn)+z*sin(turn),y-(high?.36*power:0)*z,z*cos(turn)-x*sin(turn)])}
-loft(hp(0,-.127,-.029),hp(0,.129,0),[[0,.036,.055],[.096,.064,.072],[.24,.078,.087],[.45,.09,.101],[.64,.091,.105],[.79,.086,.094],[.93,.06,.066],[1,.004,.005]],skin,5,20,[cos(turn),0,-sin(turn)])
-oval(hp(0,.078,.012),.097,.066,.107,hair,8,14)
-oval(hp(0,.019,.066),.084,.093,.053,hair,8)
-for(let k of [-1,1]){
- oval(hp(k*.088,-.014,0),.015,.03,.017,skin,5,8)
- oval(hp(k*.036,-.009,-.1),.016,.005,.007,0xc2a597,0,7)
- oval(hp(k*.036,-.009,-.106),.005,.005,.003,0x2d2020,0,6)
- rod(hp(k*.018,.004,-.108),hp(k*.059,.012,-.088),.005,hair)
+// Original heads. Keep topology fixed through every sampled pose.
+const jaw=kit%2?.083:.075, cheek=kit%2?.095:.088, brow=kit%2?.039:.035
+const shades=kit%2?[0x663329,0x48231c,0x241816]:[0x9e5542,0x763b32,0x43291d]
+const profile=[
+ [-.126,.029,.039,-.056],[-.117,.048,.054,-.046],[-.098,.065,.069,-.031],
+ [-.081,jaw,.081,-.019],[-.061,jaw+.004,.09,-.012],[-.043,cheek-.004,.098,-.007],
+ [-.023,cheek,.103,-.004],[-.01,cheek-.002,.099,-.002],[.006,cheek,.108,-.002],
+ [.024,.091,.11,0],[.056,.089,.106,.003],[.085,.08,.096,.006],
+ [.108,.065,.078,.006],[.123,.044,.057,.007],[.132,.003,.004,.007]]
+for(let j=0;j<profile.length;j++){
+ const [y,w,d,offset]=profile[j],start=V.length/10
+ for(let k=0;k<40;k++){
+  let theta=k*PI/20,dx=cos(theta),dz=sin(theta),x=dx*w
+  let z=offset+dz*d
+  if(dz<0) {
+   const gauss=(u,v,rx,ry)=>Math.exp(-(((abs(x)-u)/rx)**2+((y-v)/ry)**2))
+   z+=.009*gauss(brow,-.01,.019,.012)-.009*gauss(.052,-.028,.025,.023)-.008*gauss(0,-.06,.032,.025)
+   z-=.014*gauss(.035,.002,.033,.069)
+  }
+  let n=unit([dx*cos(turn)+dz*sin(turn),clamp(y*6,-.8,.9),dz*cos(turn)-dx*sin(turn)])
+  vertex(hp(x,y,z),n,skin,5)
+  if(j){let l=start+k,r=start+(k+1)%40;I.push(l-40,l,r,r,r-40,l-40)}
+ }
 }
-oval(hp(0,-.034,-.111),.014,.024,.014,skin,5,8)
-rod(hp(-.021,-.069,-.105),hp(.021,-.069,-.105),.0036,0x733e35)
+oval(hp(0,.078,.012),.097,.066,.107,hair,8,20)
+oval(hp(0,.019,.066),.084,.093,.053,hair,8,16)
+for(let k of [-1,1]){
+ oval(hp(k*.089,-.013,0),.014,.032,.016,skin,5,12)
+ oval(hp(k*.096,-.012,-.009),.006,.017,.007,shades[0],5,8)
+ oval(hp(k*brow,-.009,-.103),.016,.0054,.006,0xddcfc1,0,12)
+ oval(hp(k*brow,-.009,-.109),.005,.005,.002,shades[2],0,10)
+ oval(hp(k*brow,-.009,-.111),.0027,.003,.001,0x100d0c,0,8)
+ rod(hp(k*.019,-.008,-.108),hp(k*brow,-.004,-.11),.0016,shades[1])
+ rod(hp(k*brow,-.004,-.11),hp(k*.052,-.009,-.104),.0017,shades[1])
+ rod(hp(k*.016,.005,-.123),hp(k*.044,.01,-.114),.0048,hair)
+ rod(hp(k*.044,.01,-.114),hp(k*.061,.007,-.096),.003,hair)
+ oval(hp(k*.011,-.045,-.117),.008,.007,.009,skin,5,10)
+ oval(hp(k*.009,-.048,-.124),.004,.002,.002,shades[1],5,7)
+ rod(hp(0,-.068,-.114),hp(k*.024,-.071,-.107),.0032,shades[1])
+ rod(hp(0,-.073,-.114),hp(k*.019,-.072,-.109),.0038,shades[0])
+}
+loft(hp(0,-.047,-.124),hp(0,.009,-.113),[[0,.009,.009],[.13,.012,.012],[.35,.009,.009],[.82,.007,.006],[1,.009,.006]],skin,5,14)
 if(kit===0||kit===2){
  let cap=kit===0?0xf4f6f3:dark
  oval(hp(0,.082,0),.105,.076,.124,cap,6,18)

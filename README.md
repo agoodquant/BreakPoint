@@ -18,7 +18,7 @@ dist\Court\BreakPoint.exe
 
 The first step bakes four original athletes, 226 pose samples per athlete and three sets of venue markings. Re-run it after editing the procedural models. No network or npm dependencies are required. The build script uses Visual Studio Community if it runs outside a configured developer prompt.
 
-The game uses a 120 Hz simulation, GPU shadows, replay, an animated technique preview, day and night sessions, three surfaces, four opponent levels and keyboard or XInput control. Native motion banks are build products. Unity uses a smaller 64-sample set. The two editions have separate renderers and menus.
+The game uses a 120 Hz simulation, GPU shadows, replay, an animated technique preview, day and night sessions, three surfaces, four opponent levels and keyboard or XInput control. Native motion banks are build products. Unity and Direct3D share the 226-sample motion layout. The two editions have separate renderers and menus.
 
 ### Verification
 
@@ -28,8 +28,8 @@ Run the following from PowerShell in the repository root after the native build.
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--check-window' -WindowStyle Hidden -Wait
 Get-Content .\dist\Court\verify.log, .\dist\Court\window-test.log
-foreach ($name in 'Scenarios','Balance','SimulationTest') {
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:dist\$name.exe" Unity\Assets\Scripts\Rally.cs "tests\$name.cs"
+foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest') {
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:dist\$name.exe" Unity\Assets\Scripts\Rally.cs Unity\Assets\Scripts\Players\*.cs "tests\$name.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Compile failure' }
     & ".\dist\$name.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Simulation failure' }
@@ -40,7 +40,7 @@ The match suite covers 240 combinations of mode, difficulty, surface and techniq
 
 ## Portable prototype and Unity project
 
-The portable prototype is also available. The instructions below describe the portable build and the separate Unity port. Unity Editor project integration still requires validation in an installed and licensed editor.
+The portable prototype is also available. The instructions below describe the portable build and the separate Unity port.
 
 ### Play the portable game
 
@@ -65,7 +65,7 @@ Hold a shot to chase the ball. Steer while holding, and release in the green zon
 - `src/` holds the portable prototype. The graphics module contains the WebGL 2 shaders. The athlete module builds the meshes and solves the limb poses. Match handles physics, input, AI and scoring.
 - `windows/Launcher.cs` is the small Windows wrapper for the prototype.
 - `Unity/` is the native C# project. Its simulation in `Unity/Assets/Scripts/Rally.cs` can run without Unity.
-- `tools/export.js` converts the original court and two default athletes into Unity mesh data, with 64 pose samples per athlete. The binary resources and metadata are checked in.
+- `tools/export.js` converts the original court and two default athletes into Unity mesh data, with 226 pose samples per athlete. The binary resources and metadata are checked in.
 - `tests/` contains simulation and asset checks. Headless tests stub the DOM and GPU. They cannot verify actual browser controls or frame rate.
 
 ## Build the portable game
@@ -83,9 +83,22 @@ The build writes to dist/. To regenerate the checked-in meshes after changing th
 On 64-bit Windows run the C# simulation checks from PowerShell after building.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:dist\SimTest.exe Unity\Assets\Scripts\Rally.cs tests\SimulationTest.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:dist\SimTest.exe Unity\Assets\Scripts\Rally.cs Unity\Assets\Scripts\Players\*.cs tests\SimulationTest.cs
 & .\dist\SimTest.exe
 ```
+
+## Player architecture
+
+The shared model lives under [Unity/Assets/Scripts](Unity/Assets/Scripts).
+
+- [IPlayer](Unity/Assets/Scripts/Players/IPlayer.cs) is the read-only view a renderer needs. It exposes a name, court coordinates and an interpolated pose request.
+- [Player](Unity/Assets/Scripts/Players/Player.cs) validates the five ratings and owns per-match state. A new player is created for each side, even if both select the same name.
+- [PlayingStyles](Unity/Assets/Scripts/Players/PlayingStyles.cs) keeps the chosen technique independent of the rating profile. The **T** and **Y** keys cycle player one and player two in the setup menu.
+- [MotionLibrary](Unity/Assets/Scripts/Players/MotionLibrary.cs) maps stroke phase, handed stroke type, slice, smash and footwork to the frame layout in tools/motions.js. Eleven 17-frame clips plus three 13-frame runs give 226 samples.
+- [Rally](Unity/Assets/Scripts/Rally.cs) owns match decisions, physics and scoring. Its tests can run without a graphics device.
+- [CentreCourt](Unity/Assets/Scripts/CentreCourt.cs) handles the Unity lifecycle, input, session settings and HUD. [CourtEnvironment](Unity/Assets/Scripts/CourtEnvironment.cs) manages geometry, cameras and lighting. [CourtAudio](Unity/Assets/Scripts/CourtAudio.cs) interprets changes in match state as sounds.
+
+The project includes the MIT-licensed Codebase Design skill from [Matt Pocock's skills repository](https://github.com/mattpocock/skills/tree/dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf/skills/engineering/codebase-design). Its files and license are in .agents/skills/codebase-design.
 
 ## Unity Windows edition
 
@@ -99,7 +112,7 @@ On Windows use a short checkout path so the deepest HDRP shader files remain acc
 - Unity PlayerPrefs saves selections, camera, audio, solo wins and longest completed-match rally on the device. No server or database account is required. Matches cannot be resumed after exiting.
 - For a rendering check, run the built executable with -courtSmoke -screen-fullscreen 0 -screen-width 1280 -screen-height 720. It writes Exhibition.png, Serve.png, Rally.png, ClayNight.png, Grass.png, Angle1.png and Angle2.png beside the executable in a writable build directory and exits after a scripted serve.
 
-The Unity version uses two original athlete meshes with 64 sampled poses each and 80 estimated rating profiles. The native Direct3D edition separately includes Stroke Studio, tournament mode, replay and XInput.
+The Unity version uses two original athlete meshes with 226 sampled poses each and 80 estimated rating profiles. The native Direct3D edition separately includes Stroke Studio, tournament mode, replay and XInput.
 
 ## Production work
 

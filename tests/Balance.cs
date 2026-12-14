@@ -9,7 +9,7 @@ class Balance
   for(int aim=0;aim<2;aim++){
    int own=0,other=0,won=0,longest=0,shots=0;
    for(int i=0;i<16;i++){
-    var a=Rally.Player.Parse(players[i]);var b=Rally.Player.Parse(players[15-i]);
+    var a=Player.Parse(players[i]);var b=Player.Parse(players[15-i]);
     var game=new Rally(a,b){Difficulty=k};
     int hits=0;
     for(int j=0;j<180000&&!game.Over;j++){

@@ -37,7 +37,7 @@ namespace BreakPoint
         testing=test;audio=new MatchAudio(test);
         game=NewGame();
     }
-    Rally.Player Read(int i){return Rally.Player.Parse(roster[profiles[i]]);}
+    Player Read(int i){return Player.Parse(roster[profiles[i]]);}
     Rally NewGame(){
         var first=Read(0);var other=Read(1);
         Configure(first,0);Configure(other,1);

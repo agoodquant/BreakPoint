@@ -23,7 +23,7 @@ for (const name of ['Stands','Equipment','Net','Athlete0','Athlete1']) {
     }
     if(name==='Equipment')assert(dark)
     let poses=int()
-    assert.strictEqual(poses,name.startsWith('Athlete')?64:0)
+    assert.strictEqual(poses,name.startsWith('Athlete')?226:0)
     assert.strictEqual(off+poses*count*12,buf.length)
     console.log(name,triangles,'triangles',groups,'materials',poses,'poses')
 }

@@ -17,16 +17,14 @@ namespace BreakPoint {
     bool lab,slow;
     float demo;
     int edit,stroke,category,angle;
-    void Configure(Rally.Player p,int i) {
+    void Configure(Player p,int i) {
         int[] spec=techniques[i];
         p.Delivery=spec[0];p.Forehand=spec[1];p.Backhand=spec[2];
         p.Hand=spec[3]==0?1:-1;p.Footwork=spec[4];
     }
     int Clip(int i,int motion,bool cut,bool smash) {
-        if(smash)return 10;
-        if(cut&&motion!=0)return motion==1?8:9;
         int[] spec=techniques[i];
-        return (motion==0?0:motion==1?3:6)+spec[motion];
+        return MotionLibrary.Clip(motion, spec[0], spec[1], spec[2], cut, smash);
     }
     void StudioKey(Keys key) {
         if(key==Keys.Escape||key==Keys.T||key==Keys.Enter){

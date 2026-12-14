@@ -225,8 +225,8 @@ namespace BreakPoint
             {
                 float x = game.Players[0].X;
                 float z = game.Players[0].Z;
-                view.position = new Vector3(x + 1.18f + .24f * Mathf.Sin(Time.time * .29f), 1.54f, z + 2.03f);
-                view.LookAt(new Vector3(x + .59f, 1.29f, z - .18f));
+                view.position = new Vector3(x + 1.00f + .18f * Mathf.Sin(Time.time * .29f), 1.52f, z + 2.19f);
+                view.LookAt(new Vector3(x + .39f, 1.26f, z - .18f));
                 Camera.main.fieldOfView = 32;
                 return;
             }

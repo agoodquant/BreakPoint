@@ -5,6 +5,7 @@ namespace BreakPoint
 {
     internal sealed class ProfessionalRig
     {
+        readonly SkinnedMeshRenderer portrait;
         const int Markers = 18;
         readonly Transform root = new GameObject("Court Pro").transform;
         readonly Transform[] bones = new Transform[17];
@@ -14,7 +15,10 @@ namespace BreakPoint
 
         public ProfessionalRig(Material template)
         {
-            AthleteSkin.Attach(root, bones, template);
+            if (!BlenderAthlete.Attach(root, bones, template))
+                AthleteSkin.Attach(root, bones, template);
+            else
+                portrait = root.GetComponent<SkinnedMeshRenderer>();
             using var data = new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("JointClips").bytes));
             for (int i = 0; i < samples.Length; ++i)
                 samples[i] = new Vector3(data.ReadSingle(), data.ReadSingle(), data.ReadSingle());
@@ -102,6 +106,20 @@ namespace BreakPoint
             root.position = new Vector3(p.X, 0, p.Z);
             root.localScale = new Vector3(p.Hand, 1, 1);
             Sample(p.Pose);
+            if (portrait)
+            {
+                pose[3] -= new Vector3(0, .039f, .042f);
+                pose[2] -= new Vector3(0, .021f, .022f);
+                float cycle = Mathf.Repeat(Time.time + .32f * Mathf.Sin(.92f * Time.time), 4.2f);
+                float close = Mathf.Clamp01(1 - Mathf.Abs(cycle - 2.6f) / .092f);
+                portrait.SetBlendShapeWeight(0, 100 * Mathf.SmoothStep(0, 1, close));
+                if (setup)
+                {
+                    Vector3 ready = new Vector3(-.32f, .305f, .13f).normalized;
+                    pose[16] = pose[15] + .46f * ready;
+                    pose[12] = pose[15] + .228f * ready + new Vector3(-.056f, .018f, .018f);
+                }
+            }
             Vector3 angles = pose[17] * Mathf.Rad2Deg;
             float load = p.Motion < 0 ? 0 : Mathf.Sin(p.MotionTime * Mathf.PI);
             Vector3 shift = new Vector3((p.Motion == 2 ? 1 : -1) * .046f * load,
@@ -110,15 +128,17 @@ namespace BreakPoint
             var chest = Quaternion.Euler(angles.y, -angles.x, -angles.z);
             Place(1, pose[1] + shift, chest);
             Vector3 gaze = root.InverseTransformPoint(ball) - pose[3];
-            float yaw = setup ? 9 : Mathf.Clamp(Mathf.Atan2(gaze.x, Mathf.Max(.2f, gaze.z)) * Mathf.Rad2Deg, -55, 55);
-            float pitch = setup ? -3 : Mathf.Clamp(-Mathf.Atan2(gaze.y, Mathf.Max(.5f, gaze.z)) * Mathf.Rad2Deg, -45, 28);
+            float yaw = setup ? 12f + 5 * Mathf.Sin(.72f * Time.time) : Mathf.Clamp(Mathf.Atan2(gaze.x, Mathf.Max(.2f, gaze.z)) * Mathf.Rad2Deg, -55, 55);
+            float pitch = setup ? 2 + 1.7f * Mathf.Sin(Time.time * 1.38f) : Mathf.Clamp(-Mathf.Atan2(gaze.y, Mathf.Max(.5f, gaze.z)) * Mathf.Rad2Deg, -45, 28);
             var head = Quaternion.Euler(pitch, yaw, -angles.z * .36f);
             Place(2, pose[2] + shift, Quaternion.Slerp(chest, head, .6f));
             Place(3, pose[3] + shift, head);
             Leg(-1, shift, setup);
             Leg(1, shift, setup);
             Limb(10, pose[10] + shift, pose[12] + shift, .33f, new Vector3(-.84f, -1, -.49f));
-            Place(12, pose[12] + shift, bones[11].localRotation);
+            Place(12, pose[12] + shift, setup && portrait
+                ? Quaternion.FromToRotation(Vector3.down, new Vector3(1, -.33f, -.21f))
+                : bones[11].localRotation);
             Strike(p, shift);
         }
     }

@@ -1,12 +1,12 @@
 # Break Point | Centre Court
 
-## Spin · Unity HDRP for Windows
+## Court One · Unity HDRP for Windows
 
-Extract the complete BreakPoint-Spin-Windows.zip archive and run BreakPoint-Spin/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
+Extract the complete BreakPoint-CourtOne-Windows.zip archive and run BreakPoint-CourtOne/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
 
-The near athlete uses the [Court Pro skin](Unity/Assets/Scripts/AthleteSkin.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. The far athlete uses the previous sampled mesh. Roster choices control gameplay ratings. Neither character represents a specific professional.
+The near athlete uses the [Blender character](Art/Court-One.blend), its [custom loader](Unity/Assets/Scripts/BlenderAthlete.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. The far athlete uses the previous sampled mesh. Roster choices control gameplay ratings. Neither character represents a specific professional.
 
-See [asset provenance and generation](tools/rig-source.md) for MakeHuman credits and the clip format. Run `node tests/rig.js` to verify vertex weights, atlas rows, triangle indices and racket lengths. Run `BreakPoint.exe -courtSmoke` from its folder to capture menu, contact, rally, surface and angle checks and exit automatically.
+See [Blender authoring and credits](tools/blender/README.md) for the current player. See [asset provenance and generation](tools/rig-source.md) for MakeHuman credits and the clip format. Run `node tests/rig.js` to verify vertex weights, atlas rows, triangle indices and racket lengths. Run `BreakPoint.exe -courtSmoke` from its folder to capture menu, contact, rally, surface and angle checks and exit automatically.
 
 ## Earlier Direct3D desktop edition
 

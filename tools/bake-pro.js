@@ -4,10 +4,14 @@ const fs=require('fs')
 const source=process.argv[2]
 const read=p=>fs.readFileSync(p,'utf8')
 const input=f=>read(''+source+'/'+f).split(/\r?\n/)
+const sculpt=process.argv.includes("--blender")
+const uv=[],surfaceUV=[],anatomy=[]
 let v=[],groups={},g
 for(const line of input("base.obj")){
  const [op,...args]=line.trim().split(/\s+/)
  if(op==='v')v.push(args.map(Number))
+ if(op==='vt')uv.push(args.map(Number))
+ if(op==='f'&&g===groups.body)surfaceUV.push(args.map(t=>uv[Number(t.split('/')[1])-1]))
  if(op==='g')g=groups[args[0]]??=[]
  if(op==='f')g.push(args.map(f=>parseInt(f)-1))
 }
@@ -72,9 +76,10 @@ function tube(a,b,r,col,bone,n=8){
 }
 function surface(filter,build){
  let map=new Map()
- for(let f of groups.body){
+ for(let [faceId,f] of groups.body.entries()){
   if(!f.every(i=>filter(v[i])))continue
   let out=f.map(i=>{if(!map.has(i))map.set(i,build(v[i]));return map.get(i)})
+  if(sculpt)anatomy.push([out,surfaceUV[faceId]])
   for(let i=2;i<out.length;i++)surfaceFace(out[0],out[i-1],out[i])
  }
 }
@@ -192,6 +197,10 @@ for(let i=-8;i<=8;i++){
  let t=i/9,u=sqrt(1-t*t)
  tube(r(.135*t,.46-.177*u),r(.135*t,.46+.177*u),.001,0x9da7a6,16,4)
  tube(r(-.135*u,.46+.177*t),r(.135*u,.46+.177*t),.001,0x9da7a6,16,4)
+}
+if(sculpt){
+ fs.writeFileSync(source+'/court-seed.json',JSON.stringify({bind,points,triangles,palette,anatomy}))
+ return
 }
 const out=[]
 const u32=i=>{let b=Buffer.alloc(4);b.writeUInt32LE(i);out.push(b)}

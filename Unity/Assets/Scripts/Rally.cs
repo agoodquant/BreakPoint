@@ -20,7 +20,9 @@ namespace BreakPoint
             Drive,
             Slice,
             Lob,
-            Drop
+            Drop,
+            Topspin,
+            KickSlice
         }
 
         public readonly Player[] Players;
@@ -121,7 +123,21 @@ namespace BreakPoint
             }
         }
 
+        public const float Radius = .0335f;
         public Stroke LastStroke;
+        public Stroke ServeChoice { get; private set; }
+        public float TopRpm { get; private set; }
+        public float SideRpm { get; private set; }
+        ShotPhysics contact;
+        public bool Serving(int player)
+        {
+            return Server == player && (State == Phase.Ready || State == Phase.Toss);
+        }
+
+        static Stroke ServeType(Stroke shot)
+        {
+            return shot == Stroke.Lob || shot == Stroke.Drop ? Stroke.Drive : shot;
+        }
         public float SecondX, SecondZ;
         public bool SecondPressed;
         public Stroke SecondShot;
@@ -192,7 +208,10 @@ namespace BreakPoint
             Server = ShortSet && !Breaker ? (Games[0] + Games[1]) % 2 : ((total + 1) / 2) % 2;
             PointServer = Server;
             side = total % 2 == 0 ? 1 : -1;
-            Hits = 0;
+            Hits = bounces = 0;
+            service = false;
+            TopRpm = SideRpm = 0;
+            ServeChoice = Stroke.Drive;
             Fault = false;
             Call = "";
             for (int i = 0; i < 2; i++)
@@ -269,6 +288,9 @@ namespace BreakPoint
 
             float quality = i == 0 || Local ? tossQuality : .65f + Difficulty * .092f;
             LastStroke = stroke;
+            contact = ShotPhysics.Select(stroke, serve);
+            TopRpm = dir * contact.Top;
+            SideRpm = p.Hand * contact.Side;
             if (!serve)
             {
                 bool same = Math.Abs(p.LastAim - steer) < .27f;
@@ -280,18 +302,14 @@ namespace BreakPoint
             drop = stroke == Stroke.Drop;
             depth = dir * (serve ? 5.8f : drop ? 2.9f : stroke == Stroke.Slice ? 8.1f : 10.24f);
             float speed = serve ? 21 + .228f * (p.Serve - 80) + quality * 4 : 16.2f + .19f * (p.Power - 80) + (Math.Abs(p.Z) < 7 ? (p.Net - 80) * .16f : 2.1f);
-            bool spin = serve ? p.Delivery == 2 : p.Forehand == 1 && stroke == Stroke.Drive && p.Motion == 1;
-            if (spin)
-                speed *= .94f;
-            if (serve && p.Delivery == 0)
-                speed *= 1.071f;
+            speed *= contact.Pace;
             if (!serve && p.Motion == 1 && p.Forehand == 0)
                 speed *= 1.048f;
             if (p.Overhead)
                 speed *= 1.175f;
             if (p.Motion == 2 && p.Backhand == 1)
                 target *= .974f;
-            TargetAngle = (!serve && p.Motion == 1 && p.Forehand == 2 ? dir * p.Hand * 3.65f : 0);
+            TargetAngle = dir * p.Hand * contact.Curve;
             bool ai = i == 1 && !Local;
             attack = ai && !serve ? Limit((2.3f - Math.Abs(X)) * .39f + Players[0].Repeats * .14f, 0, 1) : 0;
             if (ai && !serve)
@@ -314,16 +332,14 @@ namespace BreakPoint
             TargetX = target;
             TargetZ = depth;
             float duration = Math.Max(.4f, Math.Abs(depth - Z) / speed);
-            duration *= stroke == Stroke.Lob ? 1.68f : drop ? 1.41f : stroke == Stroke.Slice ? 1.19f : 1;
             // Quadratic horizontal drag. Normalize by total travel so the chosen landing point is exact.
-            drag = serve ? 1.81f : stroke == Stroke.Drive ? 1.06f : .74f;
+            drag = serve ? 1.81f : (stroke == Stroke.Drive || stroke == Stroke.Topspin) ? 1.06f : .74f;
             float fraction = Limit(Math.Abs(Z / (depth - Z)), .01f, .99f);
-            float t = (float)(Math.Pow(1 + drag * duration, fraction) - 1) / (drag * duration);
-            gravity = Math.Max(stroke == Stroke.Lob ? 17f : spin ? 29f : 22f, 2 * (1.13f - Y * (1 - t)) / (duration * duration * t * (1 - t)));
+            gravity = contact.Acceleration(Y, duration, fraction, drag);
             float distanceFactor = (float)Math.Log(1 + drag * duration) / drag;
             vx = (target - X) / distanceFactor - TargetAngle * distanceFactor * .5f;
             vz = (depth - Z) / distanceFactor;
-            vy = gravity * duration * .5f - Y / duration;
+            vy = gravity * duration * .5f + (Radius - Y) / duration;
             LastSpeed = (float)Math.Sqrt(vx * vx + vy * vy + vz * vz) * 3.6f;
             age = 0;
             bounces = 0;
@@ -380,7 +396,11 @@ namespace BreakPoint
             if (State == Phase.Ready)
             {
                 if (Server == 1 ? (Local ? SecondPressed : Clock > .85f) : pressing)
+                {
+                    ServeChoice = Server == 0 ? ServeType(shot) : Local ? ServeType(SecondShot) :
+                        Players[1].Delivery == 2 ? Stroke.Topspin : random.Next(4) == 0 ? Stroke.Slice : Stroke.Drive;
                     Change(Phase.Toss);
+                }
                 return;
             }
 
@@ -392,14 +412,19 @@ namespace BreakPoint
                 p.MotionTime = u - 1;
                 Y = 1.1f + 1.54f * u + (float)Math.Sin(Math.PI * u) * (p.Delivery == 0 ? .58f : p.Delivery == 1 ? 1.08f : .81f);
                 X = p.X + (Server == 0 ? 1 : -1) * p.Hand * (-.24f + .41f * u);
-                if (!(Server == 1 ? SecondPressed : pressing) && !released)
+                bool held = Server == 1 ? SecondPressed : pressing;
+                // A two-key serve can be entered across frames. Keep it latched through release.
+                if (!released && held && ServeChoice == Stroke.Topspin &&
+                    (Server == 0 ? shot : SecondShot) == Stroke.KickSlice)
+                    ServeChoice = Stroke.KickSlice;
+                if (!held && !released)
                 {
                     released = true;
                     tossQuality = Limit(1 - Math.Abs(u - IdealRelease), .4f, 1);
                 }
 
                 if (u >= 1)
-                    Hit(Server, Server == 0 ? horizontal : Local ? SecondX : 0, Stroke.Drive, true);
+                    Hit(Server, Server == 0 ? horizontal : Local ? SecondX : 0, ServeChoice, true);
                 return;
             }
 
@@ -411,33 +436,33 @@ namespace BreakPoint
             Z += vz * ds;
             Y += vy * dt - gravity * dt * dt * .5f;
             vy -= gravity * dt;
-            if (Y <= 0)
+            if (Y <= Radius)
             {
                 if (bounces == 0 && Math.Abs(TargetX) > 4.115f)
                 {
-                    Y = 0;
+                    Y = Radius;
                     Fault = true;
                     Point(Receiver);
                     return;
                 }
 
+                Y = Radius;
                 if (++bounces > 1)
                 {
                     Point(1 - Receiver);
                     return;
                 }
 
+                float skid = TargetAngle * .045f;
                 TargetAngle = 0;
-                Y = 0;
-                vy = Limit(-vy * .625f, 4.8f, 7.15f) * (Surface == 1 ? 1.13f : Surface == 2 ? .84f : 1);
-                if (service && Players[Server].Delivery == 2)
-                    vy *= 1.18f;
-                if (LastStroke == Stroke.Slice)
-                    vy *= .85f;
-                gravity = 19;
-                float retain = drop ? .31f : Surface == 1 ? .56f : Surface == 2 ? .78f : .67f;
-                vx *= retain / (1 + .42f * drag * age);
+                float surfaceLift = Surface == 1 ? 1.12f : Surface == 2 ? .84f : 1;
+                vy = Limit(-vy * .64f, 4.55f, 6.18f) * surfaceLift * contact.Rebound;
+                gravity = 12.8f;
+                float retain = (Surface == 1 ? .56f : Surface == 2 ? .78f : .67f) * contact.Retain;
+                vx = vx * retain / (1 + .42f * drag * age) + skid;
                 vz *= retain / (1 + .42f * drag * age);
+                TopRpm = .54f * TopRpm + vz * 56;
+                SideRpm *= .52f;
                 drag = 0;
             }
 
@@ -496,7 +521,7 @@ namespace BreakPoint
                     continue;
                 }
 
-                Stroke choice = Players[0].Z > -6 && random.NextDouble() < .72 ? Stroke.Lob : random.NextDouble() < .095 + .026 * Difficulty ? Stroke.Drop : random.NextDouble() < .19 ? Stroke.Slice : Stroke.Drive;
+                Stroke choice = Players[0].Z > -6 && random.NextDouble() < .72 ? Stroke.Lob : random.NextDouble() < .095 + .026 * Difficulty ? Stroke.Drop : random.NextDouble() < .19 ? Stroke.Slice : random.Next(4) == 0 ? Stroke.Topspin : Stroke.Drive;
                 Hit(i, i == 0 ? horizontal : Local ? SecondX : aim, i == 0 ? shot : Local ? SecondShot : choice, false);
                 break;
             }

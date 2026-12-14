@@ -25,7 +25,6 @@ namespace BreakPoint
             Camera.main.GetComponent<HDAdditionalCameraData>().antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             view.position = new Vector3(-1.5f, 1.57f, -15.6f);
             court = new CourtEnvironment(lit, view);
-            MakeBall();
             InitSession();
             if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), "-courtSmoke") >= 0)
                 StartCoroutine(CheckPlayer());
@@ -87,59 +86,17 @@ namespace BreakPoint
         int row, record, wins;
         bool paused, quiet;
         CourtAudio audio;
-        Texture2D felt;
-        void MakeBall()
+        static string ShotName(Rally.Stroke shot, bool serve)
         {
-            const int n = 64;
-            felt = new Texture2D(n, n, TextureFormat.RGBA32, true);
-            var pixels = new Color[n * n];
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float u = (x - 31.5f) / 32, v = (y - 31.5f) / 32;
-                    float r = Mathf.Sqrt(u * u + v * v);
-                    float l = Mathf.Clamp01(.66f + v * .42f - u * .22f - r * r * .15f);
-                    var c = Color.Lerp(Tint(0x9eaf08), Tint(0xfcff56), l);
-                    if (Mathf.Abs(Mathf.Abs(u) - (.32f + .54f * v * v)) < .06f)
-                        c = Color.Lerp(c, Color.white, .7f);
-                    if (r > .83f)
-                        c = new Color(.05f, .12f, .02f, .72f);
-                    if (r > 1)
-                        c = Color.clear;
-                    pixels[y * n + x] = c;
-                }
-
-            felt.SetPixels(pixels);
-            felt.Apply(true, true);
-        }
-
-        void HighlightBall(float scale)
-        {
-            if (game.State != Rally.Phase.InPlay && game.State != Rally.Phase.Toss)
-                return;
-            Camera cam = Camera.main;
-            Vector3 center = cam.WorldToScreenPoint(court.BallPosition);
-            if (center.z <= 0)
-                return;
-            Vector2 pos = new Vector2(800 + (center.x - Screen.width * .5f) / scale, 450 - (center.y - Screen.height * .5f) / scale);
-            float d = Mathf.Clamp(10f + 88f / center.z, 12, 19);
-            if (game.State == Rally.Phase.InPlay)
+            switch (shot)
             {
-                Vector3 prev = cam.WorldToScreenPoint(court.BallPosition - new Vector3(game.VX, game.VY, game.VZ) * .028f);
-                Vector2 step = Vector2.ClampMagnitude(new Vector2(prev.x - center.x, center.y - prev.y) / scale, 38f);
-                for (int i = 6; i > 0; i--)
-                {
-                    float t = i / 6f;
-                    GUI.color = new Color(1, 1, .65f, .24f * (1 - t));
-                    Vector2 at = pos + step * t;
-                    float sz = d * (1 - .5f * t);
-                    GUI.DrawTexture(new Rect(at.x - sz / 2, at.y - sz / 2, sz, sz), felt);
-                }
-
-                GUI.color = Color.white;
+                case Rally.Stroke.Topspin: return serve ? "KICK" : "TOPSPIN";
+                case Rally.Stroke.KickSlice: return "KICK + SLICE";
+                case Rally.Stroke.Drop: return "DROP";
+                case Rally.Stroke.Lob: return "LOB";
+                case Rally.Stroke.Slice: return "SLICE";
+                default: return "FLAT";
             }
-
-            GUI.DrawTexture(new Rect(pos.x - d / 2, pos.y - d / 2, d, d), felt);
         }
 
         void InitSession()
@@ -151,6 +108,7 @@ namespace BreakPoint
                 option[i] = Mathf.Clamp(PlayerPrefs.GetInt("slot" + i, option[i]), 0, Count(i) - 1);
             for (int i = 0; i < 2; i++)
                 style[i] = Mathf.Clamp(PlayerPrefs.GetInt("style" + i, i), 0, 2);
+            court.TrueSize = PlayerPrefs.GetInt("trueSize") == 1;
             quiet = PlayerPrefs.GetInt("muted") == 1;
             viewIndex = Mathf.Clamp(PlayerPrefs.GetInt("camera"), 0, 2);
             Begin();
@@ -170,6 +128,7 @@ namespace BreakPoint
             PlayerPrefs.SetInt("record", record);
             PlayerPrefs.SetInt("wins", wins);
             PlayerPrefs.SetInt("muted", quiet ? 1 : 0);
+            PlayerPrefs.SetInt("trueSize", court.TrueSize ? 1 : 0);
             PlayerPrefs.SetInt("camera", viewIndex);
             PlayerPrefs.Save();
         }
@@ -207,6 +166,7 @@ namespace BreakPoint
         void Play()
         {
             Begin();
+            court.Inspecting = false;
             setup = false;
             Save();
         }
@@ -236,6 +196,13 @@ namespace BreakPoint
         {
             if (Tap(KeyCode.F11))
                 Screen.fullScreenMode = Screen.fullScreen ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow;
+            if (Tap(KeyCode.N))
+            {
+                court.TrueSize = !court.TrueSize;
+                Save();
+            }
+            if (setup && Tap(KeyCode.F))
+                court.Inspecting = !court.Inspecting;
             if (Tap(KeyCode.M))
             {
                 quiet = !quiet;
@@ -291,17 +258,21 @@ namespace BreakPoint
 
             if (!checking && !setup && !paused && !game.Over)
             {
-                game.SecondX = Axis(KeyCode.A, KeyCode.D);
-                game.SecondZ = Axis(KeyCode.S, KeyCode.W);
-                game.SecondShot = Hold(KeyCode.J) ? Rally.Stroke.Drop : Hold(KeyCode.H) ? Rally.Stroke.Lob : Hold(KeyCode.G) ? Rally.Stroke.Slice : Rally.Stroke.Drive;
-                game.SecondPressed = Hold(KeyCode.F) || game.SecondShot != Rally.Stroke.Drive;
-                var shot = Hold(KeyCode.V) ? Rally.Stroke.Drop : Hold(KeyCode.C) ? Rally.Stroke.Lob : Hold(KeyCode.X) ? Rally.Stroke.Slice : Rally.Stroke.Drive;
+                game.SecondX = Axis(KeyCode.LeftArrow, KeyCode.RightArrow);
+                game.SecondZ = Axis(KeyCode.DownArrow, KeyCode.UpArrow);
+                var other = new ShotInput(game.Serving(1), Hold(KeyCode.Alpha1), Hold(KeyCode.Alpha2),
+                    Hold(KeyCode.Alpha3), Hold(KeyCode.Alpha4), Hold(KeyCode.Alpha5));
+                game.SecondShot = other.Shot;
+                game.SecondPressed = game.Local && other.Held;
+                var primary = new ShotInput(game.Serving(0), Hold(KeyCode.H), Hold(KeyCode.J),
+                    Hold(KeyCode.K), Hold(KeyCode.L), Hold(KeyCode.I));
                 pending += Mathf.Min(Time.deltaTime, .1f);
                 while (pending >= Tick && !game.Over)
                 {
                     int hits = game.Hits, b = game.Bounce;
                     var phase = game.State;
-                    game.Step(Tick, Axis(KeyCode.LeftArrow, KeyCode.RightArrow), Axis(KeyCode.DownArrow, KeyCode.UpArrow), Hold(KeyCode.Space) || shot != Rally.Stroke.Drive, shot);
+                    game.Step(Tick, Axis(KeyCode.A, KeyCode.D), Axis(KeyCode.S, KeyCode.W),
+                        primary.Held, primary.Shot);
                     pending -= Tick;
                     if (!quiet)
                         audio.AfterStep(game, hits, b, phase);
@@ -327,6 +298,12 @@ namespace BreakPoint
                 yield return null;
             yield return new WaitForEndOfFrame();
             Capture("Exhibition");
+            court.Inspecting = true;
+            for (int i = 0; i < 10; ++i)
+                yield return null;
+            yield return new WaitForEndOfFrame();
+            Capture("MatchBall");
+            court.Inspecting = false;
             setup = false;
             Begin();
             yield return new WaitForSecondsRealtime(2);
@@ -459,12 +436,14 @@ namespace BreakPoint
                         CycleStyle(side);
                 }
 
+                if (Button(660, 783, 434, 66, court.Inspecting ? "F    RETURN TO PLAYER" : "F    INSPECT MATCH BALL"))
+                    court.Inspecting = !court.Inspecting;
                 Panel(1130, 783, 415, 66, Navy, .92f);
                 Text(1152, 805, $"WINS    {wins}           BEST RALLY    {record}", 18, Lime);
                 return;
             }
 
-            HighlightBall(scale);
+
             Panel(38, 34, 340, 82, Navy, .93f);
             Panel(38, 34, 4, 82, Lime);
             Panel(314, 34, 64, 82, Lime);
@@ -480,7 +459,8 @@ namespace BreakPoint
             }
             if (game.Hits > 0)
             {
-                Panel(1324, 34, 238, 40, Navy, .88f);
+                Panel(1140, 34, 422, 40, Navy, .88f);
+                Text(1156, 41, ShotName(game.LastStroke, game.IsServe), 17, Lime);
                 Text(1340, 41, $"{game.LastSpeed:0} km/h     /     {game.Hits} {(game.Hits == 1 ? "SHOT" : "SHOTS")}", 17);
             }
             if (paused || game.Over)
@@ -488,6 +468,11 @@ namespace BreakPoint
                 Panel(475, 305, 650, 290, Navy, .97f);
                 Text(518, 340, paused ? "PAUSED" : game.Players[game.LastWinner].Name + " wins", 30, Lime);
                 Text(518, 409, paused ? "B   Camera       M   Audio       F11   Fullscreen" : $"Aces   {game.Aces[0]} – {game.Aces[1]}       Winners   {game.Winners[0]} – {game.Winners[1]}      Best   {game.Best}", 20);
+                if (paused)
+                {
+                    Text(518, 376, court.TrueSize ? "N    Ball size    /    Actual" : "N    Ball size    /    Visibility assist", 17, Lime);
+                    Text(518, 449, "WASD    Move     H    Flat     J    Topspin     K    Drop     L    Lob     I    Slice", 15);
+                }
                 if (Button(518, 485, 266, 62, paused ? "RESUME" : "REMATCH", true))
                 {
                     if (paused)
@@ -514,7 +499,14 @@ namespace BreakPoint
 
             string call = game.Call;
             if (game.State == Rally.Phase.Ready || game.State == Rally.Phase.Toss)
-                call = game.Server == 0 ? "HOLD SPACE    /    RELEASE ON GREEN" : game.Local ? "HOLD F    /    RELEASE ON GREEN" : "OPPONENT SERVING";
+            {
+                if (game.Server == 1 && !game.Local)
+                    call = "OPPONENT SERVING";
+                else if (game.State == Rally.Phase.Toss)
+                    call = ShotName(game.ServeChoice, true) + (game.Released ? "    /    LOCKED" : "    /    RELEASE ON GREEN");
+                else
+                    call = game.Server == 0 ? "H  Flat      J  Kick      I  Slice      J+L  Mix" : "1  Flat      2  Kick      5  Slice      2+4  Mix";
+            }
             if (!string.IsNullOrEmpty(call))
             {
                 Panel(554, 797, 492, 56, Navy, .94f);
@@ -523,8 +515,10 @@ namespace BreakPoint
 
             if (game.Hits == 0)
             {
-                Text(38, 864, "Arrows   Move      Space   Drive      X   Slice      C   Lob      V   Drop", 15);
-                Text(1090, 864, game.Local ? "P2   WASD   /   F   G   H   J" : "B   Camera      M   Audio      Esc   Pause", 16);
+                Panel(0, 850, 1600, 50, Navy, .88f);
+                Text(38, 863, "WASD   Move / Aim     H   Flat     J   Topspin     K   Drop     L   Lob     I   Slice", 16);
+                Text(740, 863, court.TrueSize ? "N   Actual size" : "N   Visibility assist", 16, Lime);
+                Text(992, 863, game.Local ? "P2   Arrows     1   Flat     2   Topspin     3   Drop     4   Lob     5   Slice" : "B   Camera       M   Audio       Esc   Pause       F11   Fullscreen", 16);
             }
         }
     }

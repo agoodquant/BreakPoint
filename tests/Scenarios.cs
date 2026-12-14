@@ -9,7 +9,7 @@ class Scenarios {
         string[] roster=File.ReadAllLines("Unity/Assets/Resources/Ratings.txt");
         var choices=new Random(5701);
         int total=0,longest=0,breakers=0,passes=0;
-        int[] returns=new int[4];
+        int[] returns=new int[5];
         foreach(int court in new[]{0,1,2})
         foreach(int level in new[]{0,1,2,3})
         foreach(int mode in new[]{0,1,2,3,4})
@@ -28,8 +28,8 @@ class Scenarios {
                 bool engage=match.Hits<18&&choices.Next(50)!=1;
                 match.SecondPressed=match.Hits<21;
                 match.SecondX=match.Hits%3==0?1:-1;
-                match.SecondShot=(Rally.Stroke)(k/90%4);
-                match.Step(1/120f,steer,0,engage,(Rally.Stroke)((match.Hits/2+j)%4));
+                match.SecondShot=(Rally.Stroke)(k/90%5);
+                match.Step(1/120f,steer,0,engage,(Rally.Stroke)((match.Hits/2+j)%5));
                 Require(!float.IsNaN(match.X+match.Y+match.Z),"Finite coordinates");
                 if(match.Breaker)breaker=true;
                 if(match.State==Rally.Phase.InPlay&&match.Z*lastZ<0) {

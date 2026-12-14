@@ -1,8 +1,8 @@
 # Break Point | Centre Court
 
-## Court Pro · Unity HDRP for Windows
+## Spin · Unity HDRP for Windows
 
-Extract the complete BreakPoint-Pro-Windows.zip archive and run BreakPoint-Pro/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold Space to start a serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
+Extract the complete BreakPoint-Spin-Windows.zip archive and run BreakPoint-Spin/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
 
 The near athlete uses the [Court Pro skin](Unity/Assets/Scripts/AthleteSkin.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. The far athlete uses the previous sampled mesh. Roster choices control gameplay ratings. Neither character represents a specific professional.
 
@@ -36,7 +36,7 @@ Run the following from PowerShell in the repository root after the native build.
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--check-window' -WindowStyle Hidden -Wait
 Get-Content .\dist\Court\verify.log, .\dist\Court\window-test.log
-foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest') {
+foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTests') {
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:dist\$name.exe" Unity\Assets\Scripts\Rally.cs Unity\Assets\Scripts\Players\*.cs "tests\$name.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Compile failure' }
     & ".\dist\$name.exe"
@@ -113,12 +113,19 @@ The project includes the MIT-licensed Codebase Design skill from [Matt Pocock's 
 On Windows use a short checkout path so the deepest HDRP shader files remain accessible. Open the Unity folder with Unity 6000.3.10f1. The first import resolves HDRP 17.3 and compiles the shaders. Choose **Break Point > Create centre court** if the scene is missing, then open Assets/CentreCourt.unity and press Play. The project uses the legacy Input Manager. Choose **Break Point > Build Windows x64** to create Builds/Windows/BreakPoint.exe. Keep the executable together with its data folder and Unity runtime libraries.
 
 - Use arrow keys to select players, format, surface, difficulty and session. Press Enter to start.
-- Hold Space to chase and drive. Release the serve in the green zone. Aim with arrows. X slices, C lobs and V drops.
-- Local 1v1 adds a second player on WASD with F, G, H and J for the corresponding shots.
+- F in setup shows the match ball. N toggles true size and visibility assist.
+- WASD moves player one. Hold a shot key to track the incoming ball and use A/D to aim.
+- H drives with light topspin. J hits heavy topspin. K drops, L lobs and I slices.
+- Serve with H for flat, J for kick, I for slice, or hold J and L together for kick plus slice.
+- Release on green. You can add L during a J toss before release.
+- Local player two uses arrow keys and the number row.
+- 1 flat, 2 topspin, 3 drop, 4 lob, 5 slice. Use 2+4 for a combined serve.
 - B changes camera, M toggles audio, F11 toggles fullscreen and Esc pauses. Press Q while paused to leave a match.
 - Quick 7 and First to 10 require a two-point lead. Short set uses advantage scoring with a tiebreak at two games apiece.
 - Unity PlayerPrefs saves selections, camera, audio, solo wins and longest completed-match rally on the device. No server or database account is required. Matches cannot be resumed after exiting.
-- For a rendering check, run the built executable with -courtSmoke -screen-fullscreen 0 -screen-width 1280 -screen-height 720. It writes Exhibition.png, Serve.png, Rally.png, ClayNight.png, Grass.png, Angle1.png and Angle2.png beside the executable in a writable build directory and exits after a scripted serve.
+- For a rendering check, run the built executable with -courtSmoke -screen-fullscreen 0 -screen-width 1280 -screen-height 720. It writes Exhibition.png, MatchBall.png, Serve.png, Contact.png, Rally.png, ClayNight.png, Grass.png, Angle1.png and Angle2.png beside the executable in a writable build directory and exits after a scripted serve.
+
+The 67 mm ball falls inside the [ITF Type 2 diameter range](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf#page=22). MatchBall generates the felt, recessed rubber seam and close-up fibres. Visibility assist enlarges distant shots to keep them readable. N switches to actual scale without changing collision or spin. ShotPhysics uses tuned arcade trajectories with different spin, lateral break and rebound. Run ShotTests alongside Scenarios to compare all five rally choices and four serves on each surface.
 
 The Unity version uses 226 shared motion samples, a separate rest pose and 80 estimated rating profiles. The native Direct3D edition separately includes Stroke Studio, tournament mode, replay and XInput.
 

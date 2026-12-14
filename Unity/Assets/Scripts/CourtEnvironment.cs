@@ -42,7 +42,7 @@ namespace BreakPoint
         Light key, fill;
         Material surface, apron;
         readonly Texture2D[] carpets = new Texture2D[3];
-        Transform contact;
+        public bool Inspecting, TrueSize;
         Texture2D CourtTexture(int n)
         {
             if (carpets[n])
@@ -81,16 +81,6 @@ namespace BreakPoint
             return t;
         }
 
-        void TrackBall(Rally game, bool setup)
-        {
-            float height = Mathf.Max(.01f, ball.position.y);
-            contact.position = new Vector3(game.X, .014f, game.Z);
-            float width = .135f + .055f * Mathf.Min(4, height);
-            contact.localScale = new Vector3(width, .004f, width * .85f);
-            contact.gameObject.SetActive(!setup && Mathf.Abs(game.X) < 5.48f && Mathf.Abs(game.Z) < 11.87f);
-            ball.localScale = Vector3.one * Mathf.Clamp(Vector3.Distance(view.position, ball.position) * .0062f, .112f, .23f);
-        }
-
         GameObject floodlights;
         void RigLights()
         {
@@ -112,7 +102,8 @@ namespace BreakPoint
             }
         }
 
-        readonly Transform ball, view;
+        readonly MatchBall ball;
+        readonly Transform view;
         public CourtEnvironment(Material lit, Transform view)
         {
             this.lit = lit;
@@ -172,9 +163,8 @@ namespace BreakPoint
             netMesh.CombineMeshes(grid.ToArray());
             gridObject.AddComponent<MeshFilter>().sharedMesh = netMesh;
             gridObject.AddComponent<MeshRenderer>().sharedMaterial = palette[0x112035];
-            ball = Prop("Ball", PrimitiveType.Sphere, Vector3.up, Vector3.one * .148f, 0xf0ff0d);
+            ball = new MatchBall(lit);
             RigLights();
-            contact = Prop("Bounce shadow", PrimitiveType.Sphere, Vector3.zero, Vector3.one, 0x141e29);
             key = GameObject.Find("Key").GetComponent<Light>();
             fill = GameObject.Find("Fill").GetComponent<Light>();
             surface = GameObject.Find("Hardcourt").GetComponent<Renderer>().material;
@@ -196,14 +186,6 @@ namespace BreakPoint
         }
 
         readonly DepthOfField depth;
-        public Vector3 BallPosition
-        {
-            get
-            {
-                return ball.position;
-            }
-        }
-
         public void SetConditions(int courtType, bool night)
         {
             floodlights.SetActive(night);
@@ -224,9 +206,21 @@ namespace BreakPoint
             far.Show(game.Players[1]);
             near.Show(game.Players[0], new Vector3(game.X, game.Y, game.Z), setup);
             Camera.main.nearClipPlane = setup || viewIndex != 0 ? .08f : 14;
-            ball.position = new Vector3(game.X, Mathf.Max(.07f, game.Y), game.Z);
-            TrackBall(game, setup);
             depth.active = setup;
+            if (setup && Inspecting)
+            {
+                Camera.main.fieldOfView = 28;
+                view.position = new Vector3(2, 1.26f, 4);
+                view.LookAt(new Vector3(0, 1.45f, -8));
+                ball.Inspect(Camera.main);
+                return;
+            }
+            FrameCourt(game, setup, viewIndex);
+            ball.Draw(game, Camera.main, setup, !TrueSize);
+        }
+
+        void FrameCourt(Rally game, bool setup, int viewIndex)
+        {
             if (setup)
             {
                 float x = game.Players[0].X;

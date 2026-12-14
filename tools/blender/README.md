@@ -2,7 +2,7 @@
 
 Open `Art/Court-One.blend` in Blender 4.5 LTS. The model has a packed 2048 × 2048 diffuse map, a preview pose, studio lights and a camera. F12 renders the studio portrait. The studio lights are independent of the HDRP stadium lighting.
 
-The near player uses the current 17-joint pose library. The fingers are modelled in a fixed grip. The scalp, kit and accessories follow the existing bones. The game adds a blink shape around the authored eye coordinates. Update BuildBlink if you move the sockets. The far player still uses the previous baked motion mesh.
+The near player uses the current 17-joint pose library. The fingers are modelled in a fixed grip. The scalp, kit and accessories follow the existing bones. The game adds a blink shape around the authored eye coordinates. Update BuildBlink if you move the sockets. The far player uses the same joint rig with a lightweight skin in red.
 
 ## Edit and export
 

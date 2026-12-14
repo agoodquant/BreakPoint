@@ -21,14 +21,15 @@ namespace BreakPoint
             return motion == 1 ? 3 + forehand : 6 + backhand;
         }
 
+        public static PlayerPose Run(Player p)
+        {
+            float start = ShotCount * ShotLength + RunLength * p.Footwork;
+            return new PlayerPose(start + Clamp(p.Stride, 0, 1) * (RunLength - 1), p.Run, 0, 0);
+        }
+
         public static PlayerPose Sample(Player p)
         {
-            if (p.Motion < 0)
-            {
-                float start = ShotCount * ShotLength + RunLength * p.Footwork;
-                return new PlayerPose(start + Clamp(p.Stride, 0, 1) * (RunLength - 1), p.Run, 0, 0);
-            }
-
+            if (p.Motion < 0) return Run(p);
             int clip = Clip(p.Motion, p.Delivery, p.Forehand, p.Backhand, p.Slice, p.Overhead);
             float frame = clip * ShotLength + 8 * (1 + Clamp(p.MotionTime, -1, 1));
             float reach = p.Motion == 0 || p.Overhead ? 0 : Math.Max(0, 1 - Math.Abs(p.MotionTime) * 3.1f);

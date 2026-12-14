@@ -148,6 +148,21 @@ namespace BreakPoint
             body.rotation = Quaternion.Euler(24, Time.time * 18, 36);
         }
 
+        // A repeatable practice feed, evaluated in clip time so stepping backwards
+        // keeps the ball aligned with the contact frame.
+        public void Preview(Vector3 contact, float phase, float side)
+        {
+            body.gameObject.SetActive(true);
+            nap.SetActive(false);
+            felt.SetColor("_EmissiveColor", Color.black);
+            body.localScale = Vector3.one * Diameter;
+            float t = phase * (phase < 0 ? .56f : .53f);
+            Vector3 speed = t < 0 ? new Vector3(-.85f * side, -1.15f, -15) :
+                new Vector3(-1.8f * side, 4.1f, 22);
+            body.position = contact + speed * t + Vector3.down * (4.905f * t * t);
+            body.rotation = Quaternion.Euler((t < 0 ? -5300 : 8900) * t, 0, 30);
+        }
+
         public void Draw(Rally game, Camera camera, bool setup, bool visibilityAid)
         {
             body.gameObject.SetActive(!setup && game.BallVisible);

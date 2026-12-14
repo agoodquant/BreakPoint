@@ -22,6 +22,9 @@ namespace BreakPoint
             }
         }
 
+        internal float VelocityX, VelocityZ, HeldTime;
+        internal float Preparation = 1;
+        internal int StrokeSide;
         public float MotionTime, Stride, Run;
         public int Motion = -1;
         public int Delivery = 1, Forehand, Backhand = 1, Hand = 1, Footwork;

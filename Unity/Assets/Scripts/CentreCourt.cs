@@ -201,7 +201,7 @@ namespace BreakPoint
                 court.TrueSize = !court.TrueSize;
                 Save();
             }
-            if (setup && Tap(KeyCode.F))
+            if (setup && preview == null && Tap(KeyCode.F))
                 court.Inspecting = !court.Inspecting;
             if (Tap(KeyCode.M))
             {
@@ -209,14 +209,29 @@ namespace BreakPoint
                 Save();
             }
 
-            if (Tap(KeyCode.B))
+            if (preview != null && Tap(KeyCode.B)) frontView = !frontView;
+            else if (Tap(KeyCode.B))
             {
                 viewIndex = (viewIndex + 1) % 3;
                 Save();
             }
 
+            if (setup && preview != null)
+            {
+                PreviewControls();
+                return;
+            }
             if (setup)
             {
+                if (Tap(KeyCode.G))
+                {
+                    court.Inspecting = false;
+                    court.Draw(game, true, viewIndex);
+                    frontView = false;
+                    ShowStroke(1, -1);
+                    court.PreviewStroke(preview, frontView);
+                    return;
+                }
                 if (Tap(KeyCode.T))
                     CycleStyle(0);
                 if (Tap(KeyCode.Y))
@@ -298,6 +313,42 @@ namespace BreakPoint
             court.Draw(game, setup, viewIndex);
         }
 
+        // This throwaway athlete keeps the preview independent of live match state.
+        Player preview;
+        bool frozen, frontView;
+
+        void ShowStroke(int motion, float phase)
+        {
+            preview = Player.Parse(ratings[option[0]]);
+            PlayingStyles.Apply(preview, style[0]);
+            preview.Z = -11.9f;
+            preview.Motion = motion;
+            preview.HitWidth = motion == 1 ? .94f : preview.Backhand == 0 ? .87f : .75f;
+            preview.HitDepth = motion == 1 ? .56f : .61f;
+            preview.MotionTime = phase;
+            frozen = false;
+        }
+
+        void PreviewControls()
+        {
+            if (Tap(KeyCode.Escape) || (Tap(KeyCode.G) && preview.Motion == 2))
+            {
+                preview = null;
+                court.Draw(game, true, viewIndex);
+                return;
+            }
+            if (Tap(KeyCode.G)) ShowStroke(2, -1);
+            if (Tap(KeyCode.Space)) frozen = !frozen;
+            if (Tap(KeyCode.A) || Tap(KeyCode.D))
+            {
+                frozen = true;
+                preview.MotionTime = Mathf.Clamp(preview.MotionTime + (Tap(KeyCode.A) ? -.05f : .05f), -1, 1);
+            }
+            if (!frozen && !checking)
+                preview.MotionTime = Mathf.Repeat(1 + preview.MotionTime + Time.deltaTime * .68f, 2) - 1;
+            court.PreviewStroke(preview, frontView);
+        }
+
         bool checking;
         System.Collections.IEnumerator CheckPlayer()
         {
@@ -307,6 +358,24 @@ namespace BreakPoint
                 yield return null;
             yield return new WaitForEndOfFrame();
             Capture("Exhibition");
+            for (int motion = 1; motion <= 2; ++motion)
+            {
+                foreach (float phase in new [] { -.5f, 0, .42f, .68f })
+                {
+                    ShowStroke(motion, phase);
+                    for (int f = 0; f < 6; ++f) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Capture((motion == 1 ? "Forehand" : "Backhand") +
+                        (phase < 0 ? "Coil" : phase > .6f ? "Step" : phase > 0 ? "Finish" : "Impact"));
+                }
+            }
+            frontView = true;
+            ShowStroke(2, 0);
+            for (int f = 0; f < 6; ++f) yield return null;
+            yield return new WaitForEndOfFrame();
+            Capture("BackhandFront");
+            frontView = false;
+            preview = null;
             court.Inspecting = true;
             for (int i = 0; i < 10; ++i)
                 yield return null;
@@ -318,6 +387,15 @@ namespace BreakPoint
             yield return new WaitForSecondsRealtime(2);
             yield return new WaitForEndOfFrame();
             Capture("Serve");
+            game.Local = true;
+            float startX = game.Players[0].X;
+            for (int i = 0; i < 78; i++) game.Step(Tick, 1, 0, false, Rally.Stroke.Drive);
+            for (int i = 0; i < 12; i++) yield return null;
+            yield return new WaitForEndOfFrame();
+            Capture("WideStance");
+            bool moved = game.Players[0].X > startX + 1.5f;
+            Debug.Log($"STANCE_CHECK moved={moved} from={startX:F2} to={game.Players[0].X:F2}");
+            Begin();
             for (int i = 0; i < 110; i++)
             {
                 game.Step(Tick, 0, 0, i < 55, Rally.Stroke.Drive);
@@ -372,7 +450,7 @@ namespace BreakPoint
             }
 
             Debug.Log("COURT_CHECK frames captured, hits=" + served + " athletes=" + game.Players.Length);
-            Application.Quit(served > 0 && called && moving ? 0 : 1);
+            Application.Quit(served > 0 && called && moving && moved ? 0 : 1);
         }
 
         void Capture(string file)
@@ -430,6 +508,21 @@ namespace BreakPoint
                     fontStyle = FontStyle.Bold,
                     wordWrap = false
                 };
+            if (setup && preview != null)
+            {
+                Panel(36, 35, 366, 74, Navy, .94f);
+                Panel(36, 35, 5, 74, Lime);
+                Text(56, 43, preview.Motion == 1 ? "FOREHAND" : preview.Backhand == 1 ? "TWO-HANDED BACKHAND" : "ONE-HANDED BACKHAND", 21, Lime);
+                float phase = preview.MotionTime;
+                Text(56, 74, phase < -.34f ? "Preparation" : phase < -.06f ? "Uncoil" : phase < .06f ? "Contact" :
+                    phase < .5f ? "Follow-through" : "Recovery", 17);
+                Panel(0, 841, 1600, 59, Navy, .95f);
+                Panel(0, 841, (phase+1)*800, 4, Lime);
+                Text(45, 857, frozen ? "Space   Play       A / D   Step" : "Space   Pause       A / D   Step", 18);
+                Text(672, 857, "B   Change angle", 18, Lime);
+                Text(1130, 857, preview.Motion == 1 ? "G   Backhand        Esc   Return" : "G   Return        Esc   Return", 18);
+                return;
+            }
             if (setup)
             {
                 Panel(0, 0, 630, 900, Navy, .96f);
@@ -456,7 +549,8 @@ namespace BreakPoint
                 Text(52, 677, $"SERVE  {p.Serve}      POWER  {p.Power}      SPEED  {p.Speed}      AIM  {p.Control}", 16, Muted);
                 if (Button(52, 730, 518, 70, "PLAY MATCH     /     ENTER", true))
                     Play();
-                Text(54, 827, "Arrow keys to select and change    •    Esc to quit", 16, Muted);
+                Text(54, 855, "G    View strokes in slow motion", 16, Lime);
+                Text(54, 820, "Arrow keys to select and change    •    Esc to quit", 16, Muted);
                 if (Button(1280, 45, 265, 52, Screen.fullScreen ? "EXIT FULLSCREEN" : "FULLSCREEN"))
                     Screen.fullScreen = !Screen.fullScreen;
                 for (int side = 0; side < 2; side++)
@@ -532,6 +626,13 @@ namespace BreakPoint
                 Panel(578 + 440 * game.Toss, 760, 5, 34, White);
             }
 
+            if (game.Serving(0) || game.Local && game.Serving(1))
+            {
+                string keys = game.Server == 0 ? "A / D" : "Left / Right";
+                bool moving = game.State == Rally.Phase.Ready || game.Toss < Rally.PlantTime;
+                Panel(42, 792, 425, 48, Navy, .9f);
+                Text(60, 804, keys + (moving ? "    Move along baseline" : "    Aim serve"), 18, Lime);
+            }
             string call = game.Fault ? "" : game.Call;
             if (game.State == Rally.Phase.Ready || game.State == Rally.Phase.Toss)
             {

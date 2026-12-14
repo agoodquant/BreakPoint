@@ -11,7 +11,7 @@ namespace BreakPoint
             return new Vector3(data.ReadSingle(), data.ReadSingle(), data.ReadSingle());
         }
 
-        static Texture2D Palette(BinaryReader data)
+        static Texture2D Palette(BinaryReader data, bool opponent)
         {
             int count = data.ReadInt32();
             var map = new Texture2D(128, count, TextureFormat.RGBA32, false);
@@ -19,6 +19,12 @@ namespace BreakPoint
             for (int y = 0; y < count; ++y)
             {
                 int rgb = data.ReadInt32();
+                if (opponent)
+                {
+                    if (rgb == 0x113955) rgb = 0xb72b19;
+                    if (rgb == 0x59d4c8) rgb = 0xffb74f;
+                    if (rgb == 0xeae9dc) rgb = 0x203040;
+                }
                 Color tint = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
                 for (int x = 0; x < map.width; ++x)
                 {
@@ -31,10 +37,10 @@ namespace BreakPoint
             return map;
         }
 
-        public static void Attach(Transform root, Transform[] bones, Material template)
+        public static void Attach(Transform root, Transform[] bones, Material template, bool opponent)
         {
             using var data = new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Professional").bytes));
-            var map = Palette(data);
+            var map = Palette(data, opponent);
             var bind = new Matrix4x4[bones.Length];
             for (int i = 0; i < bones.Length; i++)
             {

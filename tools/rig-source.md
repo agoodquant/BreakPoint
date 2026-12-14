@@ -19,4 +19,4 @@ node tools/run.js --export
 node tests/rig.js
 ```
 
-The checked-in Unity resources are ready for use without Node or upstream files. Professional.bytes contains the palette, 17 bind origins, vertex positions, material rows, joint pairs, blend weights, shading and triangle indices. JointClips.bytes contains 18 triples per sample, starting with rest, then 226 animation samples. The first 17 triples give joint positions in metres, followed by torso angles in radians. Sample order is shared with MotionLibrary. The far player still uses the original baked animation bank.
+The checked-in Unity resources are ready for use without Node or upstream files. Professional.bytes contains the palette, 17 bind origins, vertex positions, material rows, joint pairs, blend weights, shading and triangle indices. JointClips.bytes contains 18 triples per sample, starting with rest, then 226 animation samples. The first 17 triples give joint positions in metres, followed by torso angles in radians. Sample order is shared with MotionLibrary. The far player uses the same joint rig with a lightweight skin in red.

@@ -86,6 +86,52 @@ namespace BreakPoint
             mesh.AddBlendShapeFrame("Blink", 100, delta, null, null);
         }
 
+        // Court One's shorts were authored as rigid cuffs. Blend the top seam
+        // into the waistband while keeping each hem on its own thigh.
+        static void FitKit(Vector3[] vertices, BoneWeight[] weights, bool[] skin)
+        {
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var w = weights[i];
+                Vector3 v = vertices[i];
+                int bone = w.boneIndex0;
+                if (!skin[i] && (bone == 4 || bone == 7))
+                {
+                    float seam = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.236f, -.112f, v.y));
+                    w.boneIndex1 = 0;
+                    w.weight1 = seam;
+                    w.weight0 = 1 - seam;
+                    weights[i] = w;
+                    v.x *= 1 - .15f * seam;
+                    v.z *= 1 - .18f * seam;
+                    v.y += .045f * seam;
+                }
+                if (skin[i] && (bone == 4 || bone == 7) && v.y > -.255f)
+                {
+                    float covered = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.255f, -.16f, v.y));
+                    float centre = bone == 4 ? -.104f : .104f;
+                    v.x = Mathf.Lerp(v.x, centre, .45f * covered);
+                    v.z *= 1 - .64f * covered;
+                    // Follow the same seam as the fabric above the moving knee.
+                    w.weight1 = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.236f, -.112f, v.y));
+                    w.weight0 = 1 - w.weight1;
+                    w.boneIndex1 = 0;
+                    weights[i] = w;
+                }
+                // Keep the covered part of the calf inside the rigid sock.
+                if (skin[i] && (bone == 5 || bone == 8) && v.y < -.59f)
+                {
+                    float centre = bone == 5 ? -.104f : .104f;
+                    var radius = new Vector2(v.x - centre, v.z);
+                    float cover = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.59f, -.649f, v.y));
+                    radius = Vector2.Lerp(radius, Vector2.ClampMagnitude(radius, .047f), cover);
+                    v.x = radius.x + centre;
+                    v.z = radius.y;
+                }
+                vertices[i] = v;
+            }
+        }
+
         public static bool Attach(Transform root, Transform[] bones, Material template)
         {
             string path = Path.Combine(Application.streamingAssetsPath, "CourtOne", "player.bpa");
@@ -122,13 +168,19 @@ namespace BreakPoint
                 vertices = position, normals = normal, uv = uv, bindposes = bind,
                 boneWeights = weights, subMeshCount = materials.Length };
             var knit = Knit();
+            var skin = new bool[count];
             for (int i = 0; i < materials.Length; ++i)
             {
                 materials[i] = ReadMaterial(r, template, knit);
                 int[] tris = new int[r.ReadInt32()];
                 for (int j = 0; j < tris.Length; ++j) tris[j] = r.ReadInt32();
+                if (materials[i].GetTexture("_BaseColorMap") != knit)
+                    foreach (int vertex in tris) skin[vertex] = true;
                 mesh.SetTriangles(tris, i, false);
             }
+            FitKit(position, weights, skin);
+            mesh.vertices = position;
+            mesh.boneWeights = weights;
             BuildBlink(mesh, position);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();

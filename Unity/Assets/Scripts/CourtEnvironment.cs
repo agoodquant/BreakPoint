@@ -11,7 +11,7 @@ namespace BreakPoint
         readonly Material lit;
         readonly Dictionary<int, Material> palette = new Dictionary<int, Material>();
         readonly ProfessionalRig near;
-        readonly CourtMesh far;
+        readonly ProfessionalRig far;
         readonly GameObject endStand;
         float pan, panSpeed, followThrough;
         Transform Prop(string label, PrimitiveType type, Vector3 point, Vector3 size, int tint)
@@ -114,8 +114,7 @@ namespace BreakPoint
             new CourtMesh("Equipment", palette, lit);
             new CourtMesh("Net", palette, lit);
             near = new ProfessionalRig(lit);
-            far = new CourtMesh("Athlete1", palette, lit);
-            far.Root.rotation = Quaternion.Euler(0, 180, 0);
+            far = new ProfessionalRig(lit, true);
             Box("Apron", 0, -.051f, 0, 24, .1f, 38, 0x287e81);
             Box("Hardcourt", 0, -.01f, 0, 10.97f, .02f, 23.77f, 0x1956a3);
             foreach (int k in new[]
@@ -203,8 +202,9 @@ namespace BreakPoint
         public void Draw(Rally game, bool setup, int viewIndex)
         {
             endStand.SetActive(setup);
-            far.Show(game.Players[1]);
-            near.Show(game.Players[0], new Vector3(game.X, game.Y, game.Z), setup);
+            var focus = new Vector3(game.X, game.Y, game.Z);
+            far.Show(game.Players[1], focus, false);
+            near.Show(game.Players[0], focus, setup);
             Camera.main.nearClipPlane = setup || viewIndex != 0 ? .08f : 14;
             depth.active = setup;
             if (setup && Inspecting)
@@ -231,6 +231,22 @@ namespace BreakPoint
             view.rotation *= Quaternion.Euler(13 * followThrough,
                 Mathf.Clamp(game.X * 1.6f, -16, 16) * followThrough, 0);
             Camera.main.fieldOfView += 8 * followThrough;
+        }
+
+        public void PreviewStroke(Player athlete, bool frontView)
+        {
+            endStand.SetActive(frontView);
+            depth.active = false;
+            Camera.main.nearClipPlane = .08f;
+            Camera.main.fieldOfView = 36;
+            var origin = new Vector3(athlete.X, 0, athlete.Z);
+            float side = athlete.Hand * (athlete.Motion == 1 ? 1 : -1);
+            var contact = origin + new Vector3(side * athlete.HitWidth, athlete.HitHeight, athlete.HitDepth);
+            near.Show(athlete, contact, false);
+            ball.Preview(contact, athlete.MotionTime, side);
+            view.position = origin + (frontView ? new Vector3(-side * 1.35f, 1.72f, 4.15f)
+                : new Vector3(-side * (athlete.Motion == 2 ? 1.65f : .55f), 2.02f, -3.92f));
+            view.LookAt(origin + new Vector3(side * .08f, 1.07f, 0));
         }
 
         void FrameCourt(Rally game, bool setup, int viewIndex)

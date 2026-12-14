@@ -1,10 +1,10 @@
 # Break Point | Centre Court
 
-## Ball physics · Unity HDRP for Windows
+## Groundstrokes and footwork · Unity HDRP for Windows
 
-Extract the complete BreakPoint-Physics-Windows.zip archive and run BreakPoint-Physics/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
+Extract the complete BreakPoint-Turn-Windows.zip archive and run BreakPoint-Turn/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
 
-The near athlete uses the [Blender character](Art/Court-One.blend), its [custom loader](Unity/Assets/Scripts/BlenderAthlete.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. The far athlete uses the previous sampled mesh. Roster choices control gameplay ratings. Neither character represents a specific professional.
+The near athlete uses the [Blender character](Art/Court-One.blend), its [custom loader](Unity/Assets/Scripts/BlenderAthlete.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. Both athletes use the same joint rig. The far athlete uses the lightweight red kit. Roster choices control gameplay ratings. Neither character represents a specific professional.
 
 See [Blender authoring and credits](tools/blender/README.md) for the current player. See [asset provenance and generation](tools/rig-source.md) for MakeHuman credits and the clip format. Run `node tests/rig.js` to verify vertex weights, atlas rows, triangle indices and racket lengths. Run `BreakPoint.exe -courtSmoke` from its folder to capture menu, contact, rally, surface and angle checks and exit automatically.
 
@@ -36,7 +36,7 @@ Run the following from PowerShell in the repository root after the native build.
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--check-window' -WindowStyle Hidden -Wait
 Get-Content .\dist\Court\verify.log, .\dist\Court\window-test.log
-foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTests','BallTests') {
+foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTests','BallTests','StrokeTests') {
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:dist\$name.exe" Unity\Assets\Scripts\Rally.cs Unity\Assets\Scripts\Players\*.cs "tests\$name.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Compile failure' }
     & ".\dist\$name.exe"
@@ -44,7 +44,7 @@ foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTest
 }
 ```
 
-The match suite covers 240 combinations of mode, difficulty, surface and technique. Balance compares scripted play down the middle and alternating corners. SimulationTest runs one match per roster entry.
+StrokeTests checks acceleration, braking, preparation timing, backhand steps, hip and shoulder sequencing, both servers and both baseline halves. The match suite covers 240 combinations of mode, difficulty, surface and technique. Balance compares scripted play down the middle and alternating corners. SimulationTest runs one match per roster entry.
 
 ## Portable prototype and Unity project
 
@@ -114,7 +114,9 @@ On Windows use a short checkout path so the deepest HDRP shader files remain acc
 
 - Use arrow keys to select players, format, surface, difficulty and session. Press Enter to start.
 - F in setup shows the match ball. N toggles true size and visibility assist.
-- WASD moves player one. Hold a shot key to track the incoming ball and use A/D to aim.
+- In setup press T to select a technique. The High toss / One hand style uses a one-handed backhand. Press G to view the forehand, G again for the backhand and G or Esc to return. B changes the angle. Space pauses and A/D steps through the swing. The preview uses a repeatable practice feed.
+- Run with WASD before holding a shot key. Holding starts the shoulder turn, commits to a side and guides the final steps. Use A/D to aim. Release to cancel before contact. Local player two runs with the arrows.
+- Use A/D or player two's left and right arrows to reposition on the serving half of the baseline. You can still take a small step during the first 30% of the toss. After planting, left and right control aim.
 - H drives with light topspin. J hits heavy topspin. K drops, L lobs and I slices.
 - Serve with H for flat, J for kick, I for slice, or hold J and L together for kick plus slice.
 - Release on green. You can add L during a J toss before release.
@@ -124,6 +126,14 @@ On Windows use a short checkout path so the deepest HDRP shader files remain acc
 - Quick 7 and First to 10 require a two-point lead. Short set uses advantage scoring with a tiebreak at two games apiece.
 - Unity PlayerPrefs saves selections, camera, audio, solo wins and longest completed-match rally on the device. No server or database account is required. Matches cannot be resumed after exiting.
 - For a rendering check, run the built executable with -courtSmoke -screen-fullscreen 0 -screen-width 1280 -screen-height 720. It writes Exhibition.png, MatchBall.png, Serve.png, Contact.png, Rally.png, ClayNight.png, Grass.png, Angle1.png and Angle2.png beside the executable in a writable build directory and exits after a scripted serve.
+
+### Movement and timing
+
+Free movement accelerates toward a sprint. Holding a return eases the speed limit down over 0.48 seconds. Starting too soon costs court coverage. Waiting until less than 0.44 seconds before predicted contact reduces preparation and pace on drives and topspin. If you run across the incoming ball, release and prepare again to change sides. Assistance remains active during the hold.
+
+[GroundstrokeTurn](Unity/Assets/Scripts/Players/GroundstrokeTurn.cs) controls hip lead, shoulder release and foot timing. A right-handed one-handed backhand steps onto the right foot, extends through contact and brings the left foot level during the follow-through. The rig mirrors this motion for a left-handed athlete. These are procedural animations. The Windows smoke test captures the coil, contact, finish and recovery of both strokes, the backhand from the front and WideStance.png.
+
+### Ball physics
 
 The 67 mm ball falls inside the [ITF Type 2 diameter range](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf#page=22). MatchBall generates the felt, recessed rubber seam and close-up fibres. Visibility assist enlarges distant shots to keep them readable. N switches to actual scale without changing collision or spin. ShotPhysics supplies the launch preferences. BallMotion predicts an initial velocity and then advances the ball at 120 Hz with gravity, quadratic drag and spin-dependent lift. The [aerodynamics measurements](https://twu.tennis-warehouse.com/learning_center/aerodynamics2.php) inform the drag coefficient. Lift, spin decay, surface friction, wall rebound and rolling resistance are approximations. A 14 mm contact patch radius approximates floor contact against the outside edges of the lines. Visibility assist affects the rendered diameter only.
 

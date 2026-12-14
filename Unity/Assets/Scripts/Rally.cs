@@ -144,6 +144,10 @@ namespace BreakPoint
 
         public const float Radius = BallMotion.Radius;
         public Stroke LastStroke;
+        public bool LateReturn { get; private set; }
+        public bool RisingDrive { get; private set; }
+        bool shortBall;
+        float attackZ;
         public Stroke ServeChoice { get; private set; }
         public float TopRpm { get { return ball.Wx/BallMotion.Rpm; } }
         public float SideRpm { get { return ball.Wy/BallMotion.Rpm; } }
@@ -212,6 +216,7 @@ namespace BreakPoint
             PointServer = Server;
             side = total % 2 == 0 ? 1 : -1;
             Hits = bounces = 0;
+            LateReturn = RisingDrive = shortBall = false;
             service = false;
             LandingX = LandingZ = 0;
             ServeChoice = Stroke.Drive;
@@ -279,16 +284,34 @@ namespace BreakPoint
             Change(done ? Phase.Finished : Phase.Point);
         }
 
+        // Missing the ideal strike zone costs control before it costs the point.
+        // The ball remains live only while the racket can physically reach it.
+        static float Rushed(Player player, bool jammed)
+        {
+            float timing = Limit((.32f - player.HeldTime)/.235f, 0, 1);
+            float behind = Limit((.18f - player.HitDepth)/.65f, 0, 1);
+            float stretch = Limit((player.HitWidth - 1.16f)/.36f, 0, 1);
+            float loss = Math.Max(timing, Math.Max(behind, stretch));
+            return jammed ? 1 : loss*loss*(3-2*loss);
+        }
+
         void Hit(int i, float steer, Stroke stroke, bool serve)
         {
             int dir = i == 0 ? 1 : -1;
             Player p = Players[i];
+            bool returningServe = !serve && service;
+            bool jammed = !serve && (X-p.X)*dir*p.Hand*p.StrokeSide < -.12f;
+            if (jammed) p.StrokeSide = -p.StrokeSide;
             p.Motion = serve ? 0 : p.StrokeSide > 0 ? 1 : 2;
             p.Slice = stroke == Stroke.Slice || stroke == Stroke.Drop;
             p.Overhead = !serve && !service && bounces == 0 && Y > 1.89f;
             p.HitHeight = Y;
             p.HitWidth = Math.Abs(X - p.X);
             p.HitDepth = (Z - p.Z) * dir;
+            float loss = serve ? 0 : Rushed(p, jammed);
+            LateReturn = loss > .42f;
+            RisingDrive = shortBall && bounces == 1 && VY > 0 && Y >= .68f &&
+                stroke == Stroke.Drive && loss < .2f && p.Preparation >= .8f;
             p.MotionTime = 0;
             p.StrokeSide = 0;
             p.HeldTime = 0;
@@ -343,6 +366,12 @@ namespace BreakPoint
                 target += (float)(random.NextDouble() - .5) * dispersion * 1.48f;
             }
 
+            // Use a crosscourt safety margin against pace, especially on the stretch.
+            if (ai && returningServe)
+            {
+                float margin = Limit(3.1f - Math.Max(0, p.HitWidth-.8f), 2.45f, 3.1f);
+                target = Limit(target, -margin, margin);
+            }
             if (!serve)
                 speed *= 1 - p.Fatigue * .112f;
             if (!serve)
@@ -353,13 +382,32 @@ namespace BreakPoint
                 target += (float)(contactError.NextDouble()*2-1)*uncertainty;
                 depth += (float)(contactError.NextDouble()*2-1)*uncertainty*1.8f;
             }
+            if (RisingDrive) speed *= 1.19f;
+            // A late block redirects incoming pace with little spin or directional control.
+            // Vary the initial impulse only. The same flight and bounce solver still applies.
+            if (loss > 0)
+            {
+                target += (X*.17f - target) * (.83f * loss);
+                // Higher contact and incoming pace carry a block deeper. A stretch
+                // or a ball already behind the hip leaves it closer to the net.
+                float carry = 5.55f + .045f*(Math.Abs(VZ)-12) + .42f*(Y-.85f)
+                    - .58f*Math.Max(0, p.HitWidth-.82f) + .46f*Math.Min(0, p.HitDepth);
+                depth += (dir*Limit(carry, 4.65f, 6.5f) - depth)*loss;
+            }
             TargetX = target;
             TargetZ = depth;
             float duration = Math.Max(.32f, Math.Abs(depth - Z) / speed);
             // Serve speed is the launch speed. Ground strokes keep the assisted timing window.
             if (serve) duration *= .79f;
             else if (stroke == Stroke.Drive || stroke == Stroke.Topspin) duration *= .93f;
-            ball.Launch(target, depth, duration, contact.NetHeight, dir * contact.Top, -p.Hand * contact.Side);
+            float clearance = RisingDrive ? 1.12f : contact.NetHeight;
+            if (loss > 0)
+            {
+                duration += (1.56f + .07f*(Y-.85f) - duration)*loss;
+                clearance += (2.24f-clearance)*loss;
+            }
+            float spin = contact.Top + (360-contact.Top)*loss;
+            ball.Launch(target, depth, duration, clearance, dir*spin, -p.Hand*contact.Side*(1-loss));
             LastSpeed = (float)Math.Sqrt(VX*VX + VY*VY + VZ*VZ) * 3.6f;
             age = 0;
             bounces = 0;
@@ -368,6 +416,8 @@ namespace BreakPoint
             Hits++;
             Best = Math.Max(Best, Hits);
             reaction = .338f - Difficulty * .074f + (float)random.NextDouble() * .197f;
+            if (shortBall) reaction = Math.Min(reaction, .23f);
+            if (serve) reaction = .17f - .015f*Difficulty + .05f*(float)random.NextDouble();
             if (i == 0 && !serve && p.Repeats > 0)
                 reaction -= Math.Min(.14f, p.Repeats * .042f);
             if (i == 0 && !serve && Math.Abs(steer) < .25f)
@@ -383,6 +433,7 @@ namespace BreakPoint
         {
             int dir = Receiver == 0 ? 1 : -1;
             var p = Players[Receiver];
+            if (shortBall) return attackZ;
             if (!service && Math.Abs(p.Z) < 6.2f && Math.Abs(depth) > 7) return p.Z;
             return -dir * Math.Min(12.75f, Math.Abs(depth) + (drop ? 1.2f : service ? 4.9f : 1.7f));
         }
@@ -390,15 +441,31 @@ namespace BreakPoint
         // Run once per strike on a copy so the unit turn can start before the bounce.
         void PredictReturn()
         {
+            shortBall = false;
             var path = ball;
             int dir = Receiver == 0 ? 1 : -1;
             float intercept = ReturnDepth() + dir * .46f;
             const float tick = 1f/120;
             int contacts = 0;
+            float peak = 0;
             for (int i = 1; i <= 480; i++)
             {
                 float x, z;
-                if (path.Advance(tick, Surface, out x, out z)) contacts++;
+                if (contacts == 0) peak = Math.Max(peak, path.Y);
+                if (path.Advance(tick, Surface, out x, out z))
+                {
+                    contacts++;
+                    // Read the actual bounce of a slow, high, short ball. Plan the
+                    // strike roughly a quarter second up the rising side of the bounce.
+                    if (contacts == 1 && !service && Math.Abs(z) < 8.25f && peak > 2.05f &&
+                        Math.Abs(path.Vz) < 10.5f && path.Vy > 3.8f)
+                    {
+                        shortBall = true;
+                        float rise = Math.Min(.265f, path.Vy * .04f);
+                        intercept = z + path.Vz * rise;
+                        attackZ = intercept - dir*.48f;
+                    }
+                }
                 expectedTime = tick*i;
                 if (dir*(path.Z-intercept) <= 0 || contacts == 2 || path.Rolling) break;
             }
@@ -559,6 +626,13 @@ namespace BreakPoint
                 float u = Toss;
                 if (Server == 0 || Local)
                     PositionServer(Server == 0 ? horizontal : SecondX, dt, Math.Max(0, 1-u/PlantTime));
+                if (Server == 0 && !Local)
+                {
+                    // Shade toward the wide angle opened by the server's stance.
+                    var receiver = Players[1];
+                    float readyX = -side * (2.385f + .105f * Math.Abs(p.X));
+                    Move(receiver, readyX - receiver.X, 11.54f - receiver.Z, dt, .62f);
+                }
                 p.Motion = 0;
                 p.MotionTime = u - 1;
                 Y = 1.1f + 1.54f * u + (float)Math.Sin(Math.PI * u) * (p.Delivery == 0 ? .58f : p.Delivery == 1 ? 1.08f : .81f);
@@ -595,7 +669,12 @@ namespace BreakPoint
                 if (assist)
                 {
                     // Better opponents use the free-running window before committing.
-                    if (!human && expectedTime-age > .64f - .045f * Difficulty &&
+                    if (!human && shortBall && expectedTime-age > .68f && p.StrokeSide == 0)
+                    {
+                        Move(p, expectedX-p.X, attackZ-p.Z, dt, .99f + .05f*Difficulty);
+                        continue;
+                    }
+                    if (!human && !shortBall && !service && expectedTime-age > .64f - .045f * Difficulty &&
                         Math.Abs(expectedX-p.X) > 1.6f && p.StrokeSide == 0)
                     {
                         Move(p, expectedX-p.X, ReturnDepth()-p.Z, dt, .79f + .115f * Difficulty);
@@ -605,7 +684,7 @@ namespace BreakPoint
                     PrepareStroke(p, dir, human && (requested == Stroke.Slice || requested == Stroke.Drop), dt);
                     float spacing = p.Motion == 2 && p.Backhand == 0 ? .86f : .75f;
                     float x = expectedX - dir * p.Hand * p.StrokeSide * spacing;
-                    float run = human ? 1.14f : .72f + Difficulty * .14f;
+                    float run = human ? 1.14f : service ? .97f + Difficulty * .069f : .72f + Difficulty * .14f;
                     float slow = Limit(p.HeldTime / .48f, 0, 1);
                     float footwork = 1 - (human ? .63f : .39f) * slow*slow*(3 - 2*slow);
                     float energy = Limit(1 - Hits * .022f - p.Fatigue * .27f, .49f, 1);
@@ -614,6 +693,13 @@ namespace BreakPoint
                 else
                 {
                     CancelStroke(p, dt);
+                    // Hold the return position during the split step. Recovering to
+                    // the centre here used to take the receiver away from the serve.
+                    if (!human && Receiver == i && service)
+                    {
+                        Move(p, 0, 0, dt, 0);
+                        continue;
+                    }
                     if (!human || held)
                         Move(p, -p.X, -dir * 10.7f - p.Z, dt, p.Footwork == 2 ? .59f : .47f);
                     else
@@ -621,22 +707,31 @@ namespace BreakPoint
                     continue;
                 }
                 float before = (Z - p.Z) * dir;
-                if (service && bounces == 0)
+                if ((service || (shortBall && !human)) && bounces == 0)
                     continue;
                 float front = p.Motion == 2 && p.Backhand == 0 && !p.Slice && !p.Overhead ? .62f : .47f;
-                if (before < -.57f || before > front || Y < .34f || Y > 2.56f)
+                if (before < -.77f || before > front || Y < .25f || Y > 2.56f)
                     continue;
                 float reach = (human ? 1.36f : 1.07f + Difficulty * .055f) + (p.Footwork == 1 ? .072f : 0) + (p.Backhand == 0 && p.Motion == 2 ? .098f : 0);
-                // A runner who crosses the incoming ball cannot swap sides at impact.
-                if ((X-p.X)*dir*p.Hand*p.StrokeSide < -.12f || Math.Abs(X - p.X) > reach)
+                // A late reach can still block the ball. Limit combined lateral
+                // and rearward reach so impossible saves stay impossible.
+                if (human) reach += .11f;
+                float behind = Math.Min(0, before);
+                if ((X-p.X)*(X-p.X) + behind*behind > reach*reach)
                     continue;
-                if (!human && Math.Abs(X - p.X) > .95f && random.NextDouble() < .13 - Difficulty * .041)
+                if (!human && !service && !shortBall && Math.Abs(X - p.X) > .95f && random.NextDouble() < .13 - Difficulty * .041)
                 {
                     reaction = 100;
                     continue;
                 }
 
-                Stroke choice = Players[0].Z > -6 && random.NextDouble() < .72 ? Stroke.Lob : random.NextDouble() < .095 + .026 * Difficulty ? Stroke.Drop : random.NextDouble() < .19 ? Stroke.Slice : random.Next(4) == 0 ? Stroke.Topspin : Stroke.Drive;
+                if (!human && shortBall)
+                {
+                    float openCourt = Players[0].X > 0 ? -1 : 1;
+                    Hit(i, openCourt * .81f, Stroke.Drive, false);
+                    break;
+                }
+                Stroke choice = service ? (Difficulty >= 2 ? Stroke.Drive : Stroke.Topspin) : Players[0].Z > -6 && random.NextDouble() < .72 ? Stroke.Lob : random.NextDouble() < .095 + .026 * Difficulty ? Stroke.Drop : random.NextDouble() < .19 ? Stroke.Slice : random.Next(4) == 0 ? Stroke.Topspin : Stroke.Drive;
                 Hit(i, i == 0 ? horizontal : Local ? SecondX : aim, i == 0 ? shot : Local ? SecondShot : choice, false);
                 break;
             }

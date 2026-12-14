@@ -1,8 +1,8 @@
 # Break Point | Centre Court
 
-## Groundstrokes and footwork · Unity HDRP for Windows
+## Serve returns and attacking short balls · Unity HDRP for Windows
 
-Extract the complete BreakPoint-Turn-Windows.zip archive and run BreakPoint-Turn/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
+Extract the complete BreakPoint-Returns-Windows.zip archive and run BreakPoint-Returns/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
 
 The near athlete uses the [Blender character](Art/Court-One.blend), its [custom loader](Unity/Assets/Scripts/BlenderAthlete.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. Both athletes use the same joint rig. The far athlete uses the lightweight red kit. Roster choices control gameplay ratings. Neither character represents a specific professional.
 
@@ -36,7 +36,7 @@ Run the following from PowerShell in the repository root after the native build.
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--check-window' -WindowStyle Hidden -Wait
 Get-Content .\dist\Court\verify.log, .\dist\Court\window-test.log
-foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTests','BallTests','StrokeTests') {
+foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTests','BallTests','StrokeTests','ReturnTests') {
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:dist\$name.exe" Unity\Assets\Scripts\Rally.cs Unity\Assets\Scripts\Players\*.cs "tests\$name.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Compile failure' }
     & ".\dist\$name.exe"
@@ -44,7 +44,7 @@ foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTest
 }
 ```
 
-StrokeTests checks acceleration, braking, preparation timing, backhand steps, hip and shoulder sequencing, both servers and both baseline halves. The match suite covers 240 combinations of mode, difficulty, surface and technique. Balance compares scripted play down the middle and alternating corners. SimulationTest runs one match per roster entry.
+ReturnTests checks CPU replies across 3,456 opening serves, late blocks, attacks on the rise and limits of reach. StrokeTests checks acceleration, braking, preparation timing, backhand steps, hip and shoulder sequencing, both servers and both baseline halves. The match suite covers 240 combinations of mode, difficulty, surface and technique. Balance compares scripted play down the middle and alternating corners. SimulationTest runs one match per roster entry.
 
 ## Portable prototype and Unity project
 
@@ -129,9 +129,17 @@ On Windows use a short checkout path so the deepest HDRP shader files remain acc
 
 ### Movement and timing
 
-Free movement accelerates toward a sprint. Holding a return eases the speed limit down over 0.48 seconds. Starting too soon costs court coverage. Waiting until less than 0.44 seconds before predicted contact reduces preparation and pace on drives and topspin. If you run across the incoming ball, release and prepare again to change sides. Assistance remains active during the hold.
+Free movement accelerates toward a sprint. Holding a return eases the speed limit down over 0.48 seconds. Starting too soon costs court coverage. Waiting until less than 0.44 seconds before predicted contact reduces preparation and pace on drives and topspin. Release and prepare again to change sides. If you get caught moving across a ball within reach, a last-second block can still keep it in play. Assistance remains active during the hold.
 
 [GroundstrokeTurn](Unity/Assets/Scripts/Players/GroundstrokeTurn.cs) controls hip lead, shoulder release and foot timing. A right-handed one-handed backhand steps onto the right foot, extends through contact and brings the left foot level during the follow-through. The rig mirrors this motion for a left-handed athlete. These are procedural animations. The Windows smoke test captures the coil, contact, finish and recovery of both strokes, the backhand from the front and WideStance.png.
+
+### Serve returns and short balls
+
+The CPU adjusts its return position during the toss and waits for contact before moving to intercept. Serve pace, spin, angle and the receiver's movement determine whether the racket can reach the ball.
+
+A rushed swing loses depth, pace, spin and directional control. The shot display shows **LATE BLOCK** for a badly rushed or jammed return. The flight depends on incoming speed, contact height, reach and timing. A ball outside the player's reach still wins the point.
+
+Watch for a high, short reply. Run forward with W and hold H in time to turn. A prepared drive as the ball rises after the bounce gets extra pace and shows **ON THE RISE**. The CPU can use the same opportunity to attack the open court. The Windows smoke test captures CpuReturn.png, LateBlock.png and OnTheRise.png.
 
 ### Ball physics
 

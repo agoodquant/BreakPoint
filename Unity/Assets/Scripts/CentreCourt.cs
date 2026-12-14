@@ -349,6 +349,43 @@ namespace BreakPoint
             court.PreviewStroke(preview, frontView);
         }
 
+        // Drive the same controller used in a match. Run to the expected bounce
+        // before pressing deliberately late, then let the opponent play the ball.
+        System.Collections.IEnumerator CheckReturn()
+        {
+            game = new Rally(Player.Parse(ratings[0]), Player.Parse(ratings[1])) { Difficulty = 1 };
+            PlayingStyles.Apply(game.Players[0], 0);
+            PlayingStyles.Apply(game.Players[1], 1);
+            bool late = false;
+            for (int t = 0; t < 900 && game.Hits < 4; t++)
+            {
+                int count = game.Hits;
+                float move = 0;
+                bool press = game.State == Rally.Phase.Ready ||
+                    (game.State == Rally.Phase.Toss && game.Toss < game.IdealRelease);
+                if (count == 2)
+                {
+                    var p = game.Players[0];
+                    float dx = game.TargetX - Mathf.Sign(game.TargetX)*.5f - p.X;
+                    press = game.Z-p.Z < 1.5f;
+                    if (!press && Mathf.Abs(dx) > .12f) move = Mathf.Sign(dx);
+                }
+                game.Step(Tick, move, 0, press, Rally.Stroke.Drive);
+                if (game.State == Rally.Phase.Point) break;
+                if (t % 7 == 0) yield return null;
+                if (game.Hits == 3) late = game.LateReturn;
+                string frame = null;
+                if (count == 1 && game.Hits == 2) frame = "CpuReturn";
+                if (count == 3 && game.Hits == 3 && game.Flight >= .65f && game.Flight < .65f + Tick) frame = "LateBlock";
+                if (count == 3 && game.Hits == 4) frame = "OnTheRise";
+                if (frame == null) continue;
+                for (int f=0; f<5; f++) yield return null;
+                yield return new WaitForEndOfFrame();
+                Capture(frame);
+            }
+            Debug.Log($"RETURN_CHECK hits={game.Hits} late={late} rising={game.RisingDrive} z={game.Players[1].Z:F2} speed={game.LastSpeed:F1}");
+        }
+
         bool checking;
         System.Collections.IEnumerator CheckPlayer()
         {
@@ -410,6 +447,8 @@ namespace BreakPoint
             yield return new WaitForEndOfFrame();
             Capture("Rally");
             int served = game.Hits;
+            yield return CheckReturn();
+
             // Early release, aimed beyond the left edge. Keep capturing after the decision.
             Begin();
             game.Local = true;
@@ -583,7 +622,9 @@ namespace BreakPoint
             if (game.Hits > 0)
             {
                 Panel(1140, 34, 422, 40, Navy, .88f);
-                Text(1156, 41, ShotName(game.LastStroke, game.IsServe), 17, Lime);
+                string result = game.LateReturn ? "LATE BLOCK" : game.RisingDrive ? "ON THE RISE" :
+                    ShotName(game.LastStroke, game.IsServe);
+                Text(1156, 41, result, 17, Lime);
                 Text(1340, 41, $"{game.LastSpeed:0} km/h     /     {game.Hits} {(game.Hits == 1 ? "SHOT" : "SHOTS")}", 17);
             }
             if (game.Fault && !paused)

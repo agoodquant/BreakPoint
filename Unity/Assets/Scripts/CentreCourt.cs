@@ -256,6 +256,15 @@ namespace BreakPoint
                     paused = false;
             }
 
+            if (!checking && !setup && !paused && game.Over)
+            {
+                pending += Mathf.Min(Time.deltaTime, .1f);
+                while (pending >= Tick)
+                {
+                    game.Step(Tick, 0, 0, false, Rally.Stroke.Drive);
+                    pending -= Tick;
+                }
+            }
             if (!checking && !setup && !paused && !game.Over)
             {
                 game.SecondX = Axis(KeyCode.LeftArrow, KeyCode.RightArrow);
@@ -323,6 +332,26 @@ namespace BreakPoint
             yield return new WaitForEndOfFrame();
             Capture("Rally");
             int served = game.Hits;
+            // Early release, aimed beyond the left edge. Keep capturing after the decision.
+            Begin();
+            game.Local = true;
+            for (int t = 0; t < 300 && !game.Fault; t++)
+                game.Step(Tick, -1, 0, t == 0, Rally.Stroke.Drive);
+            for (int frame = 0; frame < 8; ++frame) yield return null;
+            bool called = game.Fault && game.BallVisible && game.Score[1] == 1;
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            Capture("Out");
+            float z = game.Z;
+            for (int t = 0; t < 42; t++)
+            {
+                game.Step(Tick, 0, 0, false, Rally.Stroke.Drive);
+                if (t % 3 == 0) yield return null;
+            }
+            yield return new WaitForEndOfFrame();
+            Capture("AfterOut");
+            bool moving = game.BallVisible && game.Y > .15f && game.Z > z + 1 && game.Score[1] == 1;
+            Debug.Log($"OUT_CHECK call={called} continued={moving} landed={game.LandingX:F3},{game.LandingZ:F3} now={game.X:F3},{game.Y:F3},{game.Z:F3}");
             for (int i = 1; i <= 2; i++)
             {
                 option[3] = i;
@@ -343,7 +372,7 @@ namespace BreakPoint
             }
 
             Debug.Log("COURT_CHECK frames captured, hits=" + served + " athletes=" + game.Players.Length);
-            Application.Quit(served > 0 ? 0 : 1);
+            Application.Quit(served > 0 && called && moving ? 0 : 1);
         }
 
         void Capture(string file)
@@ -463,6 +492,12 @@ namespace BreakPoint
                 Text(1156, 41, ShotName(game.LastStroke, game.IsServe), 17, Lime);
                 Text(1340, 41, $"{game.LastSpeed:0} km/h     /     {game.Hits} {(game.Hits == 1 ? "SHOT" : "SHOTS")}", 17);
             }
+            if (game.Fault && !paused)
+            {
+                Panel(38, 118, 340, 40, Navy, .94f);
+                Text(54, 125, "OUT", 17, Lime);
+                Text(128, 125, "Point to " + game.Players[game.LastWinner].Name, 16);
+            }
             if (paused || game.Over)
             {
                 Panel(475, 305, 650, 290, Navy, .97f);
@@ -497,7 +532,7 @@ namespace BreakPoint
                 Panel(578 + 440 * game.Toss, 760, 5, 34, White);
             }
 
-            string call = game.Call;
+            string call = game.Fault ? "" : game.Call;
             if (game.State == Rally.Phase.Ready || game.State == Rally.Phase.Toss)
             {
                 if (game.Server == 1 && !game.Local)

@@ -64,7 +64,26 @@ namespace BreakPoint
 
         public int PointServer { get; private set; }
 
-        public float TargetAngle;
+        public const float Singles = 4.115f, Baseline = 11.885f, ServiceLine = 6.4f;
+        const float PrintRadius = .014f;
+        public float LandingX { get; private set; }
+        public float LandingZ { get; private set; }
+        public bool BallVisible { get { return loose || State == Phase.Toss || State == Phase.InPlay; } }
+        bool loose;
+        BallMotion ball;
+
+        // A small contact patch approximates compression. Painted boundaries count as in.
+        internal static bool InCourt(float x, float z, int receiver, bool serve, int side)
+        {
+            float direction = receiver == 1 ? 1 : -1;
+            float along = direction*z;
+            if (along < 0) return false;
+            float dx = Math.Max(0, Math.Abs(x)-Singles);
+            if (serve) dx = Math.Max(dx, direction*side*x-.026f);
+            float dz = Math.Max(0, along-(serve ? ServiceLine : Baseline));
+            return dx*dx + dz*dz <= PrintRadius*PrintRadius;
+        }
+
         public float WindUp
         {
             get
@@ -123,12 +142,12 @@ namespace BreakPoint
             }
         }
 
-        public const float Radius = .0335f;
+        public const float Radius = BallMotion.Radius;
         public Stroke LastStroke;
         public Stroke ServeChoice { get; private set; }
-        public float TopRpm { get; private set; }
-        public float SideRpm { get; private set; }
-        ShotPhysics contact;
+        public float TopRpm { get { return ball.Wx/BallMotion.Rpm; } }
+        public float SideRpm { get { return ball.Wy/BallMotion.Rpm; } }
+        public float RollRpm { get { return ball.Wz/BallMotion.Rpm; } }
         public bool Serving(int player)
         {
             return Server == player && (State == Phase.Ready || State == Phase.Toss);
@@ -141,36 +160,19 @@ namespace BreakPoint
         public float SecondX, SecondZ;
         public bool SecondPressed;
         public Stroke SecondShot;
-        public float X, Y, Z;
+        public float X { get { return ball.X; } private set { ball.X = value; } }
+        public float Y { get { return ball.Y; } private set { ball.Y = value; } }
+        public float Z { get { return ball.Z; } private set { ball.Z = value; } }
         public float Clock { get; private set; }
 
         public string Call = "";
+        readonly Random contactError = new Random(7727);
         readonly Random random = new Random(391);
         int side, bounces;
-        float vx, vy, vz, gravity, depth, reaction, aim, tossQuality, age, drag, attack;
-        public float VX
-        {
-            get
-            {
-                return vx;
-            }
-        }
-
-        public float VY
-        {
-            get
-            {
-                return vy;
-            }
-        }
-
-        public float VZ
-        {
-            get
-            {
-                return vz;
-            }
-        }
+        float depth, reaction, aim, tossQuality, age, attack;
+        public float VX { get { return ball.Vx; } }
+        public float VY { get { return ball.Vy; } }
+        public float VZ { get { return ball.Vz; } }
 
         public float Flight
         {
@@ -210,7 +212,7 @@ namespace BreakPoint
             side = total % 2 == 0 ? 1 : -1;
             Hits = bounces = 0;
             service = false;
-            TopRpm = SideRpm = 0;
+            LandingX = LandingZ = 0;
             ServeChoice = Stroke.Drive;
             Fault = false;
             Call = "";
@@ -231,16 +233,22 @@ namespace BreakPoint
                 p.Repeats = 0;
             }
 
-            X = Players[Server].X;
-            Z = Players[Server].Z;
-            Y = 1.14f;
+            if (!loose) PrepareBall();
             released = false;
             tossQuality = .68f;
             Change(Phase.Ready);
         }
 
+        void PrepareBall()
+        {
+            loose = false;
+            bounces = 0;
+            ball = new BallMotion { X = Players[Server].X, Z = Players[Server].Z, Y = 1.14f };
+        }
+
         void Point(int winner)
         {
+            loose = true;
             Score[winner]++;
             LastWinner = winner;
             if (Hits == 1 && winner == Server)
@@ -250,7 +258,7 @@ namespace BreakPoint
             bool regular = ShortSet && !Breaker;
             bool wonGame = Score[winner] >= (regular ? 4 : Target) && Score[winner] - Score[1 - winner] >= 2;
             bool done = wonGame;
-            string result = Fault ? "   /   Out" : " wins the point";
+            string result = " wins the point";
             if (ShortSet && wonGame)
             {
                 Games[winner]++;
@@ -263,7 +271,7 @@ namespace BreakPoint
                 }
             }
 
-            Call = Players[winner].Name + (done ? " wins the match" : result);
+            Call = (Fault ? "OUT    /    " : "") + Players[winner].Name + (done ? " wins the match" : result);
             Change(done ? Phase.Finished : Phase.Point);
         }
 
@@ -288,9 +296,7 @@ namespace BreakPoint
 
             float quality = i == 0 || Local ? tossQuality : .65f + Difficulty * .092f;
             LastStroke = stroke;
-            contact = ShotPhysics.Select(stroke, serve);
-            TopRpm = dir * contact.Top;
-            SideRpm = p.Hand * contact.Side;
+            ShotPhysics contact = ShotPhysics.Select(stroke, serve);
             if (!serve)
             {
                 bool same = Math.Abs(p.LastAim - steer) < .27f;
@@ -309,7 +315,9 @@ namespace BreakPoint
                 speed *= 1.175f;
             if (p.Motion == 2 && p.Backhand == 1)
                 target *= .974f;
-            TargetAngle = dir * p.Hand * contact.Curve;
+            // An early release with a full-width aim can miss the service box.
+            if (serve && (i == 0 || Local))
+                target += steer * Math.Max(0, .75f-quality) * 1.6f;
             bool ai = i == 1 && !Local;
             attack = ai && !serve ? Limit((2.3f - Math.Abs(X)) * .39f + Players[0].Repeats * .14f, 0, 1) : 0;
             if (ai && !serve)
@@ -329,18 +337,22 @@ namespace BreakPoint
 
             if (!serve)
                 speed *= 1 - p.Fatigue * .112f;
+            if (!serve)
+            {
+                // Contact far from the sweet spot and tired legs increase angular error.
+                float stretch = Limit((p.HitWidth - .75f) / .58f, 0, 1);
+                float uncertainty = .075f + .59f * stretch + p.Fatigue * .47f + (100-p.Control)*.003f;
+                target += (float)(contactError.NextDouble()*2-1)*uncertainty;
+                depth += (float)(contactError.NextDouble()*2-1)*uncertainty*1.8f;
+            }
             TargetX = target;
             TargetZ = depth;
-            float duration = Math.Max(.4f, Math.Abs(depth - Z) / speed);
-            // Quadratic horizontal drag. Normalize by total travel so the chosen landing point is exact.
-            drag = serve ? 1.81f : (stroke == Stroke.Drive || stroke == Stroke.Topspin) ? 1.06f : .74f;
-            float fraction = Limit(Math.Abs(Z / (depth - Z)), .01f, .99f);
-            gravity = contact.Acceleration(Y, duration, fraction, drag);
-            float distanceFactor = (float)Math.Log(1 + drag * duration) / drag;
-            vx = (target - X) / distanceFactor - TargetAngle * distanceFactor * .5f;
-            vz = (depth - Z) / distanceFactor;
-            vy = gravity * duration * .5f + (Radius - Y) / duration;
-            LastSpeed = (float)Math.Sqrt(vx * vx + vy * vy + vz * vz) * 3.6f;
+            float duration = Math.Max(.32f, Math.Abs(depth - Z) / speed);
+            // Serve speed is the launch speed. Ground strokes keep the assisted timing window.
+            if (serve) duration *= .79f;
+            else if (stroke == Stroke.Drive || stroke == Stroke.Topspin) duration *= .93f;
+            ball.Launch(target, depth, duration, contact.NetHeight, dir * contact.Top, -p.Hand * contact.Side);
+            LastSpeed = (float)Math.Sqrt(VX*VX + VY*VY + VZ*VZ) * 3.6f;
             age = 0;
             bounces = 0;
             Receiver = 1 - i;
@@ -358,6 +370,34 @@ namespace BreakPoint
             Change(Phase.InPlay);
         }
 
+        void AdvanceBall(float dt)
+        {
+            age += dt;
+            float px, pz;
+            float oldX = X, oldY = Y, oldZ = Z;
+            if (ball.Advance(dt, Surface, out px, out pz))
+            {
+                bounces++;
+                if (!loose && bounces == 1)
+                {
+                    LandingX = px;
+                    LandingZ = pz;
+                    if (!InCourt(px, pz, Receiver, service, side))
+                    {
+                        Fault = true;
+                        Point(Receiver);
+                    }
+                }
+                else if (!loose) Point(1-Receiver);
+            }
+            bool net = ball.HitNet(oldX, oldY, oldZ);
+            if ((ball.HitFence() || ball.Rolling || net) && !loose)
+            {
+                Fault = bounces == 0;
+                Point(Fault ? Receiver : 1-Receiver);
+            }
+        }
+
         static void Move(Player p, float dx, float dz, float dt, float factor)
         {
             float distance = (float)Math.Sqrt(dx * dx + dz * dz);
@@ -372,9 +412,11 @@ namespace BreakPoint
 
         public void Step(float dt, float horizontal, float forward, bool pressing, Stroke shot)
         {
-            if (dt <= 0 || State == Phase.Finished)
+            if (dt <= 0)
                 return;
             Clock += dt;
+            if (loose) AdvanceBall(dt);
+            if (State == Phase.Finished) return;
             for (int i = 0; i < 2; i++)
             {
                 var p = Players[i];
@@ -388,7 +430,7 @@ namespace BreakPoint
 
             if (State == Phase.Point)
             {
-                if (Clock > 1.3f)
+                if (Clock > 2.1f)
                     ResetPoint();
                 return;
             }
@@ -399,6 +441,7 @@ namespace BreakPoint
                 {
                     ServeChoice = Server == 0 ? ServeType(shot) : Local ? ServeType(SecondShot) :
                         Players[1].Delivery == 2 ? Stroke.Topspin : random.Next(4) == 0 ? Stroke.Slice : Stroke.Drive;
+                    PrepareBall();
                     Change(Phase.Toss);
                 }
                 return;
@@ -411,6 +454,7 @@ namespace BreakPoint
                 p.Motion = 0;
                 p.MotionTime = u - 1;
                 Y = 1.1f + 1.54f * u + (float)Math.Sin(Math.PI * u) * (p.Delivery == 0 ? .58f : p.Delivery == 1 ? 1.08f : .81f);
+                Z = p.Z + (Server == 0 ? 1 : -1)*.255f*u;
                 X = p.X + (Server == 0 ? 1 : -1) * p.Hand * (-.24f + .41f * u);
                 bool held = Server == 1 ? SecondPressed : pressing;
                 // A two-key serve can be entered across frames. Keep it latched through release.
@@ -428,49 +472,8 @@ namespace BreakPoint
                 return;
             }
 
-            float factor = 1 + drag * age;
-            float ds = drag == 0 ? dt : (float)Math.Log(1 + dt * drag / factor) / drag;
-            age += dt;
-            X += vx * ds + TargetAngle * .5f * ds * ds;
-            vx += TargetAngle * ds;
-            Z += vz * ds;
-            Y += vy * dt - gravity * dt * dt * .5f;
-            vy -= gravity * dt;
-            if (Y <= Radius)
-            {
-                if (bounces == 0 && Math.Abs(TargetX) > 4.115f)
-                {
-                    Y = Radius;
-                    Fault = true;
-                    Point(Receiver);
-                    return;
-                }
-
-                Y = Radius;
-                if (++bounces > 1)
-                {
-                    Point(1 - Receiver);
-                    return;
-                }
-
-                float skid = TargetAngle * .045f;
-                TargetAngle = 0;
-                float surfaceLift = Surface == 1 ? 1.12f : Surface == 2 ? .84f : 1;
-                vy = Limit(-vy * .64f, 4.55f, 6.18f) * surfaceLift * contact.Rebound;
-                gravity = 12.8f;
-                float retain = (Surface == 1 ? .56f : Surface == 2 ? .78f : .67f) * contact.Retain;
-                vx = vx * retain / (1 + .42f * drag * age) + skid;
-                vz *= retain / (1 + .42f * drag * age);
-                TopRpm = .54f * TopRpm + vz * 56;
-                SideRpm *= .52f;
-                drag = 0;
-            }
-
-            if (Math.Abs(Z) > 16 || Math.Abs(X) > 9)
-            {
-                Point(1 - Receiver);
-                return;
-            }
+            AdvanceBall(dt);
+            if (State != Phase.InPlay) return;
 
             for (int i = 0; i < 2; i++)
             {
@@ -479,15 +482,17 @@ namespace BreakPoint
                 bool human = i == 0 || Local;
                 bool held = i == 0 ? pressing : SecondPressed;
                 bool assist = Receiver == i && (human ? held : age >= reaction);
-                if (Math.Abs(TargetX) > 4.115f && bounces == 0 && Math.Abs(p.Z) > Math.Abs(depth) - .5f)
+                if (!InCourt(TargetX, TargetZ, Receiver, service, side) && bounces == 0 && Math.Abs(p.Z) > Math.Abs(depth) - .5f)
                     assist = false;
                 if (assist)
                 {
                     float z = -dir * Math.Min(12.75f, Math.Abs(depth) + (drop ? 1.2f : service ? 4.9f : 1.7f));
                     if (!service && Math.Abs(p.Z) < 6.2f && Math.Abs(depth) > 7)
                         z = p.Z;
-                    float ahead = (z - Z) / vz;
-                    float x = X + vx * ahead + .5f * TargetAngle * ahead * ahead;
+                    float ahead = (z - Z) / VZ;
+                    float x = X + VX * ahead;
+                    if (bounces == 0)
+                        x = TargetX + (z-depth) * VX / VZ;
                     Move(p, x - p.X - Math.Sign(x - p.X) * Math.Min(Math.Abs(x - p.X), .72f), z - p.Z, dt, (human ? (Local ? 1.01f : 1.066f - Difficulty * .063f) : .64f + Difficulty * .128f) * Limit(1 - Hits * .022f - p.Fatigue * .27f, .49f, 1));
                 }
                 else if (!human || held)

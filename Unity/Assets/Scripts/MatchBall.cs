@@ -150,7 +150,7 @@ namespace BreakPoint
 
         public void Draw(Rally game, Camera camera, bool setup, bool visibilityAid)
         {
-            body.gameObject.SetActive(!setup && (game.State == Rally.Phase.Toss || game.State == Rally.Phase.InPlay));
+            body.gameObject.SetActive(!setup && game.BallVisible);
             nap.SetActive(false);
             // Lift shadow-side contrast against the net without drawing an overlay.
             felt.SetColor("_EmissiveColor", visibilityAid ? new Color(5700, 7200, 125) : Color.black);
@@ -164,7 +164,7 @@ namespace BreakPoint
             body.position = point;
             float elapsed = Mathf.Max(0, game.Clock - lastTime);
             lastTime = game.Clock;
-            Vector3 rpm = new Vector3(game.TopRpm, game.SideRpm, 0);
+            Vector3 rpm = new Vector3(game.TopRpm, game.SideRpm, game.RollRpm);
             if (game.State == Rally.Phase.Toss)
                 rpm = new Vector3(-65, 35, 0);
             if (rpm.sqrMagnitude > 0)

@@ -1,8 +1,8 @@
 # Break Point | Centre Court
 
-## Court One · Unity HDRP for Windows
+## Ball physics · Unity HDRP for Windows
 
-Extract the complete BreakPoint-CourtOne-Windows.zip archive and run BreakPoint-CourtOne/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
+Extract the complete BreakPoint-Physics-Windows.zip archive and run BreakPoint-Physics/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
 
 The near athlete uses the [Blender character](Art/Court-One.blend), its [custom loader](Unity/Assets/Scripts/BlenderAthlete.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. The far athlete uses the previous sampled mesh. Roster choices control gameplay ratings. Neither character represents a specific professional.
 
@@ -36,7 +36,7 @@ Run the following from PowerShell in the repository root after the native build.
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait
 Start-Process -FilePath .\dist\Court\BreakPoint.exe -ArgumentList '--check-window' -WindowStyle Hidden -Wait
 Get-Content .\dist\Court\verify.log, .\dist\Court\window-test.log
-foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTests') {
+foreach ($name in 'PlayerTests','Scenarios','Balance','SimulationTest','ShotTests','BallTests') {
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:dist\$name.exe" Unity\Assets\Scripts\Rally.cs Unity\Assets\Scripts\Players\*.cs "tests\$name.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Compile failure' }
     & ".\dist\$name.exe"
@@ -125,7 +125,9 @@ On Windows use a short checkout path so the deepest HDRP shader files remain acc
 - Unity PlayerPrefs saves selections, camera, audio, solo wins and longest completed-match rally on the device. No server or database account is required. Matches cannot be resumed after exiting.
 - For a rendering check, run the built executable with -courtSmoke -screen-fullscreen 0 -screen-width 1280 -screen-height 720. It writes Exhibition.png, MatchBall.png, Serve.png, Contact.png, Rally.png, ClayNight.png, Grass.png, Angle1.png and Angle2.png beside the executable in a writable build directory and exits after a scripted serve.
 
-The 67 mm ball falls inside the [ITF Type 2 diameter range](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf#page=22). MatchBall generates the felt, recessed rubber seam and close-up fibres. Visibility assist enlarges distant shots to keep them readable. N switches to actual scale without changing collision or spin. ShotPhysics uses tuned arcade trajectories with different spin, lateral break and rebound. Run ShotTests alongside Scenarios to compare all five rally choices and four serves on each surface.
+The 67 mm ball falls inside the [ITF Type 2 diameter range](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf#page=22). MatchBall generates the felt, recessed rubber seam and close-up fibres. Visibility assist enlarges distant shots to keep them readable. N switches to actual scale without changing collision or spin. ShotPhysics supplies the launch preferences. BallMotion predicts an initial velocity and then advances the ball at 120 Hz with gravity, quadratic drag and spin-dependent lift. The [aerodynamics measurements](https://twu.tennis-warehouse.com/learning_center/aerodynamics2.php) inform the drag coefficient. Lift, spin decay, surface friction, wall rebound and rolling resistance are approximations. A 14 mm contact patch radius approximates floor contact against the outside edges of the lines. Visibility assist affects the rendered diameter only.
+
+Scoring locks on the actual first out bounce, second bounce or loss of play. Motion continues until the next toss. The existing single-serve arcade scoring remains in effect. Tests cover net and board deflection, rolling, spin, surface response, line calls, score preservation, match point and all nine shot/serve choices. Run BallTests and ShotTests alongside Scenarios. The Windows smoke test also writes Out.png and AfterOut.png 0.35 simulated seconds apart.
 
 The Unity version uses 226 shared motion samples, a separate rest pose and 80 estimated rating profiles. The native Direct3D edition separately includes Stroke Studio, tournament mode, replay and XInput.
 

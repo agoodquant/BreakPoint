@@ -13,7 +13,7 @@ namespace BreakPoint
         readonly ProfessionalRig near;
         readonly CourtMesh far;
         readonly GameObject endStand;
-        float pan, panSpeed;
+        float pan, panSpeed, followThrough;
         Transform Prop(string label, PrimitiveType type, Vector3 point, Vector3 size, int tint)
         {
             var obj = GameObject.CreatePrimitive(type);
@@ -116,7 +116,7 @@ namespace BreakPoint
             near = new ProfessionalRig(lit);
             far = new CourtMesh("Athlete1", palette, lit);
             far.Root.rotation = Quaternion.Euler(0, 180, 0);
-            Box("Apron", 0, -.065f, 0, 24, .1f, 38, 0x287e81);
+            Box("Apron", 0, -.051f, 0, 24, .1f, 38, 0x287e81);
             Box("Hardcourt", 0, -.01f, 0, 10.97f, .02f, 23.77f, 0x1956a3);
             foreach (int k in new[]
             {
@@ -126,16 +126,16 @@ namespace BreakPoint
 
             )
             {
-                Box("Baseline", 0, .004f, k * 11.885f, 11, .008f, .095f, 0xffffff);
-                Box("Service", 0, .004f, k * 6.4f, 8.23f, .008f, .052f, 0xffffff);
+                Box("Baseline", 0, .004f, k * (Rally.Baseline - .0475f), 10.97f, .008f, .095f, 0xffffff);
+                Box("Service", 0, .004f, k * (Rally.ServiceLine - .026f), 8.23f, .008f, .052f, 0xffffff);
                 foreach (float w in new[]
                 {
-                    4.115f,
+                    Rally.Singles,
                     5.485f
                 }
 
                 )
-                    Box("Sideline", k * w, .004f, 0, .052f, .008f, 23.77f, 0xffffff);
+                    Box("Sideline", k * (w - .026f), .004f, 0, .052f, .008f, 23.77f, 0xffffff);
             }
 
             Box("Centre", 0, .004f, 0, .052f, .008f, 12.8f, 0xffffff);
@@ -216,7 +216,21 @@ namespace BreakPoint
                 return;
             }
             FrameCourt(game, setup, viewIndex);
+            FollowLooseBall(game, setup);
             ball.Draw(game, Camera.main, setup, !TrueSize);
+        }
+
+        // Keep the ball within the broadcast frame when it runs beyond the near baseline.
+        void FollowLooseBall(Rally game, bool setup)
+        {
+            if (setup) { followThrough = 0; return; }
+            bool loose = game.State == Rally.Phase.Point || game.Over;
+            float target = loose ? Mathf.InverseLerp(-11, -18, game.Z) : 0;
+            followThrough = Mathf.MoveTowards(followThrough, target, Time.deltaTime * 4);
+            if (followThrough <= 0) return;
+            view.rotation *= Quaternion.Euler(13 * followThrough,
+                Mathf.Clamp(game.X * 1.6f, -16, 16) * followThrough, 0);
+            Camera.main.fieldOfView += 8 * followThrough;
         }
 
         void FrameCourt(Rally game, bool setup, int viewIndex)

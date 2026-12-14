@@ -41,8 +41,8 @@ namespace BreakPoint
         {
             if (game.Hits > hits || phase == Rally.Phase.Toss && game.State == Rally.Phase.InPlay)
                 sound.PlayOneShot(strike, .82f);
-            if (game.Bounce > b)
-                sound.PlayOneShot(bounce, .56f);
+            if (game.Bounce > b && game.VY > .45f)
+                sound.PlayOneShot(bounce, Mathf.Clamp(game.VY * .105f, .06f, .64f));
             if (phase != game.State && (game.Over || game.State == Rally.Phase.Point))
                 sound.PlayOneShot(cheer, .6f);
         }

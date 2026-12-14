@@ -9,3 +9,4 @@ Unity/*.csproj
 Unity/*.sln
 .vs/
 .DS_Store
+Unity/Assets/Resources/PerformanceTestRun*.json*

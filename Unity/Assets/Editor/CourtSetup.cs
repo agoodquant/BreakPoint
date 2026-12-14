@@ -1,4 +1,4 @@
-﻿using UnityEditor;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,7 +13,7 @@ namespace BreakPoint.Editor
         [MenuItem("Break Point/Create centre court")]
         public static void CreateCourt()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath)!=null) {
                 EditorSceneManager.OpenScene(ScenePath);
                 return;
@@ -28,6 +28,18 @@ namespace BreakPoint.Editor
                 }
                 GraphicsSettings.defaultRenderPipeline=pipeline;
             }
+            var settings=pipeline.currentPlatformRenderPipelineSettings;
+            settings.supportWater=false;
+            settings.supportVolumetricClouds=false;
+            settings.supportVolumetrics=false;
+            settings.supportDecals=false;
+            settings.supportSSR=false;
+            settings.supportSSGI=false;
+            settings.supportDistortion=false;
+            settings.supportSubsurfaceScattering=false;
+            settings.supportedLitShaderMode=RenderPipelineSettings.SupportedLitShaderMode.DeferredOnly;
+            pipeline.currentPlatformRenderPipelineSettings=settings;
+            EditorUtility.SetDirty(pipeline);
             QualitySettings.renderPipeline=pipeline;
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var camera=new GameObject("Broadcast").AddComponent<Camera>();
@@ -86,9 +98,17 @@ namespace BreakPoint.Editor
         public static void BuildWindows()
         {
             if(!AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath)) CreateCourt();
+            if(!AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath)) return;
+            PlayerSettings.companyName="BreakPoint";
+            PlayerSettings.productName="Centre Court";
+            PlayerSettings.fullScreenMode=FullScreenMode.FullScreenWindow;
+            PlayerSettings.resizableWindow=true;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,new[]{GraphicsDeviceType.Direct3D11});
+            AssetDatabase.SaveAssets();
             System.IO.Directory.CreateDirectory("Builds/Windows");
             BuildReport result=BuildPipeline.BuildPlayer(new[]{ScenePath},"Builds/Windows/BreakPoint.exe",
-                BuildTarget.StandaloneWindows64,BuildOptions.None);
+                BuildTarget.StandaloneWindows64,BuildOptions.CompressWithLz4);
             if(result.summary.result!=BuildResult.Succeeded)throw new System.Exception(result.summary.result.ToString());
         }
     }

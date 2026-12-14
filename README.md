@@ -87,15 +87,19 @@ On 64-bit Windows run the C# simulation checks from PowerShell after building.
 & .\dist\SimTest.exe
 ```
 
-## Open the native project
+## Unity Windows edition
 
-1. Use Unity Hub to open the Unity subdirectory in Unity 6.3 LTS. The version file targets 6000.3.10f1. Install Windows Build Support for a Windows build. First import requires package resolution.
-2. Let HDRP import. Complete the HDRP Wizard project checks and use linear color space. The keyboard code uses the legacy Input Manager. Choose Both or Input Manager (Old) for Active Input Handling if necessary.
-3. Choose Break Point > Create centre court. This creates and saves Assets/CentreCourt.unity, the camera, lights, exposure, material and build scene entry. The stadium and players instantiate when Play starts.
-4. Press Play and select profiles with the buttons. Enter starts a Quick 7 match against the CPU. Use arrows and Space, X, C or V. Press B to cycle cameras and Escape to return to selection.
-5. Use Break Point > Build Windows x64 to create Builds/Windows/BreakPoint.exe. This requires a working editor and build support.
+On Windows use a short checkout path so the deepest HDRP shader files remain accessible. Open the Unity folder with Unity 6000.3.10f1. The first import resolves HDRP 17.3 and compiles the shaders. Choose **Break Point > Create centre court** if the scene is missing, then open Assets/CentreCourt.unity and press Play. The project uses the legacy Input Manager. Choose **Break Point > Build Windows x64** to create Builds/Windows/BreakPoint.exe. Keep the executable together with its data folder and Unity runtime libraries.
 
-The initial Unity implementation targets a single hard court and a Quick 7 match with fixed default athletes. Stroke Studio, multiple courts, audio, tournament play, local multiplayer, replay and night lighting currently live in the portable game. The Unity editor integration, HDRP resources, native inputs and Windows/macOS player builds remain unverified.
+- Use arrow keys to select players, format, surface, difficulty and session. Press Enter to start.
+- Hold Space to chase and drive. Release the serve in the green zone. Aim with arrows. X slices, C lobs and V drops.
+- Local 1v1 adds a second player on WASD with F, G, H and J for the corresponding shots.
+- B changes camera, M toggles audio, F11 toggles fullscreen and Esc pauses. Press Q while paused to leave a match.
+- Quick 7 and First to 10 require a two-point lead. Short set uses advantage scoring with a tiebreak at two games apiece.
+- Unity PlayerPrefs saves selections, camera, audio, solo wins and longest completed-match rally on the device. No server or database account is required. Matches cannot be resumed after exiting.
+- For a rendering check, run the built executable with -courtSmoke -screen-fullscreen 0 -screen-width 1280 -screen-height 720. It writes Exhibition.png, Serve.png, Rally.png, ClayNight.png, Grass.png, Angle1.png and Angle2.png beside the executable in a writable build directory and exits after a scripted serve.
+
+The Unity version uses two original athlete meshes with 64 sampled poses each and 80 estimated rating profiles. The native Direct3D edition separately includes Stroke Studio, tournament mode, replay and XInput.
 
 ## Production work
 

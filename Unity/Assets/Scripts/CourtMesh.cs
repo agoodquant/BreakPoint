@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -41,19 +41,21 @@ namespace BreakPoint
                     int key=c.r*65536+c.g*256+c.b;
                     if(!palette.ContainsKey(key)) {
                         var mat=new Material(template);
-                        mat.SetColor("_BaseColor", ((Color)c).linear);
+                        mat.SetColor("_BaseColor", (Color)c);
                         mat.SetFloat("_Smoothness",.26f);
                         palette.Add(key,mat);
                     }
                     mats[k]=palette[key];
                     int[] ids=new int[r.ReadInt32()];
                     for(int i=0;i<ids.Length;i++) ids[i]=r.ReadInt32();
+                    // The exporter mirrors Z. Reverse the winding to keep the lit side facing out.
+                    for(int t=0;t<ids.Length;t+=3){int tmp=ids[t];ids[t]=ids[t+2];ids[t+2]=tmp;}
                     mesh.SetTriangles(ids,k,false);
                 }
                 renderer.sharedMaterials=mats;
                 mesh.RecalculateBounds();
                 int poses=r.ReadInt32();
-                if(poses==0) return;
+                if(poses==0){mesh.UploadMeshData(true);return;}
                 mesh.MarkDynamic();
                 mesh.bounds = new Bounds(Vector3.up*1.5f,new Vector3(4,4,4));
                 position=new Vector3[n]; normal=new Vector3[n];

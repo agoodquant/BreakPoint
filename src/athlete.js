@@ -21,6 +21,14 @@ let bend=(.104+run*.19+slide*.105+.052*wind)*(1-power*.34)-(high?.28*wind:0)
 let tilt=clamp(p.dx*sg*handed*.025,-.19,.19)+(high?-.13*wind:(fh?1:-1)*.15*power)
 const at=(x,y,z,r=0)=>[x*cos(r)+z*sin(r)+tilt*max(0,y-hip),y,z*cos(r)-x*sin(r)-bend*max(0,y-hip)]
 let startVertex=V.length
+const rig=p.rig
+if(rig){
+ rig[0]=[0,hip,0]
+ rig[1]=at(0,hip+.22,0)
+ rig[2]=at(0,hip+.545,0)
+ rig[3]=at(0,hip+.735,-.044)
+ rig[17]=[twist,bend,tilt]
+}
 function joint(from,to,len,pole){
  let axis=unit(sub(to,from)),b=unit(cross(axis,cross(pole,axis)))
  return add(mix(from,to,.5),mul(b,Math.sqrt(max(.0003,len*len-hypot(...sub(to,from))**2*.25))))}
@@ -30,6 +38,7 @@ for(let k of [-1,1]){
  let foot=[k*width+stride*.17*shift,.085+lift*.245+jump,k*(.105+.32*stride*(1-.7*shift))+lift*.125+wind*k*(serve?.144:fh?.065:-.122)+follow*k*.07]
  let pelvis=at(k*.095,hip,0,twist*.5)
  let knee=joint(pelvis,foot,.452,[k*.32,-.1,-1])
+ if(rig)rig.splice(k<0?4:7,3,pelvis,knee,foot)
  loft(pelvis,knee,[[0,.108],[.32,.102],[.58,.091],[.75,.077],[.95,.058],[1,.057]],skin,5)
  loft(pelvis,knee,[[-.041,.103],[.12,.122],[.38,.119],[.5,.109],[.58,.111],[.585,.087]],shorts,6,16)
  loft(pelvis,knee,[[.51,.116],[.536,.115]],kit===2?trim:shirt,6)
@@ -156,6 +165,7 @@ function arm(k,goal){
  let shoulder=at(k*.2,hip+.469,0,twist)
  let hand=add(shoulder,mul(unit(sub(goal,shoulder)),min(hypot(...sub(goal,shoulder)),.663)))
  let elbow=joint(shoulder,hand,.334,[k*.84,-1,.49])
+ if(rig)rig.splice(k<0?10:13,3,shoulder,elbow,hand)
  oval(shoulder,.083,.086,.093,shirt,6)
  loft(shoulder,elbow,[[0,.072],[.44,.073],[.72,.057],[1,.041]],skin,5)
  loft(shoulder,elbow,[[0,.085],[.18,.087],[.4,.08],[.55,.077],[.56,.059]],shirt,6)
@@ -177,6 +187,7 @@ racket(mainHand,dir,guide,trim)
 for(let k=startVertex;k<V.length;k+=10){
  V[k]=p.x+V[k]*sg*handed;V[k+2]=p.z+V[k+2]*sg;V[k+3]*=sg*handed;V[k+5]*=sg}
 p.racquet=add(mainHand,mul(dir,.46))
+if(rig)rig[16]=p.racquet
 p.hold=[p.x+sg*handed*support[0],support[1],p.z+sg*support[2]]
 }
 function exhibit(t){

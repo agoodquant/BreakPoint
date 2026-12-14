@@ -10,7 +10,10 @@ namespace BreakPoint
     {
         readonly Material lit;
         readonly Dictionary<int, Material> palette = new Dictionary<int, Material>();
-        readonly CourtMesh[] avatar = new CourtMesh[2];
+        readonly ProfessionalRig near;
+        readonly CourtMesh far;
+        readonly GameObject endStand;
+        float pan, panSpeed;
         Transform Prop(string label, PrimitiveType type, Vector3 point, Vector3 size, int tint)
         {
             var obj = GameObject.CreatePrimitive(type);
@@ -114,18 +117,14 @@ namespace BreakPoint
         {
             this.lit = lit;
             this.view = view;
-            foreach (string key in new[]
-            {
-                "Stands",
-                "Equipment",
-                "Net"
-            }
-
-            )
-                new CourtMesh(key, palette, lit);
-            for (int i = 0; i < 2; i++)
-                avatar[i] = new CourtMesh("Athlete" + i, palette, lit);
-            avatar[1].Root.rotation = Quaternion.Euler(0, 180, 0);
+            var stands = new CourtMesh("Stands", palette, lit);
+            endStand = UnityEngine.Object.Instantiate(stands.Root.gameObject);
+            endStand.transform.rotation = Quaternion.Euler(0, 180, 0);
+            new CourtMesh("Equipment", palette, lit);
+            new CourtMesh("Net", palette, lit);
+            near = new ProfessionalRig(lit);
+            far = new CourtMesh("Athlete1", palette, lit);
+            far.Root.rotation = Quaternion.Euler(0, 180, 0);
             Box("Apron", 0, -.065f, 0, 24, .1f, 38, 0x287e81);
             Box("Hardcourt", 0, -.01f, 0, 10.97f, .02f, 23.77f, 0x1956a3);
             foreach (int k in new[]
@@ -221,8 +220,10 @@ namespace BreakPoint
 
         public void Draw(Rally game, bool setup, int viewIndex)
         {
-            for (int k = 0; k < 2; k++)
-                avatar[k].Show(game.Players[k]);
+            endStand.SetActive(setup);
+            far.Show(game.Players[1]);
+            near.Show(game.Players[0], new Vector3(game.X, game.Y, game.Z), setup);
+            Camera.main.nearClipPlane = setup || viewIndex != 0 ? .08f : 14;
             ball.position = new Vector3(game.X, Mathf.Max(.07f, game.Y), game.Z);
             TrackBall(game, setup);
             depth.active = setup;
@@ -237,11 +238,19 @@ namespace BreakPoint
             }
 
             float track = game.Players[0].X * .42f + game.X * .11f;
-            var desired = new Vector3(track, viewIndex == 0 ? 9.1f : viewIndex == 1 ? 5.6f : 13.6f, viewIndex == 1 ? -21 : -24);
-            if (view.position.z > -18)
+            if (viewIndex == 0)
+            {
+                pan = Mathf.SmoothDamp(pan, track, ref panSpeed, .32f);
+                view.position = new Vector3(.42f * pan, 11.8f, -31);
+                view.LookAt(new Vector3(pan, .65f, -3.8f));
+                Camera.main.fieldOfView = 29.5f;
+                return;
+            }
+            var desired = new Vector3(track, viewIndex == 1 ? 5.6f : 13.6f, viewIndex == 1 ? -21 : -24);
+            if (view.position.z > -18 || view.position.z < -26)
                 view.position = desired;
             view.position = Vector3.Lerp(view.position, desired, 1 - Mathf.Exp(-6 * Time.deltaTime));
-            Camera.main.fieldOfView = viewIndex == 0 ? 41 : 48;
+            Camera.main.fieldOfView = 48;
             view.LookAt(new Vector3(track * .44f, .2f, -4.5f));
         }
 

@@ -1,6 +1,14 @@
 # Break Point | Centre Court
 
-## Windows desktop edition
+## Court Pro · Unity HDRP for Windows
+
+Extract the complete BreakPoint-Pro-Windows.zip archive and run BreakPoint-Pro/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold Space to start a serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
+
+The near athlete uses the [Court Pro skin](Unity/Assets/Scripts/AthleteSkin.cs) and [17-joint rig](Unity/Assets/Scripts/ProfessionalRig.cs). The broadcast camera follows the rally with damped horizontal movement. The pre-match view shows the new athlete with a stadium backdrop. The far athlete uses the previous sampled mesh. Roster choices control gameplay ratings. Neither character represents a specific professional.
+
+See [asset provenance and generation](tools/rig-source.md) for MakeHuman credits and the clip format. Run `node tests/rig.js` to verify vertex weights, atlas rows, triangle indices and racket lengths. Run `BreakPoint.exe -courtSmoke` from its folder to capture menu, contact, rally, surface and angle checks and exit automatically.
+
+## Earlier Direct3D desktop edition
 
 The playable desktop game is a 64-bit Windows application with a C# simulation and a C++ Direct3D 11 renderer. It uses neither a web browser nor an installed game editor. The Unity project shares its C# rally code. The desktop edition is a playable development build with original, stylized athletes. It does not include licensed professional likenesses or captured signature motions.
 
@@ -112,7 +120,7 @@ On Windows use a short checkout path so the deepest HDRP shader files remain acc
 - Unity PlayerPrefs saves selections, camera, audio, solo wins and longest completed-match rally on the device. No server or database account is required. Matches cannot be resumed after exiting.
 - For a rendering check, run the built executable with -courtSmoke -screen-fullscreen 0 -screen-width 1280 -screen-height 720. It writes Exhibition.png, Serve.png, Rally.png, ClayNight.png, Grass.png, Angle1.png and Angle2.png beside the executable in a writable build directory and exits after a scripted serve.
 
-The Unity version uses two original athlete meshes with 226 sampled poses each and 80 estimated rating profiles. The native Direct3D edition separately includes Stroke Studio, tournament mode, replay and XInput.
+The Unity version uses 226 shared motion samples, a separate rest pose and 80 estimated rating profiles. The native Direct3D edition separately includes Stroke Studio, tournament mode, replay and XInput.
 
 ## Production work
 

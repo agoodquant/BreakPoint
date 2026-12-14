@@ -26,7 +26,7 @@ namespace BreakPoint
         public int Motion = -1;
         public int Delivery = 1, Forehand, Backhand = 1, Hand = 1, Footwork;
         public bool Slice, Overhead;
-        public float HitHeight = 1.05f, HitWidth = .8f, Fatigue, LastAim;
+        public float HitDepth = .46f, HitHeight = 1.05f, HitWidth = .8f, Fatigue, LastAim;
         public int Repeats;
         public static Player Parse(string line)
         {

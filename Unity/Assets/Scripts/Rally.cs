@@ -257,6 +257,7 @@ namespace BreakPoint
             p.Overhead = !serve && !service && bounces == 0 && Y > 1.89f;
             p.HitHeight = Y;
             p.HitWidth = Math.Abs(X - p.X);
+            p.HitDepth = (Z - p.Z) * dir;
             p.MotionTime = 0;
             service = serve;
             if (serve)
@@ -478,6 +479,7 @@ namespace BreakPoint
                     p.Overhead = bounces == 0 && !service && Y > 1.89f;
                     p.HitHeight = Y;
                     p.HitWidth = Math.Abs(p.X - X);
+                    p.HitDepth = .46f;
                     p.MotionTime = -Limit((before - .45f) / 5, 0, 1);
                 }
 

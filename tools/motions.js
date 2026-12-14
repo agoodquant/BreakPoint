@@ -1,12 +1,14 @@
 ﻿// Generate native motion banks into the build directory. See tools/export.js for the shared layout.
 fsys.mkdirSync('dist/Court',{recursive:true})
 for (let j=0;j<(unityExport?2:4);j++) {
-    const p=make(0)
+    const p=make(0), markers=[]
+    if(unityExport&&j===0)p.rig=[]
     p.spec=[0,0,0,0,0,j]
     p.z=0
     function geometry(){
         V.length=I.length=0
         athlete(p,0,0,false)
+        if(p.rig)markers.push(...p.rig.flatMap(([x,y,z],i)=>[x,y,i===17?z:-z]))
         if(!V.every(Number.isFinite)) throw Error('Invalid mesh')
         return V.slice()
     }
@@ -33,6 +35,10 @@ for (let j=0;j<(unityExport?2:4);j++) {
         for(let k=0;k<=12;k++){p.step=k*PI/6;poses.push(geometry())}
     }
     if(poses.length!==226) throw Error('Unexpected sample count')
+    if(p.rig){
+        if(markers.length!==227*54||!markers.every(Number.isFinite))throw Error('Invalid joint clip')
+        save('JointClips.bytes',Buffer.from(Float32Array.from(markers).buffer))
+    }
     bake((unityExport?'Athlete':'Motion')+j,rest,indices,poses)
 }
 // The different city markings, kit bags and flowers are authored in the stadium generator.

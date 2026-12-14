@@ -333,7 +333,15 @@ namespace BreakPoint
             yield return new WaitForEndOfFrame();
             Capture("Serve");
             for (int i = 0; i < 110; i++)
+            {
                 game.Step(Tick, 0, 0, i < 55, Rally.Stroke.Drive);
+                if (game.Hits == 1 && game.Players[0].MotionTime == 0)
+                {
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Capture("Contact");
+                }
+            }
             yield return null;
             yield return new WaitForEndOfFrame();
             Capture("Rally");
@@ -457,22 +465,24 @@ namespace BreakPoint
             }
 
             HighlightBall(scale);
-            Panel(40, 35, 405, 156, Navy, .94f);
-            Panel(40, 35, 5, 156, Lime);
-            Text(60, 46, choices[2][option[2]].ToUpperInvariant() + "    /    " + choices[3][option[3]].ToUpperInvariant(), 15, Lime);
+            Panel(38, 34, 340, 82, Navy, .93f);
+            Panel(38, 34, 4, 82, Lime);
+            Panel(314, 34, 64, 82, Lime);
             for (int i = 0; i < 2; i++)
             {
-                int y = 80 + 45 * i;
-                Text(63, y, game.Players[i].Name, 22);
+                int y = 40 + 39 * i;
+                Text(67, y, game.Players[i].Name, 20);
                 if (game.Server == i)
-                    Panel(50, y + 10, 6, 6, Lime);
+                    Panel(51, y + 11, 7, 7, Lime);
                 if (game.ShortSet)
-                    Text(330, y, game.Games[i].ToString(), 22, Muted);
-                Text(380, y, game.DisplayScore(i), 22, Lime);
+                    Text(284, y, game.Games[i].ToString(), 20, Muted);
+                Text(330, y, game.DisplayScore(i), 20, Navy);
             }
-
-            Panel(1250, 35, 302, 57, Navy, .9f);
-            Text(1269, 50, $"{game.LastSpeed:0} km/h     /     {game.Hits} {(game.Hits == 1 ? "SHOT" : "SHOTS")}", 19);
+            if (game.Hits > 0)
+            {
+                Panel(1324, 34, 238, 40, Navy, .88f);
+                Text(1340, 41, $"{game.LastSpeed:0} km/h     /     {game.Hits} {(game.Hits == 1 ? "SHOT" : "SHOTS")}", 17);
+            }
             if (paused || game.Over)
             {
                 Panel(475, 305, 650, 290, Navy, .97f);
@@ -511,8 +521,11 @@ namespace BreakPoint
                 Text(582, 810, call, 20, Lime);
             }
 
-            Text(38, 864, "Arrows   Move      Space   Drive      X   Slice      C   Lob      V   Drop", 15);
-            Text(1090, 864, game.Local ? "P2   WASD   /   F   G   H   J" : "B   Camera      M   Audio      Esc   Pause", 16);
+            if (game.Hits == 0)
+            {
+                Text(38, 864, "Arrows   Move      Space   Drive      X   Slice      C   Lob      V   Drop", 15);
+                Text(1090, 864, game.Local ? "P2   WASD   /   F   G   H   J" : "B   Camera      M   Audio      Esc   Pause", 16);
+            }
         }
     }
 }

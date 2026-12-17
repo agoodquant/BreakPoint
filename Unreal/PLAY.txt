@@ -1,0 +1,109 @@
+BREAK POINT     /     HARBOUR CLUB
+Windows x64    |    Unreal Engine 5.9    |    Offline singles
+
+START
+  Extract the entire folder, then open BreakPoint.exe. Keep Engine and
+  BreakPoint beside it. The game runs without Unreal Editor or a sign-in.
+  Click a name or use the arrows to change options. Choose a player, a
+  court, an opponent and a format. Click PLAY MATCH or press Enter.
+  F11 switches fullscreen. F1 opens controls. Esc pauses or goes back.
+  If you see stutter, try F2, Performance, FXAA and a 60 fps cap.
+
+CHOOSING PLAYERS
+  Click a player name or press F3. Select a portrait to preview strengths
+  and counters. Tab changes sides. Picking the other player's portrait
+  swaps the pair. Apply Lineup confirms both. Esc cancels your changes.
+
+STROKE VIEWER
+  Press F4 in setup or the player picker. Try a flat drive beside a
+  topspin forehand. Watch the feet load and the hips turn. The time
+  display counts down to contact. White marks the incoming bounce.
+  B           Two shots             Tab        Two players
+  W / S       Cycle strokes         N          Freeze at contact
+  Space / P   Pause or play         V          Change speed
+  C           Change view           Home       Reset the view
+  Left/Right  Step a frame          Esc        Back to setup
+  T           Toggle swing paths    Shift      Step six frames with arrows
+  F5          Hide or show controls. Move the mouse to show the button.
+  Drag the view to orbit, scroll to zoom or drag the time bar to scrub.
+  Orange follows the centre of the strings and teal follows the hand.
+  The upper panel measures racket speed and the angle between shoulders
+  and hips. The lower panel shows ball speed and spin after impact.
+  In either comparison, T shows the angle of each swing relative to
+  horizontal. The clocks line up at contact. Press B or Tab again to
+  return to a single player. See TECHNIQUE.md for a short walkthrough.
+
+FIRST POINT
+  Move along the baseline with A and D. Hold H to begin your toss, aim
+  with A or D and release H in the green zone. You have two serves.
+  Early releases risk going long. Holding too late can catch the net.
+  Try a kick serve with J for extra clearance on the second serve.
+  A serve that clips the net and lands in the box is replayed.
+  During a rally, move with W A S D. Run towards the ball first. Hold
+  a shot key to turn the shoulders and plant, then aim with A or D.
+  Hold through contact. Let go after the hit so you can recover freely.
+  A late turn can produce a high, short block. Step in with W and hold H
+  before the bounce to attack the reply on the rise.
+  Holding W or S towards an incoming shot slows you near the hitting
+  position. Release and press again to run through that position.
+
+SHOTS            Rally                        Serve
+  H              Flatter drive                Flat
+  J              Heavy topspin                Kick
+  I              Slice                        Slice
+  J + L                                       Kick with sidespin
+  K              Drop shot
+  L              Lob
+
+AT THE NET
+  Hold W behind a deep shot. If you reach the ball in the air, H punches
+  a volley, J rolls it, I cuts under it and K takes the pace off. A ball
+  high enough overhead becomes a smash. Retreat with S to cover a lob.
+  A well-prepared L sends a dipping lob over a closing opponent.
+
+PLAY TOGETHER
+  Select Local 2P. The far player moves with the arrow keys and hits
+  with 1, 2, 3, 4 and 5 for drive, topspin, drop, lob and slice.
+  Use 2 + 4 for a mixed kick serve. Number row and keypad both work.
+  Player one can use the left stick or D-pad. On an Xbox-style pad,
+  A drives, X adds topspin, B drops, Y lobs and RB slices.
+
+MODES
+  Exhibition   Play a tiebreak, short set, full set or best of three.
+  Harbour Cup  Eight-player draw. Open it, then confirm the match.
+               Progress saves locally after points. U in setup opens the
+               saved draw. T in pause or results shows the current draw.
+  Practice     Ten balls per drill. Try serve targets, return of serve,
+               deep corners, six-shot rally, first volley, drop volley,
+               overhead or on the rise. The green part of the training
+               bar marks when to start turning. Keep holding your shot.
+               F2 lets you hide the guide. Practice has its own records.
+
+MOUSE AND DISPLAY
+  Click arrows, right-click or scroll to change an option. Move the
+  mouse during a point to show the on-court controls. Select Always on
+  for Match buttons in F2 to keep them visible.
+  F2   Settings and volume       X     Switch day and night
+  C    Cycle court cameras       M     Mute or restore sound
+  P    Pause or resume           Tab   Match statistics
+  G    Shot map. Use the arrows or wheel to filter. Hover over a mark
+       for shot details. Return to the match with Esc.
+
+REPLAY
+  F2 sets automatic highlights to off, best points or all winners.
+  Space skips a highlight. Press R to inspect the same moment manually.
+  R opens or closes the last point, up to 36 seconds. Play resumes
+  from the same moment. Replay has its own camera and speed settings.
+  T    Trace a swing             N     Next contact
+  B    Next bounce and line call
+  V    Cycle replay speed        C     Courtside or full court
+  P    Freeze or resume          Home  Reset the close camera
+  Left or Right steps a frame. Hold left Shift to step six frames.
+  Drag the timeline to scrub. Drag the close view to orbit, scroll to zoom.
+  Press T to freeze the nearest real hit. The left panel follows the swing.
+  The right panel keeps the launch speed, spin and timing at contact.
+  The second number under Turn lead / goal is your player's target time.
+  N follows the next hitter. B closes the paths and opens the line call.
+
+The athletes, tournament and venues are original. Ratings are game balance
+values. Poses and live ball contact drive the animation.

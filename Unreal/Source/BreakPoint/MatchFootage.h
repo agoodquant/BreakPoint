@@ -1,0 +1,88 @@
+#pragma once
+#include "MatchPilot.h"
+
+namespace Harbour
+{
+// Edits are attached to the Nth strike instead of a wall clock time. If the
+// movement or ball model changes, both the camera cut and the sound cue
+// stay centred on actual contact. A missing strike fails the clip check.
+struct MatchCut
+{
+    int Surface,Variation;
+    bool Night;
+    int Contact=0,Before=0,After=0,Slow=1,Camera=0;
+    bool Line=false;
+    struct Range
+    {
+        int Player=-1,FirstTick=0,LastTick=0;
+        bool Overhead=false;
+    };
+
+    bool Locate(Range& out) const
+    {
+        out={};
+        if (!Contact) return true;
+        Session preview;
+        preview.Openings=false;
+        MatchPilot::Select(preview,Surface,Variation);
+        Controls input;
+        input.Accept=true;
+        preview.Update(input,0);
+        for (int t=1,n=0;t<=4800;++t)
+        {
+            input=MatchPilot::Play(preview.Game,Variation);
+            const auto event=preview.Update(input,Session::Step);
+            if (event.Contact && ++n==Contact)
+            {
+                out={1-preview.Game.Receiver,std::max(t-Before,0),t+After,preview.Game.LastSmash};
+                return true;
+            }
+            if (event.Point) break;
+        }
+        return false;
+    }
+};
+
+constexpr MatchCut FilmCuts[]={
+    {0,184,true},                     // Costa v Noel under lights
+    {1,36,false},                     // Vale v Rios on clay
+    {2,122,false},                    // Kern v Ellis on grass
+    {0,184,true,1,136,61,2},          // Serve
+    {1,36,false,3,76,74,3},           // One-handed backhand
+    {0,184,true,6,81,55,3},           // Net interception
+    {2,159,false,3,76,69,3},          // Left-handed topspin forehand
+    {2,122,false,3,66,54,3},          // Two-handed backhand
+    {0,184,true,8,88,76,2},           // Overhead
+    {1,35,false,0,0,0,1,0,true},      // Last line call
+    {1,35,false},                     // Reid v Salas, the point leading to it
+    {2,122,false,6,87,63,3},          // Step into a short ball
+    {2,158,false,0,0,0,1,1},          // Kern v Reid, low end camera
+    {2,158,false,7,192,68,2},         // Run down a lob
+    {0,83,true,0,0,0,1,2},            // Reid v Aoki, high end camera
+    {0,83,true,4,102,74,2}            // Attack inside the baseline
+};
+
+// Each of these cuts opens the interactive stroke viewer. Keep this
+// separate from live seed selection, which only applies to match footage.
+struct TechniqueCut
+{
+    int Athlete,Surface,Stroke,Camera,Rate;
+    bool Night,Trace;
+    int Opponent=-1;
+    bool CompareShots=false;
+};
+constexpr TechniqueCut StudyCuts[]={
+    {0,0,0,1,1,false,false}, // Vale, hand leads into a flat forehand
+    {3,1,1,0,1,false,true},  // Berni, left-handed topspin
+    {0,2,2,0,1,false,false}, // Vale, one-handed backhand
+    {1,0,2,0,1,true,true},   // Dossou, two-handed backhand
+    {2,2,8,1,1,false,false}, // Kern, first serve
+    {4,1,3,1,1,false,true},  // Costa, sliced backhand
+    {9,0,7,0,1,true,false},  // Noel, backhand volley
+    {6,2,12,1,1,false,true}, // Aoki, overhead
+    {0,0,0,1,1,false,true,-1,true}, // Vale, flatter drive and topspin
+    {0,2,2,0,1,false,true,1},       // One-handed and two-handed backhands
+    {2,1,8,2,1,false,true,-1,true}, // Flat and kick serves
+    {0,0,2,3,1,true,true,-1,true}   // Drive and slice
+};
+}

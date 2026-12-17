@@ -1,0 +1,142 @@
+#pragma once
+#include "StrokePose.h"
+
+namespace Harbour
+{
+// Rates are in radians per second. The gaze target and the torso are independent
+// so a quick glance leads the slower turn of the head, including on a high toss.
+struct PlayerFocus
+{
+    float Yaw{},Pitch{},EyesX{},EyesY{},Blink{},Exertion{},Perspiration{};
+    float Vergence{},Squint{},LidFollow{},Breath{},Reaction{};
+    bool Initialized=false;
+
+    // The skull rotates around the upper cervical joint, below and
+    // behind the gaze origin. During a serve the shoulders tilt under
+    // that joint. A head fixed in court space stretches the throat.
+    static Vec Socket(const Frame& head)
+    {
+        return head.up*.057f+head.front*.018f;
+    }
+
+    static void SeatHead(Pose& pose)
+    {
+        const auto& chest=pose.bone[1];
+        const auto& head=pose.bone[3];
+        const Vec base=pose.joint[1]+chest.up*.331f+chest.front*.026f;
+        const Vec pivot=Socket(head);
+        const Vec animated=pose.joint[3]-pivot-base;
+        // Looking up rolls the skull back about the ears. Keep the
+        // visible nape short while the tossing shoulder is raised.
+        const float up=Ease(.135f,.664f,head.front.y);
+        const Vec support=chest.up*.043f+Vec{0,.042f,0}+head.front*(.014f-.038f*up);
+        const float stretch=Ease(.085f,.145f,animated.Length());
+        Vec neck=Mix(animated,support,.24f+.69f*std::max(stretch,up));
+        const float reach=neck.Length(),limit=.099f-.035f*up;
+        if (reach>limit) neck=neck*(limit/reach);
+        pose.joint[3]=base+neck+pivot;
+    }
+
+    // Use the original time on the stroke timeline even after a seek,
+    // pause or camera change. A sub-frame seek interpolates the gaze.
+    static PlayerFocus Blend(const PlayerFocus& a,const PlayerFocus& b,float t)
+    {
+        PlayerFocus view=a;
+        for (auto channel : {&PlayerFocus::Yaw,&PlayerFocus::Pitch,&PlayerFocus::EyesX,&PlayerFocus::EyesY,
+             &PlayerFocus::Blink,&PlayerFocus::Exertion,&PlayerFocus::Perspiration,&PlayerFocus::Vergence,
+             &PlayerFocus::Squint,&PlayerFocus::LidFollow,&PlayerFocus::Breath,&PlayerFocus::Reaction})
+            view.*channel+=(b.*channel-a.*channel)*t;
+        return view;
+    }
+
+    static float Clock(float seconds,int id,bool away)
+    {
+        return seconds+(away?2.73f:0.f)+.31f*id;
+    }
+
+    static float BlinkAt(float seconds)
+    {
+        const float phase=std::fmod(seconds,8.25f);
+        auto blink=[&](float start)
+        {
+            const float t=phase-start;
+            return Ease(0,.074f,t)*(1-Ease(.098f,.216f,t));
+        };
+        return blink(1.57f)+blink(5.08f)+.7f*blink(5.40f);
+    }
+
+    void Track(const Player& player,Pose& pose,Vec ball,bool visible,bool away,bool portrait,float time,float dt)
+    {
+        const float clock=Clock(time,player.Identity,away);
+        const float sign=away?-1.f:1.f;
+        Vec delta{(ball.x-player.X)*sign*player.Hand,ball.y,(ball.z-player.Z)*sign};
+        delta=delta*(1.f/player.Scale());
+        delta=delta-pose.joint[3];
+        // The ball is already several metres away while the shoulders
+        // finish rotating. Keep the gaze near the strike for a short
+        // dwell, then pick up the flight again without a head snap.
+        if (player.Motion>0 && !portrait && visible && !player.Feeding)
+        {
+            const float strikeTime=SwingArc::Seconds(player);
+            const float hold=Ease(-.047f,.011f,strikeTime)*(1-Ease(.071f,.207f,strikeTime));
+            const float fix=hold*(1-player.VolleyPose)*(1-player.HighPose);
+            delta=Mix(delta,StrikeZone::Center(player)-pose.joint[3],fix);
+        }
+        const float depth=std::max(.24f,delta.z);
+        float yaw=0,pitch=0;
+        if (portrait)
+        {
+            // A glance settles on a new target before the head catches up.
+            // Keep the individual fixation still between changes.
+            const float glance=Ease(-.072f,.066f,std::sin(clock*1.12f-.6f));
+            const float settle=Ease(.24f,.315f,std::sin(clock*2.86f));
+            yaw=(-.155f-.163f*glance+.012f*settle+.042f*std::cos(player.Identity*2.2f))*player.Hand;
+            pitch=.029f+.022f*std::sin(clock*1.61f)+.011f*settle;
+        }
+        else if (visible && delta.z>-.25f)
+        {
+            const float dist=std::sqrt(delta.x*delta.x+depth*depth);
+            yaw=std::clamp(std::atan2(delta.x,depth),-1.06f,1.06f);
+            pitch=std::clamp(std::atan2(-delta.y,dist),-1.20f,.76f);
+            if (player.Motion==0 && delta.y>0) yaw*=.52f;
+        }
+        const RecoveryPose after(player);
+        if (after.Rest>0 && !portrait)
+        {
+            yaw+=(.18f*std::sin(2.3f*after.Time)-yaw)*after.Rest;
+            pitch+=(.051f-pitch)*after.Rest+.32f*after.Loss-.094f*after.Win;
+        }
+        const float drive=player.Motion>=0?1-Ease(.07f,.48f,std::abs(player.MotionTime)):0;
+        const float coil=std::atan2(pose.bone[1].front.x,pose.bone[1].front.z);
+        const float headX=portrait ? yaw*.68f :
+            std::clamp(.13f*coil+.69f*yaw,coil-1.24f,coil+1.24f);
+        const float headY=portrait ? pitch : pitch*.69f;
+        const float step=std::clamp(dt,0.f,.12f);
+        auto move=[&](float from,float to,float rate)
+        {
+            return Initialized ? from+(to-from)*(1-std::exp(-rate*step)) : to;
+        };
+        Yaw=move(Yaw,headX,portrait?3.8f:12.f);
+        Pitch=move(Pitch,headY,portrait?3.2f:12.f);
+        EyesX=move(EyesX,std::clamp(yaw-Yaw,-.36f,.36f),33.f);
+        EyesY=move(EyesY,std::clamp(pitch-Pitch,-.31f,.31f),33.f);
+        Blink=BlinkAt(clock)*(1-drive);
+        const bool watching=!portrait && visible && delta.z>-.1f;
+        // Record inverse viewing distance in metres. Each eye uses its
+        // own measured offset from the midline when aiming at the ball.
+        const float close=watching ? (1-after.Rest)/std::max(.32f,delta.Length()) : .0833f;
+        Vergence=move(Vergence,close,20.f);
+        const float tension=portrait?.032f+.026f*std::sin(1.42f*clock):
+            .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win;
+        Squint=move(Squint,tension,10.f);
+        LidFollow=move(LidFollow,std::clamp(-EyesY,-.28f,.17f),19.f);
+        const float inhale=.5f+.5f*std::sin(clock*2.31f+.17f*std::sin(.78f*clock));
+        Breath=move(Breath,(.34f+.34f*inhale+.32f*after.Rest)*(1-.72f*drive),6.f);
+        Reaction=move(Reaction,after.Win-after.Loss,9.5f);
+        Exertion=move(Exertion,std::max(drive,after.Win*.63f),11.f);
+        Perspiration=std::clamp(.14f+player.Fatigue*1.64f,.14f,1.f);
+        pose.bone[3]=Frame::Torso(Yaw,Pitch);
+        Initialized=true;
+    }
+};
+}

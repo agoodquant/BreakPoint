@@ -1,0 +1,830 @@
+#include "HarbourGameMode.h"
+#include "CourtsideLens.h"
+#if WITH_EDITOR
+#include "AssetCompilingManager.h"
+#endif
+#include "HarbourCourt.h"
+#include "BroadcastLook.h"
+#include "PlayerPortrait.h"
+#include "HarbourFace.h"
+#include "PlayerLook.h"
+#include "Engine/Engine.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "InputKeyEventArgs.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
+#include "Modules/ModuleManager.h"
+#include "ProceduralMeshComponent.h"
+#include "UObject/ConstructorHelpers.h"
+
+IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, BreakPoint, "BreakPoint");
+
+namespace
+{
+template<class T> T* Attach(AActor* Owner)
+{
+    T* Component=NewObject<T>(Owner);
+    Owner->AddInstanceComponent(Component);
+    Component->SetMobility(EComponentMobility::Movable);
+    Component->SetupAttachment(Owner->GetRootComponent());
+    Component->RegisterComponent();
+    return Component;
+}
+
+
+Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
+{
+    Harbour::Controls K;
+    auto Down=[PC](FKey Key){return PC->IsInputKeyDown(Key);};
+    auto Tap=[PC](FKey Key){return PC->WasInputKeyJustPressed(Key);};
+    auto Axis=[&](FKey Low,FKey High,FKey Stick,FKey PadLow,FKey PadHigh)
+    {
+        const int Key=int(Down(High) || Down(PadHigh))-int(Down(Low) || Down(PadLow));
+        float Value=PC->GetInputAnalogKeyState(Stick);
+        return Key!=0 ? float(Key) : FMath::Sign(Value)*FMath::Clamp((FMath::Abs(Value)-.16f)/.84f,0.f,1.f);
+    };
+    K.Horizontal=Axis(EKeys::A,EKeys::D,EKeys::Gamepad_LeftX,EKeys::Gamepad_DPad_Left,EKeys::Gamepad_DPad_Right);
+    K.Forward=Axis(EKeys::S,EKeys::W,EKeys::Gamepad_LeftY,EKeys::Gamepad_DPad_Down,EKeys::Gamepad_DPad_Up);
+    K.Row=int(Tap(EKeys::Down) || Tap(EKeys::S) || Tap(EKeys::Gamepad_DPad_Down))-
+          int(Tap(EKeys::Up) || Tap(EKeys::W) || Tap(EKeys::Gamepad_DPad_Up));
+    K.Adjust=int(Tap(EKeys::Right) || Tap(EKeys::D) || Tap(EKeys::Gamepad_DPad_Right))-
+             int(Tap(EKeys::Left) || Tap(EKeys::A) || Tap(EKeys::Gamepad_DPad_Left));
+    bool Menu=Play.Lobby || Play.ShowingDraw() || Play.Options.Shown || Play.Introducing() || Play.Paused || Play.Help || Play.ConfirmExit || Play.Stats ||
+              Play.History.Active() || Play.Game.State==Harbour::Phase::Finished;
+    K.Flat=Down(EKeys::H) || (!Menu && Down(EKeys::Gamepad_FaceButton_Bottom));
+    K.Spin=Down(EKeys::J) || (!Menu && Down(EKeys::Gamepad_FaceButton_Left));
+    K.Slice=Down(EKeys::I) || (!Menu && Down(EKeys::Gamepad_RightShoulder));
+    K.Drop=Down(EKeys::K) || (!Menu && Down(EKeys::Gamepad_FaceButton_Right));
+    K.Lob=Down(EKeys::L) || (!Menu && Down(EKeys::Gamepad_FaceButton_Top));
+    K.Second.Horizontal=float(int(Down(EKeys::Right))-int(Down(EKeys::Left)));
+    K.Second.Forward=float(int(Down(EKeys::Up))-int(Down(EKeys::Down)));
+    K.Second.Flat=Down(EKeys::One) || Down(EKeys::NumPadOne);
+    K.Second.Spin=Down(EKeys::Two) || Down(EKeys::NumPadTwo);
+    K.Second.Drop=Down(EKeys::Three) || Down(EKeys::NumPadThree);
+    K.Second.Lob=Down(EKeys::Four) || Down(EKeys::NumPadFour);
+    K.Second.Slice=Down(EKeys::Five) || Down(EKeys::NumPadFive);
+    K.Accept=Tap(EKeys::Enter) || (Menu && Tap(EKeys::Gamepad_FaceButton_Bottom));
+    K.Accept|=(Play.Introducing() || Play.Highlight.Active()) && Tap(EKeys::SpaceBar);
+    K.Back=Tap(EKeys::Escape) || Tap(EKeys::BackSpace) || (Menu && Tap(EKeys::Gamepad_FaceButton_Right));
+    K.Pause=Tap(EKeys::P) || Tap(EKeys::Gamepad_Special_Right);
+    K.Review=Tap(EKeys::R) || Tap(EKeys::Gamepad_Special_Left);
+    K.NextHit=Tap(EKeys::N) || (Play.History.Active() && Tap(EKeys::Gamepad_RightShoulder));
+    K.Camera=Tap(EKeys::C) || Tap(EKeys::Gamepad_LeftShoulder);
+    if (Play.History.Active() || Play.Studio.Active())
+    {
+        K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_FaceButton_Top);
+        K.ResetLens=Tap(EKeys::Home);
+        K.Pause|=Tap(EKeys::SpaceBar);
+        K.PlaybackRate=Tap(EKeys::V) || Tap(EKeys::Gamepad_FaceButton_Left);
+        K.FrameStep=K.Adjust*(Down(EKeys::LeftShift)?6:1);
+        K.Adjust=0;
+        if (Play.Studio.Active())
+        {
+            K.CompareShot=Tap(EKeys::B) || Tap(EKeys::Gamepad_RightThumbstick);
+            K.Trace=Tap(EKeys::T) || Tap(EKeys::Gamepad_FaceButton_Top);
+            K.Panels=Tap(EKeys::F5) || Tap(EKeys::Gamepad_LeftThumbstick);
+        }
+        else
+        {
+            K.Row=0;
+            K.Trace=Tap(EKeys::T) || Tap(EKeys::Gamepad_RightThumbstick);
+        }
+    }
+    K.Studio=Tap(EKeys::F4) || (Play.Lobby && Tap(EKeys::Gamepad_RightShoulder) && !Play.Selection.Open());
+    K.Roster=Tap(EKeys::F3) || (Play.Lobby && Tap(EKeys::Gamepad_FaceButton_Left));
+    K.SwitchPlayer=Play.Studio.Active() ? (Tap(EKeys::Tab) || Tap(EKeys::Gamepad_LeftShoulder)) :
+        Play.Selection.Open() && (Tap(EKeys::Tab) || Tap(EKeys::Gamepad_LeftShoulder) ||
+        Tap(EKeys::Gamepad_RightShoulder));
+    K.Configure=Tap(EKeys::F2) || (Play.Lobby && Tap(EKeys::Gamepad_Special_Left));
+    K.Defaults=Play.Options.Shown && Tap(EKeys::Home);
+    K.Sound=Tap(EKeys::M);
+    K.Help=Tap(EKeys::F1);
+    K.Lighting=Tap(EKeys::X);
+    K.Stats=Tap(EKeys::Tab);
+    K.ShotMap=Tap(EKeys::G) || (Play.Stats && Tap(EKeys::Gamepad_FaceButton_Top));
+    K.Draw=!Play.Studio.Active() && !Play.History.Active() && Tap(EKeys::T);
+    K.ResumeCup=Tap(EKeys::U) || (Play.Lobby && Tap(EKeys::Gamepad_FaceButton_Top));
+    K.Fullscreen=Tap(EKeys::F11);
+    return K;
+}
+
+UMaterialInterface* LoadPaint(const TCHAR* Name)
+{
+    return LoadObject<UMaterialInterface>(nullptr,Name,nullptr,LOAD_NoWarn);
+}
+}
+
+Harbour::MenuTarget AHarbourGameMode::ReadPointer(APlayerController* PC,const Harbour::MenuLayout& Layout,float X,float Y,
+                                const Harbour::Settings& Setup,Harbour::Controls& Keys)
+{
+    const auto Target=Layout.HitTest(X,Y);
+    const int Wheel=int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))-
+                    int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp));
+    Target.Apply(Keys,Setup,PC->WasInputKeyJustPressed(EKeys::LeftMouseButton),
+                 PC->WasInputKeyJustPressed(EKeys::RightMouseButton),Wheel);
+    PC->CurrentMouseCursor=Target.Action==Harbour::MenuAction::None ? EMouseCursor::Default : EMouseCursor::Hand;
+    return Target;
+}
+
+void AHarbourGameMode::DragReplay(APlayerController* PC,const Harbour::MenuLayout& Layout,float X,float Y,Harbour::Controls& Keys)
+{
+    using A=Harbour::MenuAction;
+    if ((!Tennis.History.Active() && !Tennis.Studio.Active()) || Tennis.Highlight.Active() || Tennis.Help || Layout.Scale<=0)
+    {
+        bOrbiting=bScrubbing=false;
+        return;
+    }
+    if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    {
+        bScrubbing=Hover.Action==A::Timeline;
+        bOrbiting=Hover.Action==A::None && (Tennis.Studio.Active() || Tennis.Courtside || Tennis.History.LineView());
+        GrabX=X; GrabY=Y;
+    }
+    if (!PC->IsInputKeyDown(EKeys::LeftMouseButton)) bOrbiting=bScrubbing=false;
+    if (bScrubbing)
+    {
+        auto Bar=Layout[A::Timeline];
+        Keys.Scrub=FMath::Clamp((X/Layout.Scale-Bar.X)/Bar.W,0.f,1.f);
+        PC->CurrentMouseCursor=EMouseCursor::ResizeLeftRight;
+    }
+    if (bOrbiting)
+    {
+        Keys.Orbit=(GrabX-X)*.0058f/Layout.Scale;
+        Keys.Tilt=(Y-GrabY)*.0031f/Layout.Scale;
+        GrabX=X; GrabY=Y;
+        PC->CurrentMouseCursor=EMouseCursor::GrabHandClosed;
+    }
+    Keys.Zoom=float(int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))-
+                    int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown)));
+}
+
+AHarbourGameMode::AHarbourGameMode()
+{
+    Tennis.HasCourtside=true;
+    PrimaryActorTick.bCanEverTick=true;
+    PrimaryActorTick.bStartWithTickEnabled=true;
+    DefaultPawnClass=nullptr;
+    HUDClass=AHarbourHUD::StaticClass();
+    RootComponent=CreateDefaultSubobject<USceneComponent>(TEXT("Origin"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Base(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> BallMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    Paint=Base.Object;
+    Sphere=BallMesh.Object;
+}
+
+void AHarbourGameMode::BeginPlay()
+{
+    Super::BeginPlay();
+    APlayerController* PC=GetWorld()->GetFirstPlayerController();
+    if (!PC || !Paint || !Sphere) return;
+    bDiagnosticMode=FParse::Param(FCommandLine::Get(),TEXT("BreakPointVerify"));
+#if !UE_BUILD_SHIPPING
+    bDiagnosticMode|=FParse::Param(FCommandLine::Get(),TEXT("BreakPointSmoke")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointRoster")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointVenues")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointFilm")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointBroadcast")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("BreakPointTour")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointPractice")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointViewer")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointStudio"));
+#endif
+    Tennis.Openings=!bDiagnosticMode && !FParse::Param(FCommandLine::Get(),TEXT("SkipIntro"));
+    Tennis.AutoReplays=!bDiagnosticMode;
+    bSaveRecords=!FApp::IsUnattended() && !bDiagnosticMode;
+    LoadRecords();
+    int32 DisplayW=0,DisplayH=0;
+    PC->GetViewportSize(DisplayW,DisplayH);
+    if (bDiagnosticMode)
+    {
+        int32 Override=0;
+        if (FParse::Value(FCommandLine::Get(),TEXT("BPQuality="),Override))
+            Tennis.Options.Values[Harbour::Preferences::Quality]=FMath::Clamp(Override,0,2);
+        if (FParse::Value(FCommandLine::Get(),TEXT("BPSmooth="),Override))
+            Tennis.Options.Values[Harbour::Preferences::Smoothing]=FMath::Clamp(Override,0,1);
+    }
+    ConfigureGraphics(DisplayW,DisplayH);
+    SetActorHiddenInGame(false);
+    if (auto* Club=LoadPaint(TEXT("/Game/Harbour/M_Club.M_Club"))) Paint=Club;
+    Skin=LoadPaint(TEXT("/Game/Harbour/M_Skin.M_Skin"));
+    RacquetPaint=LoadPaint(TEXT("/Game/Harbour/M_Carbon.M_Carbon"));
+    if (!RacquetPaint) RacquetPaint=Paint;
+    CourtPaint=LoadPaint(TEXT("/Game/Harbour/M_Acrylic.M_Acrylic"));
+    Fabric=LoadPaint(TEXT("/Game/Harbour/M_Knit.M_Knit"));
+    KitMaterial=LoadPaint(TEXT("/Game/Harbour/M_ProKit.M_ProKit"));
+    if (!KitMaterial) KitMaterial=LoadPaint(TEXT("/Game/Harbour/M_MatchKit.M_MatchKit"));
+    Arena=Attach<UProceduralMeshComponent>(this);
+    Arena->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Ground=Attach<UProceduralMeshComponent>(this);
+    Ground->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Display=Attach<UProceduralMeshComponent>(this);
+    Display->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Display->SetCastShadow(false);
+    Diodes=LoadPaint(TEXT("/Game/Harbour/M_Beacon.M_Beacon"));
+    PortraitBackdrop=Attach<UProceduralMeshComponent>(this);
+    PlayerPortrait::Build(PortraitBackdrop,LoadPaint(TEXT("/Game/Harbour/M_Topsoil.M_Topsoil")));
+    View=MakeShared<FHarbourView>();
+    if (!View->Load(Arena,Paint,CourtPaint))
+    {
+        UE_LOG(LogTemp,Error,TEXT("Break Point could not load the Club and Player assets in Content/Match"));
+        View.Reset();
+        return;
+    }
+    Tennis.MotionRig=&View->Athlete.rig;
+    for (int32 I=0;I<2;++I)
+    {
+        auto* Model=Attach<UProceduralMeshComponent>(this);
+        Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Bodies.Add(Model);
+        Heads.Add(nullptr);
+        Equip(I,Tennis.Game.Players[I].Identity);
+    }
+    if (Heads[0])
+    {
+        PortraitLight=Attach<USpotLightComponent>(this);
+        PortraitLight->SetCastShadows(false);
+        PortraitLight->SetAttenuationRadius(380.f);
+        PortraitLight->SetInnerConeAngle(11.f);
+        PortraitLight->SetOuterConeAngle(26.f);
+        PortraitLight->bUseInverseSquaredFalloff=false;
+        PortraitLight->LightFalloffExponent=1.f;
+        PortraitLight->SetIntensity(1.6f);
+        PortraitLight->SetLightColor(FLinearColor(1.f,.91f,.79f));
+    }
+    NearFelt=LoadPaint(TEXT("/Game/Harbour/M_CourtBall.M_CourtBall"));
+    auto* Felt=LoadPaint(TEXT("/Game/Harbour/M_LiveFelt.M_LiveFelt"));
+    if (!Felt) Felt=LoadPaint(TEXT("/Game/Harbour/M_Felt.M_Felt"));
+    auto MakeBall=[&]()
+    {
+        auto* Model=Attach<UStaticMeshComponent>(this);
+        Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Model->SetStaticMesh(Sphere);
+        Model->SetWorldScale3D(FVector(2*Harbour::BallMotion::Radius));
+        if (Felt) Model->CreateDynamicMaterialInstance(0,Felt);
+        else
+        {
+            auto* Mat=UMaterialInstanceDynamic::Create(Paint,this);
+            Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.78f,1.f,.012f,1.f));
+            Model->SetMaterial(0,Mat);
+        }
+        return Model;
+    };
+    Ball=MakeBall();
+    PartnerBall=MakeBall();
+    PartnerBall->SetVisibility(false);
+    Attach<USkyAtmosphereComponent>(this);
+    View->Skyline.Build(Attach<UProceduralMeshComponent>(this));
+    Sun=Attach<UDirectionalLightComponent>(this);
+    Sun->SetAtmosphereSunLight(true);
+    // Concentrate the shadow maps on the playable stadium and its roof.
+    Sun->SetDynamicShadowDistanceMovableLight(7520.f);
+    Sun->SetDynamicShadowDistanceStationaryLight(7520.f);
+    Sun->SetDynamicShadowCascades(4);
+    Sun->SetCascadeDistributionExponent(2.16f);
+    Sun->SetCascadeTransitionFraction(.16f);
+    Sun->SetShadowBias(.398f);
+    Sun->SetShadowSlopeBias(.478f);
+    Sky=Attach<USkyLightComponent>(this);
+    // The directional key carries shadows. The four fixed beams fill the two
+    // baselines from opposite corners without four more shadow passes.
+    for (int32 Bank=0;Bank<4;++Bank)
+    {
+        auto* Beam=Attach<USpotLightComponent>(this);
+        Beam->SetCastShadows(false);
+        const FVector Mount=FFloodlightShadows::Mount(Bank);
+        const double X=Mount.X,Y=Mount.Y;
+        Beam->SetWorldLocationAndRotation(Mount,(FVector(X*.81,-Y*.13,0.)-Mount).Rotation());
+        Beam->SetAttenuationRadius(3030.f);
+        Beam->SetInnerConeAngle(21.f);
+        Beam->SetOuterConeAngle(58.f);
+        Beam->bUseInverseSquaredFalloff=false;
+        Beam->LightFalloffExponent=2.f;
+        Beam->SetIntensity(2.89f);
+        Beam->SetLightColor(Y>0 ? FLinearColor(1.f,.87f,.74f) : FLinearColor(.66f,.83f,1.f));
+        Floods.Add(Beam);
+    }
+    // Back-wall bounce lights separate the far player from the dark stands.
+    for (double X : {-1740.,1740.})
+    {
+        auto* Fill=Attach<USpotLightComponent>(this);
+        Fill->SetCastShadows(false);
+        FVector Mount(X*.38,0.,655.);
+        Fill->SetWorldLocationAndRotation(Mount,(FVector(X,0.,240.)-Mount).Rotation());
+        Fill->SetAttenuationRadius(2570.f);
+        Fill->SetInnerConeAngle(31.f);
+        Fill->SetOuterConeAngle(60.f);
+        Fill->bUseInverseSquaredFalloff=false;
+        Fill->LightFalloffExponent=1.15f;
+        Fill->SetIntensity(1.82f);
+        Fill->SetLightColor(FLinearColor(.55f,.76f,1.f));
+        Floods.Add(Fill);
+    }
+    // Narrow, shadow-free back lights separate each player's shoulders
+    // from the court, even when the end wall is in deep shade.
+    for (double End : {-1.,1.})
+    {
+        auto* Rim=Attach<USpotLightComponent>(this);
+        Rim->SetCastShadows(false);
+        FVector Mount(End*1570.,290.,548.);
+        Rim->SetWorldLocationAndRotation(Mount,(FVector(End*1030.,-130.,115.)-Mount).Rotation());
+        Rim->SetAttenuationRadius(1420.f);
+        Rim->SetInnerConeAngle(21.f);
+        Rim->SetOuterConeAngle(53.f);
+        Rim->bUseInverseSquaredFalloff=false;
+        Rim->LightFalloffExponent=2.f;
+        Rim->SetLightColor(FLinearColor(1.f,.89f,.79f));
+        Rim->SetIntensity(1.6f);
+        Floods.Add(Rim);
+    }
+    LightArena();
+    TV=GetWorld()->SpawnActor<ACameraActor>();
+    PC->bAutoManageActiveCameraTarget=false;
+    PC->SetViewTarget(TV);
+    // Canvas buttons coexist with the player's keyboard controls, even in a rally.
+    FInputModeGameAndUI InputMode;
+    InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+    InputMode.SetHideCursorDuringCapture(false);
+    PC->SetShowMouseCursor(true);
+    PC->SetInputMode(InputMode);
+    Present(0);
+    UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_READY court=%d players=%d"),Arena->GetNumSections(),Bodies.Num());
+    StartDiagnostics();
+}
+
+void AHarbourGameMode::Equip(int32 I,int32 Identity)
+{
+    if (PlayerIds[I]==Identity) return;
+    if (Heads[I])
+    {
+        Heads[I]->DestroyComponent();
+        Heads[I]=nullptr;
+    }
+    UProceduralMeshComponent* Model=Bodies[I];
+    Model->ClearAllMeshSections();
+    Model->EmptyOverrideMaterials();
+    View->Bodies[I]={};
+    View->Expressions[I]={};
+    PlayerIds[I]=Identity;
+    if (FParse::Param(FCommandLine::Get(),TEXT("ClassicPlayers"))) return;
+    auto* Head=NewObject<UProceduralMeshComponent>(this);
+    Head->SetupAttachment(Model);
+    Head->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    auto& Expression=View->Expressions[I];
+    if (!HarbourFace::Create(Head,Identity,Paint,Expression))
+    {
+        UE_LOG(LogTemp,Warning,TEXT("Missing athlete data for slot %d"),Identity);
+        Head->DestroyComponent();
+        return;
+    }
+    Expression.HairSection=PlayerLook::Groom(Head,Expression.SkinSection,Identity,KitMaterial);
+    if (Harbour::Profile(Identity).Hair==Harbour::Haircut::Cap)
+        HarbourFace::AddCap(Head,Fabric ? Fabric.Get() : Paint.Get());
+    Head->RegisterComponent();
+    Heads[I]=Head;
+}
+
+void AHarbourGameMode::LightArena()
+{
+    Sun->SetWorldRotation(bNight ? FRotator(-52.,-116.,0.) : FRotator(-55.,29.,0.));
+    Sun->SetIntensity(bNight ? 1.71f : 4.61f);
+    Sun->SetLightSourceAngle(bNight ? 2.3f : .74f);
+    Sun->SetLightColor(bNight ? FLinearColor(.56f,.71f,1.f) : FLinearColor(1.f,.91f,.8f));
+    // Model the soft upward light coming off the court and brighten the
+    // shadowed side of a player without lifting the noon key.
+    Sky->SetLowerHemisphereColor(bNight ? FLinearColor(.047f,.073f,.097f)
+                                      : FLinearColor(.265f,.284f,.317f));
+    Sky->SetIntensity(bNight ? 1.54f : 1.64f);
+    for (USpotLightComponent* Beam : Floods) Beam->SetVisibility(bNight);
+    Sky->RecaptureSky();
+}
+
+void AHarbourGameMode::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    APlayerController* PC=GetWorld()->GetFirstPlayerController();
+    if (!PC || !View || !TV) return;
+    if (PreviousQuality==INDEX_NONE)
+    {
+        int32 ScreenW=0,ScreenH=0;
+        PC->GetViewportSize(ScreenW,ScreenH);
+        ConfigureGraphics(ScreenW,ScreenH);
+    }
+    if (Reel) { RunReel(); return; }
+    if (PracticeFrame!=INDEX_NONE) { RunPracticeTest(); return; }
+    if (BroadcastFrame!=INDEX_NONE) { RunBroadcastTest(); return; }
+    if (TourFrame!=INDEX_NONE) { RunTourTest(); return; }
+    if (VenueFrame!=INDEX_NONE) { RunVenueTest(); return; }
+    if (StudioFrame!=INDEX_NONE) { RunStudio(); return; }
+    if (ViewerFrame!=INDEX_NONE) { RunViewerTest(); return; }
+    if (RosterFrame!=INDEX_NONE) { RunRosterTest(); return; }
+    if (TestFrame!=INDEX_NONE)
+    {
+        if (TestFrame==160)
+        {
+            SampleStart=FPlatformTime::Seconds();
+            SamplePose=0;
+        }
+        if (TestFrame==460)
+        {
+            double Elapsed=FPlatformTime::Seconds()-SampleStart;
+            MeasuredFPS=300./Elapsed;
+            UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BENCH 300 frames: %.2f fps | %.2f ms updating athletes"),
+                   300./Elapsed,SamplePose*1000./300.);
+        }
+        RunCourtTest(PC);
+        return;
+    }
+    auto Keys=ReadKeys(PC,Tennis);
+    int32 Width=0,Height=0;
+    float X=0,Y=0;
+    PC->GetViewportSize(Width,Height);
+    if (DeltaSeconds>0)
+        PlayingFPS=FMath::FInterpTo(PlayingFPS,1.f/DeltaSeconds,DeltaSeconds,3.f);
+    Hover={};
+    BarTime=FMath::Max(0.f,BarTime-DeltaSeconds);
+    Tennis.PointerBar=BarTime>0;
+    if (PC->GetMousePosition(X,Y))
+    {
+        const FVector2D Mouse(X,Y);
+        if (!PreviousMouse.Equals(Mouse,1.25) || Y>Height-76)
+        {
+            BarTime=2.4f;
+            Tennis.PointerBar=true;
+            PreviousMouse=Mouse;
+        }
+        const Harbour::MenuLayout Layout(Tennis,Width,Height);
+        Hover=ReadPointer(PC,Layout,X,Y,Tennis.Setup,Keys);
+        DragReplay(PC,Layout,X,Y,Keys);
+    }
+    else PC->CurrentMouseCursor=EMouseCursor::Default;
+    if (Keys.Lighting && !Tennis.ConfirmExit)
+    {
+        bNight=!bNight;
+        LightArena();
+    }
+    if (Keys.Fullscreen && GEngine)
+    {
+        if (auto* Settings=GEngine->GetGameUserSettings())
+        {
+            bool Windowed=Settings->GetFullscreenMode()==EWindowMode::Windowed;
+            Settings->SetFullscreenMode(Windowed ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+            Settings->SetScreenResolution(Windowed ? Settings->GetDesktopResolution() : FIntPoint(1280,720));
+            Settings->ApplyResolutionSettings(false);
+            Settings->ConfirmVideoMode();
+            Settings->SaveSettings();
+        }
+    }
+    const bool WasReplay=Tennis.History.Active();
+    const bool Applied=Tennis.Selection.Open() && !Tennis.Studio.Active() && Keys.Accept && !Keys.Back;
+    const auto Saved=Tennis.Revision;
+    auto Cues=Tennis.Update(Keys,DeltaSeconds);
+    ConfigureGraphics(Width,Height);
+    if (Applied || Keys.Adjust || Keys.Camera || Keys.Sound || Keys.Lighting || Keys.Defaults || Tennis.Revision!=Saved ||
+        Tennis.ExitRequested) SaveRecords();
+    if (Tennis.ExitRequested)
+    {
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
+    UpdateSound(Keys,Cues,DeltaSeconds);
+    if (Tennis.Options.Shown || Tennis.Stats || Tennis.ConfirmExit || Tennis.Help || (Tennis.Paused && !Tennis.History.Active() && !WasReplay)) return;
+    Present(DeltaSeconds);
+}
+
+void AHarbourGameMode::Present(float DeltaSeconds)
+{
+    const bool Studio=Tennis.Studio.Active();
+    const bool Lobby=Tennis.Lobby && !Studio;
+    auto M=Tennis.Picture();
+    const bool Paired=Tennis.Comparing();
+    View->Paired=Paired;
+    TOptional<Harbour::Moment> Companion;
+    const FVector Pivot(M.Players[0].Z*100.,M.Players[0].X*100.,0.);
+    if (Paired)
+    {
+        Companion.Emplace(Tennis.Partner.Picture());
+        Harbour::StrokeStudio::Translate(M,Tennis.Studio.Lane(0));
+        Harbour::StrokeStudio::Translate(*Companion,Tennis.Studio.Lane(1));
+        M.Players[1]=Companion->Players[0];
+    }
+    PostSpeed(FMath::RoundToInt(M.ServeSpeed));
+    PostScore();
+    const int32 Featured=Studio ? 0 : Tennis.Selection.Open() ? Tennis.Selection.Slot :
+        int32(Tennis.Setup.Cursor==Harbour::Settings::Rival);
+    const bool CourtPreview=Lobby && !Tennis.Selection.Open() && Tennis.Setup.Cursor==Harbour::Settings::Court;
+    const bool Changed=PlayerIds[Featured]!=M.Players[Featured].Identity ||
+                       (!CourtPreview && View->ClosePlayer!=Featured) || CourtPreview!=bWasCourtPreview;
+    bWasCourtPreview=CourtPreview;
+    for (int32 I=0;I<2;++I) Equip(I,M.Players[I].Identity);
+    if (Lobby)
+    {
+        auto& Player=M.Players[Featured];
+        Player.ServingStance=true;
+        Player.Motion=-1;
+        Player.Run=0;
+    }
+    const int32 IntroShot=Tennis.IntroShot();
+    const int32 Subject=IntroShot>0 ? IntroShot-1 : StudioFrame!=INDEX_NONE || Studio ? 0 :
+        FeaturedPlayer!=INDEX_NONE ? FeaturedPlayer :
+        Tennis.CameraPlayer();
+    const bool Cut=IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject || Lobby!=bShowWasLobby || Tennis.ReplaySeek;
+    LastIntro=IntroShot;
+    if (Tennis.ReplaySeek)
+        for (auto& Person:View->Expressions) Person.Focus.Initialized=false;
+    if (Cut)
+    {
+        if (APlayerCameraManager* Manager=GetWorld()->GetFirstPlayerController()->PlayerCameraManager.Get())
+            Manager->SetGameCameraCutThisFrame();
+    }
+    const float MotionDelta=DeltaSeconds*Tennis.DisplaySpeed();
+    View->Time+=MotionDelta;
+    View->Evening=bNight;
+    View->BallPosition={M.Ball.X,M.Ball.Y,M.Ball.Z};
+    View->Tracking=M.Visible;
+    const auto State=Tennis.Game.State;
+    const bool React=!Lobby && !Tennis.History.Active() &&
+        (State==Harbour::Phase::Point || State==Harbour::Phase::Finished) && Tennis.Game.Clock<2.7f;
+    View->WatchPoint(React,M.Hits,MotionDelta,Cut);
+    View->FlexNet(Arena,M.Response.Net);
+    View->Delta=MotionDelta;
+    View->Portrait=Lobby && !CourtPreview && Heads[Featured]!=nullptr;
+    Ground->SetVisibility(!Lobby);
+    View->ClosePlayer=View->Portrait ? Featured : Subject;
+    if (PortraitLight)
+    {
+        PortraitLight->SetVisibility(View->Portrait || Subject!=INDEX_NONE);
+        if (Cut) PortraitLight->SetOuterConeAngle(Paired ? 51.f : 26.f);
+        if (View->Portrait) PortraitLight->SetIntensity(1.612f);
+    }
+    View->SetSurface(Arena,Tennis.Game.Surface);
+    View->Skyline.Select(Tennis.Game.Surface,bNight);
+    const double Begin=FPlatformTime::Seconds();
+    const auto Performance=Tennis.Studio.Performance();
+    const auto OtherEyes=Tennis.Partner.Performance();
+    for (int32 I=0;I<2;++I)
+    {
+        if (View->Portrait && I!=Featured && Bodies[I]->GetNumSections()) continue;
+        View->DrawPlayer(Bodies[I],Heads[I],M.Players[I],I==1,RacquetPaint,Skin,Fabric,KitMaterial,
+                         Studio && I==0 ? &Performance : Paired ? &OtherEyes : nullptr);
+    }
+    if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
+    const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
+    PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
+    auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot)
+    {
+        const auto& Path=Shot.Ball;
+        const auto& Q=Shot.Response.Rotation;
+        Model->SetWorldLocationAndRotation(FVector(Path.Z,Path.X,Path.Y)*100,
+            FQuat(Q.Z,Q.X,Q.Y,Q.W).GetNormalized());
+    };
+    if (Paired) PlaceBall(PartnerBall,*Companion);
+    const auto& B=M.Ball;
+    if (M.Visible) PlaceBall(Ball,M);
+    else
+    {
+        const auto& Server=M.Players[M.Server];
+        float Dir=M.Server==0 ? 1.f : -1.f;
+        auto Hold=Harbour::ServePath::At(Server.Delivery,0,Server.Scale());
+        Ball->SetWorldLocation(FVector(Server.Z+Hold.z*Dir,Server.X+Dir*Server.Hand*Hold.x,Hold.y)*100);
+    }
+
+    if (!Lobby)
+    {
+        auto ContactBall=B;
+        FVector WorldBall=Ball->GetComponentLocation()*.01;
+        ContactBall.X=WorldBall.Y;
+        ContactBall.Y=WorldBall.Z;
+        ContactBall.Z=WorldBall.X;
+        View->Contact(Ground,ContactBall,Paired ? &Companion->Ball : nullptr);
+        View->FloorLights.Render(Ground,bNight);
+    }
+    float Offset=M.Players[0].X*58+B.X*8;
+    FVector Origin(-2540,Offset,815);
+    FVector Focus(-458,Offset*.26,30);
+    float Fov=55;
+    if (Lobby)
+    {
+        const double Pan=Gallery?0.:FMath::Sin(GetWorld()->GetTimeSeconds()*.24);
+        if (CourtPreview)
+        {
+            Origin=FVector(-1560,1040+Pan*73,510);
+            Focus=FVector(-478,-616,45);
+            Fov=68;
+        }
+        else if (Heads[Featured])
+        {
+            const double D=Featured ? -1. : 1.;
+            const FVector Head=Heads[Featured]->GetComponentLocation();
+            const FVector Key=Head+FVector(128*D,-71*D,40);
+            if (PortraitLight) PortraitLight->SetWorldLocationAndRotation(Key,(Head-Key).Rotation());
+            Origin=Head+FVector(143*D,(-81+Pan*10)*D,6);
+            Focus=Head+FVector(-6*D,43*D,Tennis.Selection.Open() ? -17.9 : -10.);
+            Fov=40;
+        }
+        else
+        {
+            Origin=FVector(-1610,-157+Pan*32,162);
+            Focus=FVector(-1190,51,125);
+            Fov=42;
+        }
+    }
+    else if (Tennis.Introducing()) OpeningCamera(Origin,Focus,Fov);
+    else if (Tennis.History.LineView())
+    {
+        const auto& Touch=M.Response.Landing;
+        const FVector Point(Touch.CentreZ()*100,Touch.CentreX()*100,1.38);
+        const FVector Edge(Touch.EdgeZ*100,Touch.EdgeX*100,1.38);
+        const FVector Gap=Edge-Point;
+        const double Distance=FMath::Clamp(.48+Gap.Size()*.0214,.62,10.6);
+        const auto& Optic=Tennis.History.Lens;
+        // Look along the actual judging line. Pick the side with the most
+        // room and start with both ends of the measurement in frame.
+        const double Zoom=FMath::Max(1.,double(Optic.Zoom));
+        Focus=FMath::Lerp(Point,Edge,.45/(Zoom*Zoom));
+        Focus.Z+=1.68*(1.-1./Zoom);
+        FVector Along=Gap.IsNearlyZero() ? FVector(1,0,0) : Gap.GetSafeNormal().Cross(FVector::UpVector);
+        if (FVector::DotProduct(Along,Focus)>0.) Along=-Along;
+        const double Yaw=FMath::Atan2(Along.Y,Along.X)+.148+Optic.Orbit;
+        const double Pitch=FMath::Clamp(.65+Optic.Tilt,.256,1.515);
+        Origin=Focus+FVector(FMath::Cos(Yaw)*FMath::Cos(Pitch),FMath::Sin(Yaw)*FMath::Cos(Pitch),
+                             FMath::Sin(Pitch))*(Distance*100.);
+        Fov=FMath::Clamp(37.f/Optic.Zoom,13.f,68.f);
+    }
+    else if (Subject!=INDEX_NONE)
+    {
+        // Both cameras stay on the same sideline so the direction of a shot
+        // reads consistently across cuts. Allow more height for the toss.
+        const auto& P=M.Players[Subject];
+        const double End=Subject==0 ? 1. : -1.;
+        const bool Serving=M.Hits==0 || (M.Hits==1 && Subject==M.Server);
+        const FVector CourtOrigin=Paired ? Pivot : FVector(P.Z*100.,P.X*100.,0.);
+        const float High=bFeaturedSmash ? 1.f : P.HighPose*(1-Harbour::Ease(.6f,1.f,P.MotionTime));
+        const auto Shot=Harbour::CourtsideLens::Follow(P,Subject,Serving,High);
+        Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
+        Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
+        Fov=Shot.Fov;
+        if (StudioFrame!=INDEX_NONE && Heads[Subject] && FParse::Param(FCommandLine::Get(),TEXT("ProfileCamera")))
+        {
+            Focus=Heads[Subject]->GetComponentLocation()+FVector(0.,0.,-7.);
+            Origin=Focus+FVector(77.,225.,-3.);
+            Fov=21.f;
+        }
+        if (Studio)
+        {
+            const auto& Preview=Tennis.Studio;
+            const auto& Optic=Preview.Lens;
+            const auto& Athlete=M.Players[0];
+            const double Wing=Preview.Wing();
+            const double Yaw=Preview.Direction()+Optic.Orbit;
+            const double Tilt=.134+Optic.Tilt;
+            const bool Tall=Serving || Athlete.Overhead;
+            const double Aim=(Tall ? 1.425 : .976)-(Preview.Camera==2 ? .094 : 0.);
+            const double Radius=Paired ? 7.66 : Preview.Camera==2 ? 5.27 : 6.49;
+            const double Size=Paired ? FMath::Max(Athlete.Scale(),M.Players[1].Scale()) : Athlete.Scale();
+            const double Mid=Size*Aim;
+            Focus=CourtOrigin+FVector(28,Paired ? 0. : Wing*12,Mid*100.);
+            Origin=Focus+FVector(FMath::Cos(Yaw)*FMath::Cos(Tilt),FMath::Sin(Yaw)*FMath::Cos(Tilt),
+                FMath::Sin(Tilt))*(Radius*100.);
+            // Reserve space for the timeline under both feet. Studio
+            // extends to the toss apex for all three service rhythms.
+            const double Span=Paired ? (Tall?2.52:1.94)*FMath::Max(.98,Size) :
+                ((Tall ? 2.425 : 1.647)+(Preview.Camera==2 ? .047 : 0.))*Size;
+            Fov=FMath::Clamp(float(2*FMath::RadiansToDegrees(FMath::Atan(Span*16./(9.*Radius))))/Optic.Zoom,12.f,90.f);
+        }
+        else if (Tennis.History.Active())
+        {
+            const auto& Optic=Tennis.History.Lens;
+            FRotator Orbit=(Origin-Focus).Rotation();
+            Orbit.Yaw+=FMath::RadiansToDegrees(double(Optic.Orbit));
+            Orbit.Pitch+=FMath::RadiansToDegrees(double(Optic.Tilt));
+            if (Tennis.Analysis.Active())
+            {
+                // Leave a clear strip under the landing step for the
+                // replay timeline. Manual zoom still works from here.
+                const float Room=Serving ? 1.16f : 1.218f;
+                Fov=2.f*FMath::RadiansToDegrees(FMath::Atan(Room*FMath::Tan(FMath::DegreesToRadians(.5f*Fov))));
+                Focus.Z-=Serving ? 5. : 7.;
+            }
+            Origin=Focus+Orbit.Vector()*(Origin-Focus).Size();
+            Fov=FMath::Clamp(Fov/Optic.Zoom,11.f,75.f);
+        }
+        if (PortraitLight)
+        {
+            // Simulate court bounce on the backlit baseline without lifting
+            // the black level of the stadium or affecting the match camera.
+            const FVector Key=CourtOrigin+FVector(205.*End,129.,207.);
+            const FVector Target=CourtOrigin+FVector(0.,0.,139.);
+            PortraitLight->SetWorldLocationAndRotation(Key,(Target-Key).Rotation());
+            PortraitLight->SetIntensity(bNight ? .899f : Subject==0 ? 1.89f : 1.18f);
+        }
+    }
+    else if (Tennis.Camera==1)
+    {
+        Origin=FVector(-2110,Offset,465);
+        Focus=FVector(-525,Offset*.26,36);
+        Fov=67;
+    }
+    else if (Tennis.Camera==2)
+    {
+        Origin=FVector(-2230,Offset*.3,1015);
+        Focus=FVector(-548,Offset*.18,30);
+        Fov=66.4f;
+    }
+    if (!Lobby && !Tennis.Introducing() && Subject==INDEX_NONE && !Tennis.History.LineView())
+    {
+        // Leave room behind the baseline for a heavy kick. Lead the dolly
+        // during a backwards run so the shoes stay above the controls.
+        const auto& Near=M.Players[0];
+        const double Predicted=-Near.Z+FMath::Clamp(-Near.VelocityZ*.19f,0.f,.92f);
+        const double Reserve=FMath::Clamp(Predicted-12.12,0.,2.48);
+        const double Travel=Reserve*(Tennis.Camera==2 ? 104. : Tennis.Camera==1 ? 72. : 78.);
+        Origin.X-=Travel;
+        Focus.X-=Travel;
+    }
+    const float PanRate=(Tennis.History.Active() || Studio)?18.f:Subject==INDEX_NONE ? 4.2f : 10.f;
+    FVector Eye=(DeltaSeconds>0 && !Cut) ?
+        FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
+    if (!Lobby) View->Disturbance(Ground,M.Response,Eye,bNight);
+    if (Paired) View->Disturbance(Ground,Companion->Response,Eye,bNight,true);
+    PreviousSubject=Subject;
+    bShowWasLobby=Lobby;
+    // Keep a visible highlight at broadcast distance without changing collision.
+    const float Radius=FMath::Max(Harbour::BallMotion::Radius,float(FVector::Distance(Eye,Ball->GetComponentLocation()))*.0000158f);
+    const float Compress=M.Visible ? M.Response.Landing.Compression() : 0.f;
+    Ball->SetWorldScale3D(FVector(2.f*Radius));
+    if (auto* Cover=Cast<UMaterialInstanceDynamic>(Ball->GetMaterial(0)))
+        Cover->SetScalarParameterValue(TEXT("Compression"),Compress);
+    UpdateBallCover(FVector::Distance(Eye,Ball->GetComponentLocation()),Compress,!Lobby);
+    if (Paired)
+    {
+        const float Flatten=Companion->Response.Landing.Compression();
+        if (auto* Cover=Cast<UMaterialInstanceDynamic>(PartnerBall->GetMaterial(0)))
+            Cover->SetScalarParameterValue(TEXT("Compression"),Flatten);
+        UpdateBallCover(FVector::Distance(Eye,PartnerBall->GetComponentLocation()),Flatten,true,true);
+    }
+    else if (PartnerBall->IsVisible() || (PartnerCover && PartnerCover->IsVisible()))
+        UpdateBallCover(0.,0.f,false,true);
+    auto* Lens=TV->GetCameraComponent();
+    // Fit the entire 16:9 match composition in any resizable window.
+    // Extra space reveals the stadium rather than clipping a baseline.
+    Lens->SetConstraintAspectRatio(false);
+    Lens->bOverrideAspectRatioAxisConstraint=true;
+    Lens->SetAspectRatioAxisConstraint(EAspectRatioAxisConstraint::AspectRatio_MaintainXFOV);
+    int32 ScreenW=0,ScreenH=0;
+    GetWorld()->GetFirstPlayerController()->GetViewportSize(ScreenW,ScreenH);
+    if (ScreenH>0 && ScreenW*9>ScreenH*16)
+    {
+        const float Scale=float(ScreenW)*9.f/(float(ScreenH)*16.f);
+        Fov=2.f*FMath::RadiansToDegrees(FMath::Atan(Scale*FMath::Tan(FMath::DegreesToRadians(Fov*.5f))));
+    }
+    Lens->SetFieldOfView(Fov);
+    FPostProcessSettings& FX=Lens->PostProcessSettings;
+    BroadcastLook::Develop(FX,bNight,Subject!=INDEX_NONE || View->Portrait,Lobby);
+    FX.bOverride_DepthOfFieldFstop=true;
+    FX.bOverride_DepthOfFieldFocalDistance=true;
+    FX.DepthOfFieldFstop=2.4f;
+    FX.DepthOfFieldFocalDistance=View->Portrait ? float(FVector::Dist(Eye,Heads[Featured] ?
+        Heads[Featured]->GetComponentLocation() : FVector(-1190,M.Players[0].X*100,149))) : 0.f;
+    FX.bOverride_DepthOfFieldSensorWidth=Subject!=INDEX_NONE;
+    FX.bOverride_MotionBlurAmount=Subject!=INDEX_NONE;
+    if (Subject!=INDEX_NONE)
+    {
+        FX.MotionBlurAmount=MotionDelta<=0 || Studio ? 0.f : .039f;
+        if (Tennis.Introducing())
+        {
+            FX.DepthOfFieldSensorWidth=56.f;
+            FX.DepthOfFieldFstop=2.78f;
+            FX.DepthOfFieldFocalDistance=float(FVector::Dist(Eye,Focus));
+        }
+        else
+        {
+            const FVector Sight=(Focus-Eye).GetSafeNormal();
+            const double Spread=Paired ?
+                FMath::Abs(FVector::DotProduct(Sight,Bodies[1]->GetComponentLocation()-
+                                              Bodies[0]->GetComponentLocation()))*.5 : 0.;
+            BroadcastLook::SubjectLens(FX,Fov,FVector::Dist(Eye,Focus),Spread,Studio);
+        }
+    }
+    if (Tennis.History.LineView())
+    {
+        FX.DepthOfFieldFocalDistance=float(FVector::Dist(Eye,Focus));
+        FX.DepthOfFieldFstop=6.2f;
+    }
+    TV->SetActorLocationAndRotation(Eye,(Focus-Eye).Rotation());
+}

@@ -1,0 +1,123 @@
+# Break Point | Reading a swing
+
+From setup, click a player name, choose **Nico Vale** and click **Strokes**.
+The same viewer opens with **F4**. You can return to the player picker and
+try another player without changing the match in progress.
+
+## Watch the hand and the strings
+
+1. Choose **Flat forehand**. Press **C** for a side view and **T** to trace
+   the hand in teal and the string centre in orange.
+2. Press **N** to freeze contact. Press **Left Shift + Left Arrow** twice to go back
+   100 milliseconds. Advance one step at a time with **Right**. The hand
+   starts moving forward while the racket head is still behind it.
+3. Press **Space** to watch the exit. The free arm folds toward the chest.
+   The hitting elbow rises and the racket wraps across the body. The eyes
+   linger near impact before they pick up the outgoing ball.
+4. Press **B** for **Two Shots**, then **N**. A flat drive still has
+   forward spin. For topspin the orange path climbs more steeply. Compare
+   the path angle, ball speed and spin on the two panels.
+5. Press **F5** to clear the screen. Press it again to restore the panels.
+
+In a comparison, the angle describes how the centre of the strings moves
+relative to horizontal. A positive value means the racket is rising.
+The game measures it from the positions one tick before and after the
+frame you see. The ball leaves at a different angle. The game uses the
+chosen shot, placement, timing, balance and player ratings for the launch.
+
+## Compare backhands
+
+Select **Nico Vale** against **Malik Dossou** in the player picker. Open
+**F4**, choose **Backhand drive** with **W/S** and press **Tab**. Use
+**C** for the front view, **T** for paths and **N** to pause at contact.
+The clock is shared. Step backward to compare the footwork.
+
+Vale steps onto his right foot and guides the throat of the racket
+with his left hand. As the racket drops, the arms separate. His right
+arm straightens into contact. The left
+foot comes forward as the swing finishes. Dossou keeps both hands on the
+grip and opens his chest earlier. Press **Tab** to return to one player.
+
+The following sample comes from a standard test feed at a height of
+1.06 metres. Values are rounded. The shoulder angle is the amount of turn
+away from square to the net. Reach is measured from the hitting shoulder
+to the centre of the grip. These describe the two game characters.
+
+| Time relative to impact | Vale shoulder angle | Vale reach | Dossou shoulder angle | Dossou reach |
+| --- | ---: | ---: | ---: | ---: |
+| 200 ms before | 98° | 50 cm | 84° | 53 cm |
+| 100 ms before | 89° | 58 cm | 68° | 34 cm |
+| Contact | 53° | 65 cm | 9° | 54 cm |
+| 100 ms after | 18° | 63 cm | 54° | 58 cm |
+
+For the exact measurements, run `Tests/Run.cmd` and open
+`Saved/MatchTests/Technique.csv`. Filter by player and stroke 2. Tick zero
+is contact. Each tick spans 1/120 second. The file stores signed angles.
+
+## Try the serve and the return
+
+Choose **Jonas Kern**. Compare the flat, kick, slice and mixed serves from
+behind. Use **N**, then step back 14 ticks to see the low point of the
+racket behind the shoulder. The elbow leads the hand. Move forward and
+watch the racket come up in a single arc as the legs extend.
+On the kick serve the racket travels more sharply across and up through
+contact. In a match, move along the baseline with **A** and **D** before
+starting the toss. Hold **H**, **J**, **I** or **J + L** and release in the
+green zone.
+
+Try three flat serves from the same spot in **Practice**. Release early,
+then in the green band, then keep the button down. The wrist position at
+contact changes with your timing. An early release opens the racket face
+and risks going long. A late release closes it and risks the net. Compare
+that last attempt with a kick serve using **J**. The higher arc and extra
+topspin give you more room for error.
+
+For returns, run first, then hold a shot to load your legs and turn.
+An early read gives time for a full stroke. Starting late can leave a
+short, high ball that invites the opponent inside the baseline.
+
+## Review a point you played
+
+After the point, press **R**, then **T**. The replay pauses at the hit
+nearest the playhead. Use **N** to move between shots. The stepping keys
+also work here. Time zero is the recorded impact.
+
+- The left card follows your position on the timeline. The two paths
+  show the hand and the centre of the strings over the last 0.19 seconds.
+- The right card stays on the impact. For returns, **Turn lead / goal**
+  compares how long you held the shot with the time that player needs for
+  a full swing. A turn lead of 120 ms against a goal of 300 ms means you
+  could start around 180 ms earlier on the next similar feed. Keeping
+  enough room to extend your arm still matters.
+- A serve shows how early or late you released the button. Zero is the
+  centre of the green zone. A negative time is early.
+- Press **B** to inspect a bounce or **R** to pick up the match again.
+
+### Sample feed
+
+| Vale at contact | Swing path | Ball speed | Spin |
+| --- | ---: | ---: | ---: |
+| H drive | +20° | 111 km/h | 911 rpm |
+| J topspin | +40° | 98 km/h | 3,112 rpm |
+
+These are rounded readings from **Two Shots** on the hard court. A live
+return can differ with the incoming ball, positioning and preparation.
+
+## Reference material
+
+- [2K's TopSpin 2K25 showcase at 0:14](https://www.youtube.com/watch?v=UMnic09YqKQ&t=14s)
+  provided a visual reference for racket lag, body rotation and the finish.
+- [Forehand biomechanics](https://pmc.ncbi.nlm.nih.gov/articles/PMC3761830/)
+  discusses how the racket path changes with the amount of topspin.
+- [USTA stroke guide](https://s3.amazonaws.com/ustaassets/assets/1/15/12030_grips_preparation_serve_brochure_8-5x11_fyig.pdf#page=3)
+  shows the non-hitting hand supporting the takeback.
+- [Backhand biomechanics](https://pmc.ncbi.nlm.nih.gov/articles/PMC4306773/)
+  discusses differences in how one- and two-handed players generate speed.
+- [The phases of the serve](https://pmc.ncbi.nlm.nih.gov/articles/PMC3445225/)
+  describes the timing of shoulder rotation and acceleration.
+- [Serve positions across studies](https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2024.1432030/full)
+  covers the trophy position, low point and impact.
+- [Serve kinematics](https://pubmed.ncbi.nlm.nih.gov/21984513/)
+  describes how the racket moves across three types of serve.
+
+The game uses its own poses, timing curves, player designs and ball simulation.

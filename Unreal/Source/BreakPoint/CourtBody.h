@@ -1,0 +1,130 @@
+#pragma once
+#include "ClubAssets.h"
+#include "BodyPose.h"
+
+namespace Harbour
+{
+struct BodyVertex
+{
+    Vec PositionA,NormalA,PositionB,NormalB,Fist,FistNormal;
+    float U,V,Weight,Segment;
+    bool Valid() const
+    {
+        if (!(Segment==4 || Segment==7 || Segment==10 || Segment==11 || Segment==13 || Segment==14)) return false;
+        if (!(Weight>=0 && Weight<=1 && U>=-1 && U<=2 && V>=-1 && V<=2)) return false;
+        for (Vec v:{PositionA,NormalA,PositionB,NormalB,Fist,FistNormal})
+            if (!(v.Dot(v)<16)) return false;
+        return true;
+    }
+    void Sample(const BodyPose& pose,Vec& point,Vec& normal) const
+    {
+        int j=int(Segment);
+        if (Weight<1.f)
+        {
+            const auto& a=pose.Parts[j];
+            point=a.Point(PositionA);
+            normal=a.Normal.Apply(NormalA);
+            if (Weight<=0.f) return;
+        }
+        const auto& b=pose.Parts[j+1];
+        float close=pose.Close[j];
+        Vec local=close ? Mix(PositionB,Fist,close) : PositionB;
+        Vec facing=close ? Mix(NormalB,FistNormal,close) : NormalB;
+        Vec endpoint=b.Point(local),face=b.Normal.Apply(facing);
+        if (Weight>=1.f) { point=endpoint; normal=face; }
+        else { point=Mix(point,endpoint,Weight); normal=Mix(normal,face,Weight); }
+    }
+};
+
+struct BodyMesh
+{
+    std::vector<BodyVertex> Vertices;
+    std::vector<int32_t> Indices;
+    void FitSleeve(int arm)
+    {
+        // The reference skeleton can sit several cm away from the
+        // centre of a biceps. Measure each arm at the cuff and align the
+        // tissue to the new shoulder/elbow axis in bind space, once.
+        Vec minimum{4,0,4},maximum{-4,0,-4};
+        auto inside=[arm](const BodyVertex& v)
+        {
+            return v.Segment==arm && v.PositionA.y<-.43f && v.PositionA.y>-.61f;
+        };
+        for (const auto& v:Vertices)
+        {
+            if (!inside(v)) continue;
+            minimum.x=std::min(minimum.x,v.PositionA.x);
+            minimum.z=std::min(minimum.z,v.PositionA.z);
+            maximum.x=std::max(maximum.x,v.PositionA.x);
+            maximum.z=std::max(maximum.z,v.PositionA.z);
+        }
+        if (minimum.x>=maximum.x) return;
+        const Vec midpoint=(minimum+maximum)*.5f;
+        float radius=.060f;
+        auto radial=[&](const BodyVertex& v)
+        {
+            return Vec{v.PositionA.x,0,v.PositionA.z}-midpoint;
+        };
+        for (const auto& v:Vertices)
+            if (inside(v)) radius=std::max(radius,radial(v).Length());
+        for (auto& v:Vertices)
+        {
+            if (v.Segment!=arm) continue;
+            const float u=-v.PositionA.y;
+            const float strength=1-Ease(.604f,.968f,u);
+            const float taper=.66f+.34f*Ease(.32f,.512f,u);
+            const Vec ring=radial(v)*(.060f/radius*taper);
+            v.PositionA=Mix(v.PositionA,{ring.x,v.PositionA.y,ring.z},strength);
+        }
+    }
+
+    // The thigh and calf have independent proportions across the cast.
+    // Measure them in bind space before either LOD is created. Blend the
+    // same scale over both joint weights to avoid a seam at the knee.
+    void FitLeg(int leg)
+    {
+        constexpr float hem=.077f;
+        float widest=hem,calfLeft=1.f,calfRight=-1.f;
+        for (const auto& v:Vertices)
+        {
+            if (v.Segment!=leg) continue;
+            if (-v.PositionA.y<=.834f)
+                widest=std::max(widest,Vec{v.PositionA.x,0,v.PositionA.z}.Length());
+            if (-v.PositionB.y>.06f && -v.PositionB.y<.48f)
+            {
+                calfLeft=std::min(calfLeft,v.PositionB.x);
+                calfRight=std::max(calfRight,v.PositionB.x);
+            }
+        }
+        const float thigh=hem/widest;
+        const float calf=.117f/std::max(.117f,calfRight-calfLeft);
+        for (auto& v:Vertices)
+        {
+            if (v.Segment!=leg) continue;
+            const float knee=thigh+(calf-thigh)*Ease(.834f,1.04f,-v.PositionA.y);
+            const float fit=knee+(1-knee)*Ease(.427f,.618f,-v.PositionB.y);
+            v.PositionA.x*=fit;
+            v.PositionA.z*=fit;
+            v.PositionB.x*=fit;
+            v.PositionB.z*=fit;
+        }
+    }
+
+    bool Load(Reader data)
+    {
+        static_assert(sizeof(BodyVertex)==88);
+        int32_t n,m;
+        if (!data.Header("BPS2") || !data.Take(n) || !data.Take(m) || n<3 || n>125000 ||
+            m<3 || m%3 || m>750000 || data.remaining!=n*sizeof(BodyVertex)+m*sizeof(int32_t)) return false;
+        BodyMesh body;
+        body.Vertices.resize(n);
+        body.Indices.resize(m);
+        for (auto& v:body.Vertices) if (!data.Take(v) || !v.Valid()) return false;
+        for (int arm:{10,13}) body.FitSleeve(arm);
+        for (int leg:{4,7}) body.FitLeg(leg);
+        for (auto& i:body.Indices) if (!data.Take(i) || i<0 || i>=n) return false;
+        *this=std::move(body);
+        return true;
+    }
+};
+}

@@ -1,0 +1,475 @@
+#include "HarbourCourt.h"
+#include "PlayerLayers.h"
+#include "HarbourFace.h"
+#include "PlayerLook.h"
+#include "Apparel.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Texture2D.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+using Harbour::Vec;
+FVector Court(Vec P) {return FVector(P.z,P.x,P.y);}
+FLinearColor Colour(Vec C) {return FLinearColor(C.x,C.y,C.z,1.f);}
+
+// At broadcast distance a 3 mm cord is about 0.13 pixels. Give the rendered
+// mesh enough coverage to survive temporal filtering at 720p. The simulation
+// uses the centre of the net and the outside of each painted line.
+void ImproveCourtVisibility(int32 Part,TArray<FVector>& Points)
+{
+    constexpr int32 PaintSection=2, CordSection=5;
+    if (Part==CordSection)
+    {
+        // The venue exporter uses two four-vertex rings per net strand.
+        for (int32 I=0; I+3<Points.Num(); I+=4)
+        {
+            FVector Centre=(Points[I]+Points[I+1]+Points[I+2]+Points[I+3])*.25;
+            for (int32 K=I; K<I+4; ++K)
+                Points[K]=Centre+(Points[K]-Centre)*5.5;
+        }
+    }
+    if (Part==PaintSection)
+    {
+        for (FVector& P:Points)
+        {
+            // Only extend the inward-facing edge on the far side. Values in cm.
+            if (P.Z<0 || P.Z>.5 || FMath::Abs(P.Y)>549.) continue;
+            if (FMath::IsNearlyEqual(P.X,635.,.01) && FMath::Abs(P.Y)>406.) P.X-=9.;
+            if (FMath::IsNearlyEqual(P.X,1178.5,.01) && FMath::Abs(P.Y)>548.) P.X-=9.;
+        }
+    }
+}
+
+void Dye(UMeshComponent* Model,int32 Part,UMaterialInterface* Parent,FLinearColor Tint)
+{
+    UMaterialInstanceDynamic* Mat=UMaterialInstanceDynamic::Create(Parent,Model);
+    Mat->SetVectorParameterValue(TEXT("Color"),Tint);
+    Model->SetMaterial(Part,Mat);
+}
+
+bool ReadContent(const TCHAR* Name,TArray<uint8>& Bytes)
+{
+    FString AssetPath=FPaths::Combine(FPaths::ProjectContentDir(),TEXT("Match"),Name);
+    return FFileHelper::LoadFileToArray(Bytes,*AssetPath);
+}
+
+}
+
+void FClubGeometry::Build(UProceduralMeshComponent* Mesh,int32 Part,UMaterialInterface* Paint,FLinearColor Tint)
+{
+    Mesh->CreateMeshSection(Part,Points,Faces,Normals,UV,Colors,TArray<FProcMeshTangent>(),false);
+    Dye(Mesh,Part,Paint,Tint);
+}
+
+// The body and strings are posed on the CPU. Unreal already accounts for
+// component movement, so send only the change inside each mesh. The material
+// uses these coordinates exclusively in the previous-frame vertex pass.
+void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part)
+{
+    static const bool Deform=!FParse::Param(FCommandLine::Get(),TEXT("BPNoDeformation"));
+    const FProcMeshSection* Previous=Mesh->GetProcMeshSection(Part);
+    if (Deform && Previous && Previous->ProcVertexBuffer.Num()==Points.Num())
+    {
+        const FTransform& World=Mesh->GetComponentTransform();
+        PriorXY.SetNumUninitialized(Points.Num());
+        PriorZ.SetNumUninitialized(Points.Num());
+        for (int32 I=0;I<Points.Num();++I)
+        {
+            const FVector Shift=World.TransformVector(Previous->ProcVertexBuffer[I].Position-Points[I]);
+            PriorXY[I]=FVector2D(Shift.X,Shift.Y);
+            PriorZ[I]=FVector2D(Shift.Z,0.);
+        }
+        Mesh->UpdateMeshSection(Part,Points,Normals,UV,PriorXY,PriorZ,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
+    }
+    else Mesh->UpdateMeshSection(Part,Points,Normals,UV,TArray<FColor>(),TArray<FProcMeshTangent>());
+}
+
+bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint,UMaterialInterface* CourtPaint)
+{
+    TArray<uint8> Bytes;
+    if (!ReadContent(TEXT("Player.bin"),Bytes) || !Athlete.Load({Bytes.GetData(),size_t(Bytes.Num())})) return false;
+    for (int32 Part=0;Part<int32(Athlete.parts.size());++Part)
+    {
+        auto& Source=Athlete.parts[Part];
+        if (Part==0) Harbour::FitUpperLegs(Source);
+        if (Harbour::IsFabric(Part)) Harbour::Tailor(Source);
+        if (Part==6 || Part==7 || Part==11)
+        {
+            // Keep the top of the sleeve on the shoulder yoke as the humerus
+            // rotates. Let the cuff follow the arm through the serving motion.
+            for (auto& V:Source.vertices)
+            {
+                if (V.primary!=10 && V.primary!=13) continue;
+                const float Yoke=Harbour::Ease(.427f,.525f,V.point.y);
+                V.secondary=1;
+                V.mix=.85f*Yoke;
+                const float Side=V.point.x<0 ? -1.f : 1.f;
+                V.point.x-=Side*.035f*Yoke;
+                V.point.y+=.019f*Yoke;
+                const float Seam=Harbour::Ease(.18f,.28f,FMath::Abs(V.point.x));
+                V.point.y-=.014f*Yoke*Seam;
+            }
+        }
+    }
+    const bool Pavilion=ReadContent(TEXT("Pavilion.bin"),Bytes);
+    if (!Pavilion && !ReadContent(TEXT("Club.bin"),Bytes)) return false;
+    auto* Hard=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_Hard.M_Hard"));
+    auto* Lines=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_Lines.M_Lines"));
+    auto* Cord=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_Weave.M_Weave"));
+    if (!Cord) Cord=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_Cord.M_Cord"));
+    if (Hard && Lines) BuildSurface(Club,Hard);
+    auto* Seats=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_Seats.M_Seats"));
+    auto* Light=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_Beacon.M_Beacon"));
+    bool Loaded=Harbour::LoadClub({Bytes.GetData(),size_t(Bytes.Num())},
+        [this,Club,Paint,CourtPaint,Cord,Seats](int32 Part,Vec Tint,const auto& Vertices,const auto& Indices)
+    {
+        FClubGeometry Buffer;
+        if (Part<2 && CustomFloor) return;
+        if (Part==5 && Cord)
+        {
+            Buffer.BuildNet(Club,Part,Cord);
+            return;
+        }
+        Buffer.Points.Reserve(int32(Vertices.size()));
+        for (Vec V:Vertices)
+        {
+            Buffer.Points.Emplace(100*V.y,100*V.x,100*V.z);
+            Buffer.UV.Emplace(.5f+V.x/23.9f,.5f+V.y/37.8f);
+        }
+        ImproveCourtVisibility(Part,Buffer.Points);
+        if (Part==2 && CustomFloor)
+        {
+            // Skip only the old raised lines and tape. Seating and the
+            // net-side fixtures share this paint batch.
+            for (size_t K=0;K<Indices.size();K+=3)
+            {
+                const FVector& P=Buffer.Points[Indices[K]];
+                if (FMath::Abs(P.X)<1190 && FMath::Abs(P.Y)<640 && P.Z<=110) continue;
+                Buffer.Faces.Append(&Indices[K],3);
+            }
+        }
+        else Buffer.Faces.Append(Indices.data(),int32(Indices.size()));
+        Buffer.Normals.Init(FVector::ZeroVector,Buffer.Points.Num());
+        for (int32 I=0;I<Buffer.Faces.Num();I+=3)
+        {
+            int32 A=Buffer.Faces[I],B=Buffer.Faces[I+1],C=Buffer.Faces[I+2];
+            FVector N=FVector::CrossProduct(Buffer.Points[C]-Buffer.Points[A],Buffer.Points[B]-Buffer.Points[A]);
+            Buffer.Normals[A]+=N;
+            Buffer.Normals[B]+=N;
+            Buffer.Normals[C]+=N;
+        }
+        for (FVector& N:Buffer.Normals) N=N.GetSafeNormal();
+        auto* Base=Paint;
+        if (Part<2 && CourtPaint) Base=CourtPaint;
+        else if (Seats)
+        {
+            Buffer.ShadeStands();
+            Base=Seats;
+        }
+        Buffer.Build(Club,Part,Base,Colour(Tint));
+        if (Part>=2) Venue.Bind(Part,Colour(Tint));
+    });
+    if (Loaded && CustomFloor) MarkCourt(Club,Lines);
+    if (Loaded && Light) AddLights(Club,Light);
+    if (Loaded && Pavilion)
+    {
+        Venue.Build(Club);
+        FillStadium(Club);
+    }
+    return Loaded;
+}
+
+template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMeshComponent* Model,UMaterialInterface* Material,
+                         const Harbour::Pose& Pose,bool Away,float Effort,bool Initial,int32 Identity)
+{
+    auto& Garment=Bodies[Away?1:0].Clothing;
+    Jersey.Fit(Pose,Away,Time,Effort,Identity);
+    const int32 Index=int32(Athlete.parts.size());
+    const int32 N=int32(Jersey.Vertices.size());
+    if (Initial)
+    {
+        Garment.Points.SetNumUninitialized(N);
+        Garment.Normals.SetNumUninitialized(N);
+        Garment.UV.SetNumUninitialized(N);
+        Garment.Colors.SetNumUninitialized(N);
+        Garment.Faces.Reset();
+        Garment.Faces.Append(Jersey.Triangles.data(),int32(Jersey.Triangles.size()));
+    }
+    for (int32 I=0;I<N;++I)
+    {
+        const auto& V=Jersey.Vertices[I];
+        Garment.Points[I]=Court(V.Position)*100;
+        Garment.Normals[I]=Court(V.Normal);
+        if (Initial)
+        {
+            Garment.UV[I]=FVector2D(V.U,V.V);
+            Garment.Colors[I]=Colour(V.Color).ToFColor(false);
+        }
+    }
+    if (Initial)
+    {
+        Garment.Build(Model,Index,Material,FLinearColor::White);
+        if (auto* MID=Cast<UMaterialInstanceDynamic>(Model->GetMaterial(Index)))
+        {
+            MID->SetScalarParameterValue(TEXT("Pattern"),float(Identity));
+            MID->SetVectorParameterValue(TEXT("Thread"),PlayerLook::Color(Harbour::Profile(Identity).Trim));
+        }
+    }
+    else Garment.UpdatePlayer(Model,Index);
+}
+
+void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInterface* Material,
+                                  const Harbour::Pose& Pose,const Harbour::BodyPose& Body,bool Away,bool Initial)
+{
+    const int32 Index=int32(Athlete.parts.size())+2;
+    auto& Binding=Bodies[Away?1:0];
+    auto& Wear=Binding.Detailed ? Binding.Wear : Binding.SmallWear;
+    auto& Buffer=Binding.Accessories;
+    if (Initial)
+    {
+        Buffer={};
+        auto Count=int32(Wear.Vertices.size());
+        Buffer.Points.SetNumUninitialized(Count);
+        Buffer.Normals.SetNumUninitialized(Count);
+        Buffer.UV.Reserve(Count);
+        Buffer.Colors.Reserve(Count);
+        for (const auto& V:Wear.Vertices)
+        {
+            Buffer.UV.Emplace(V.U,V.V);
+            Buffer.Colors.Emplace(Colour(V.Tint).ToFColor(false));
+        }
+        Buffer.Faces.Append(Wear.Indices.data(),int32(Wear.Indices.size()));
+    }
+    auto Attachments=Harbour::CourtWear::Fit(Pose,Body);
+    for (int32 I=0;I<Buffer.Points.Num();++I)
+    {
+        const auto& V=Wear.Vertices[I];
+        Vec Point,Normal;
+        Harbour::CourtWear::Mount(V,Attachments,Point,Normal);
+        Buffer.Points[I]=Court(Point)*100;
+        Buffer.Normals[I]=Court(Normal);
+    }
+    if (Initial) Buffer.Build(Model,Index,Material,FLinearColor::White);
+    else Buffer.UpdatePlayer(Model,Index);
+}
+
+bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* Material,const Harbour::Pose& Pose,
+                           const Harbour::Player& P,bool Away,bool Initial)
+{
+    auto& Binding=Bodies[Away?1:0];
+    auto& Source=Binding.Detailed ? Binding.Skin : Binding.SmallSkin;
+    auto& Buffer=Binding.Geometry;
+    UMaterialInterface* Skin=nullptr;
+    if (Initial)
+    {
+        Buffer={};
+        Skin=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_Athlete.M_Athlete"),nullptr,LOAD_NoWarn);
+        if (!Skin) return false;
+        if (Binding.Skin.Vertices.empty())
+        {
+            TArray<uint8> Bytes;
+            const FString File=HarbourFace::PlayerDirectory()/(FString(UTF8_TO_TCHAR(P.Description().Slot))+TEXT(".skin"));
+            if (!FFileHelper::LoadFileToArray(Bytes,*File) ||
+                !Binding.Skin.Load({Bytes.GetData(),size_t(Bytes.Num())})) return false;
+            const auto Colors=Harbour::KitPalette::Of(P.Identity);
+            Binding.Wear.Build(Colors.Insert,Colors.Edge);
+            Harbour::AtCourtDistance(Binding.Skin,Binding.SmallSkin);
+            Harbour::AtCourtDistance(Binding.Wear,Binding.SmallWear);
+            UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BODY player=%d vertices=%d distant=%d shoes=%d"),
+                   int32(Away),int32(Binding.Skin.Vertices.size()),int32(Binding.SmallSkin.Vertices.size()),
+                   int32(Binding.SmallWear.Vertices.size()));
+        }
+        const auto N=int32(Source.Vertices.size());
+        Buffer.Points.SetNumUninitialized(N);
+        Buffer.Normals.SetNumUninitialized(N);
+        Buffer.UV.Reserve(N);
+        for (const auto& V:Source.Vertices) Buffer.UV.Emplace(V.U,V.V);
+        Buffer.Faces.Append(Source.Indices.data(),int32(Source.Indices.size()));
+    }
+    if (Source.Vertices.empty()) return false;
+    const Harbour::BodyPose Body(Pose,P);
+    FitAccessories(Model,Material,Pose,Body,Away,Initial);
+    for (int32 I=0;I<Buffer.Points.Num();++I)
+    {
+        Vec Pos,N;
+        Source.Vertices[I].Sample(Body,Pos,N);
+        Buffer.Points[I]=Court(Pos)*100;
+        Buffer.Normals[I]=Court(N).GetSafeNormal();
+    }
+    const int32 Index=int32(Athlete.parts.size())+1;
+    if (Initial)
+    {
+        FLinearColor Tone=PlayerLook::BodyTint(P.Identity);
+        Buffer.Build(Model,Index,Skin,Tone);
+    }
+    else Buffer.UpdatePlayer(Model,Index);
+    return true;
+}
+
+void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
+                              const Harbour::PlayerFocus* Recorded)
+{
+    // During a comparison the visiting slot shares the near baseline.
+    const bool Far=Away && !Paired;
+    Model->SetWorldLocationAndRotation(FVector(Player.Z*100,Player.X*100,0),FRotator(0,Far?180:0,0));
+    const float Scale=Player.Scale();
+    const float Side=float(Player.Hand);
+    Model->SetWorldScale3D(FVector(Scale,Scale*Side,Scale));
+    Harbour::Pose Pose;
+    Pose.Sample(Athlete.rig,Player);
+    float Look=FMath::Clamp((BallPosition.x-Player.X)*Side*(Far?-.077f:.077f),-.49f,.49f);
+    Harbour::Settle(Pose,Player,Time+(Away?1.7f:0.f),Look);
+    if (Portrait && ClosePlayer==int32(Away))
+    {
+        Pose.joint[3].y+=.012f;
+    }
+    for (int32 F:{0,1})
+    {
+        int32 I=(Away?2:0)+F,Foot=F?9:6;
+        double D=Far ? -1. : 1.;
+        FVector Ankle=Court(Pose.joint[Foot])*FVector(1.,Side,1.)*(100.*Scale);
+        Soles[I]=FVector(Player.Z*100.+D*Ankle.X,Player.X*100.+D*Ankle.Y,Ankle.Z);
+        Toes[I]=(Court(Pose.bone[Foot].front)*FVector(1.,Side,1.)*D).GetSafeNormal2D();
+    }
+    auto& Expression=Expressions[Away?1:0];
+    if (Head)
+    {
+        if (Recorded && Recorded->Initialized)
+        {
+            Expression.Focus=*Recorded;
+            Pose.bone[3]=Harbour::Frame::Torso(Recorded->Yaw,Recorded->Pitch);
+        }
+        else Expression.Focus.Track(Player,Pose,BallPosition,Tracking,Far,Portrait && ClosePlayer==int32(Away),Time,Delta);
+        Harbour::PlayerFocus::SeatHead(Pose);
+    }
+    const bool Initial=Model->GetNumSections()==0;
+    FloorLights.Capture(Away?1:0,Model->GetComponentTransform(),Pose);
+    const bool Tailored=KitMaterial && Head;
+    auto& BindingForView=Bodies[Away?1:0];
+    const bool Detail=Paired || ClosePlayer==int32(Away);
+    const bool Rebuild=Initial || Detail!=BindingForView.Detailed;
+    BindingForView.Detailed=Detail;
+    const bool Body=Tailored && FitBody(Model,KitMaterial,Pose,Player,Away,Rebuild);
+    if (Tailored)
+    {
+        if (Detail) Dress(Kit,Model,KitMaterial,Pose,Away,Player.Run,Rebuild,Player.Identity);
+        else Dress(Match,Model,KitMaterial,Pose,Away,Player.Run,Rebuild,Player.Identity);
+    }
+    if (Head) Expression.Animate(Head,Pose,Tailored ? (Detail ? Kit.Collar : Match.Collar) : Pose.joint[2],Detail,Evening);
+    auto& Parts=PlayerParts[Away?1:0];
+    if (Initial)
+    {
+        const Harbour::PlayerLayers Layers{Away,Head!=nullptr,Tailored,Body};
+        Parts.SetNum(int32(Athlete.parts.size()));
+        int32 Total=0,Visible=0;
+        std::vector<int32_t> Faces;
+        for (int32 Part=0;Part<Parts.Num();++Part)
+        {
+            const auto& Source=Athlete.parts[Part];
+            auto& Binding=Parts[Part];
+            Binding={};
+            FClubGeometry& Buffer=Binding.Buffer;
+            Layers.Bind(Part,Source,Binding.Indices,Faces);
+            const int32 Count=int32(Binding.Indices.size());
+            Total+=int32(Source.vertices.size());
+            Visible+=Count;
+            if (!Count) continue;
+            Buffer.Points.SetNumUninitialized(Count);
+            Buffer.Normals.SetNumUninitialized(Count);
+            Buffer.Faces.Append(Faces.data(),int32(Faces.size()));
+            Buffer.UV.Reserve(Count);
+            for (int32 I:Binding.Indices)
+            {
+                const auto& V=Source.vertices[I];
+                if (Harbour::IsFabric(Part))
+                    Buffer.UV.Emplace((V.point.x+V.point.z*.34f)*3.f,V.point.y*3.f);
+                else Buffer.UV.Emplace(V.u,1.f-V.v);
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_RIG player=%d visible=%d source=%d kit=%d"),int32(Away),Visible,Total,int32(Tailored));
+    }
+    for (int32 Part=0;Part<Parts.Num();++Part)
+    {
+        auto& Binding=Parts[Part];
+        FClubGeometry& Buffer=Binding.Buffer;
+        if (Binding.Indices.empty()) continue;
+        const auto& Source=Athlete.parts[Part];
+        for (int32 I=0;I<Buffer.Points.Num();++I)
+        {
+            Vec Pos,N;
+            Source.vertices[Binding.Indices[I]].Transform(Athlete.rig,Pose,Pos,N);
+            Buffer.Points[I]=Court(Pos)*100;
+            Buffer.Normals[I]=Court(N).GetSafeNormal();
+        }
+        if (Initial)
+        {
+            FLinearColor Tint=Colour(Source.tint);
+            if (Part==6) Tint=Away ? FLinearColor(.61f,.045f,.021f) : FLinearColor(.013f,.048f,.121f);
+            if (Part==11) Tint=Away ? FLinearColor(1.f,.24f,.036f) : FLinearColor(.008f,.23f,.29f);
+            if (Part==12) Tint=Away ? FLinearColor(.94f,.71f,.32f) : FLinearColor(.29f,.94f,.66f);
+            if (Head && Part==13) Tint=Away ? FLinearColor(.34f,.16f,.095f) : FLinearColor(.34f,.144f,.079f);
+            if (Part==0 && Skin)
+            {
+                Tint=Head ? (Away ? FLinearColor(.60f,.52f,.48f) : FLinearColor(.54f,.43f,.38f)) : FLinearColor::White;
+                Buffer.Build(Model,Part,Skin,Tint);
+            }
+            else Buffer.Build(Model,Part,Fabric && Harbour::IsFabric(Part) ? Fabric : Paint,Tint);
+        }
+        else Buffer.UpdatePlayer(Model,Part);
+    }
+}
+
+void FHarbourView::SetSurface(UProceduralMeshComponent* Club,int32 Index)
+{
+    if (Surface==Index) return;
+    Surface=Index;
+    Venue.Select(Club,Index);
+    if (CustomFloor)
+    {
+        // Swap maps on the same shader. No scene-proxy rebuild for the stands.
+        struct FCourtPaint
+        {
+            const TCHAR* Field;
+            const TCHAR* Grain;
+            float Roughness,Specular,Repeat;
+        };
+        static const FCourtPaint Layers[]={
+            {TEXT("CentreCourt"),TEXT("CourtPebble"),.68f,.24f,1.f},
+            {TEXT("Terre"),TEXT("ClayGrain"),.94f,.15f,1.33f/.96f},
+            {TEXT("Garden"),TEXT("GrassBlade"),.77f,.32f,1.33f/.82f}
+        };
+        auto Texture=[](const TCHAR* Id)
+        {
+            FString Path=FString::Printf(TEXT("/Game/Harbour/%s.%s"),Id,Id);
+            return LoadObject<UTexture2D>(nullptr,*Path);
+        };
+        const auto& Layer=Layers[FMath::Clamp(Index,0,2)];
+        auto* Field=Texture(Layer.Field);
+        auto* Grain=Texture(Layer.Grain);
+        auto* Paint=Cast<UMaterialInstanceDynamic>(Club->GetMaterial(0));
+        if (Field && Grain && Paint)
+        {
+            Paint->SetTextureParameterValue(TEXT("PlayingField"),Field);
+            Paint->SetTextureParameterValue(TEXT("Grain"),Grain);
+            Paint->SetScalarParameterValue(TEXT("Roughness"),Layer.Roughness);
+            Paint->SetScalarParameterValue(TEXT("Reflection"),Layer.Specular);
+            Paint->SetScalarParameterValue(TEXT("Scale"),Layer.Repeat);
+            UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_COURT %s"),Layer.Field);
+        }
+        else UE_LOG(LogTemp,Warning,TEXT("BREAKPOINT_COURT missing layer %s"),Layer.Field);
+        return;
+    }
+    static const FLinearColor Tints[3][2]={
+        {{.018f,.075f,.122f},{.027f,.17f,.39f}},
+        {{.46f,.105f,.042f},{.88f,.24f,.086f}},
+        {{.067f,.23f,.078f},{.14f,.43f,.123f}}
+    };
+    for (int32 Part=0;Part<2;++Part)
+        if (auto* M=Cast<UMaterialInstanceDynamic>(Club->GetMaterial(Part)))
+            M->SetVectorParameterValue(TEXT("Color"),Tints[Index][Part]);
+}

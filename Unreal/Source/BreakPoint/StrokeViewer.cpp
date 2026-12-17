@@ -1,0 +1,205 @@
+#include "MatchCanvas.h"
+#include "Engine/Canvas.h"
+
+namespace
+{
+// Short cues change at the ball event, so scrubbing never shows a
+// previous contact or a label from the following stroke.
+struct StrokeCue
+{
+    const TCHAR* Phase;
+    const TCHAR* Action;
+};
+
+StrokeCue Coach(const Harbour::StrokeStudio& Lab)
+{
+    const auto& Shot=Lab.Shot();
+    const float Time=Lab.Seconds();
+    const bool Volley=Shot.Wing==3 || Shot.Wing==4;
+    const bool Slice=Shot.Kind==Harbour::Stroke::Slice;
+    const bool OneHand=Shot.Wing==2 && !Harbour::Profile(Lab.Identity()).Backhand;
+    if (FMath::Abs(Time)<.028f)
+        return {TEXT("CONTACT"),Shot.Wing==0 || Shot.Wing==5 ?
+            TEXT("Reach up through the ball.") : Volley ?
+            TEXT("Keep the racket in front.") : TEXT("Keep the head steady.")};
+    if (Time>.37f) return {TEXT("RECOVER"),TEXT("Regain a balanced base.")};
+    if (Time>0)
+    {
+        if (Shot.Wing==0 || Shot.Wing==5) return {TEXT("FOLLOW THROUGH"),TEXT("Let the racket come across.")};
+        if (Volley) return {TEXT("FINISH"),TEXT("Keep the finish short.")};
+        if (Slice) return {TEXT("EXTEND"),TEXT("Carry the strings forward.")};
+        if (OneHand) return {TEXT("EXTEND"),TEXT("Open the arms for balance.")};
+        if (Shot.Kind==Harbour::Stroke::Drop) return {TEXT("SOFT HANDS"),TEXT("Take the pace off the ball.")};
+        return {TEXT("FOLLOW THROUGH"),TEXT("Let the elbow come through.")};
+    }
+    if (Shot.Wing==0)
+    {
+        if (Time<-.51f) return {TEXT("TOSS"),TEXT("Lift with the tossing arm.")};
+        if (Time<-.17f) return {TEXT("LOAD"),TEXT("Bend the knees and coil.")};
+        return {TEXT("LEG DRIVE"),TEXT("Drive up as the racket drops.")};
+    }
+    if (Volley)
+        return {TEXT("PREPARE"),TEXT("Turn with a short take-back.")};
+    if (Shot.Wing==5)
+        return {TEXT("SET UP"),TEXT("Turn sideways under the ball.")};
+    if (Time<-.172f)
+    {
+        if (Shot.Wing==1) return {TEXT("UNIT TURN"),TEXT("Load the outside leg.")};
+        if (OneHand) return {TEXT("STEP IN"),TEXT("Plant the racket-side foot.")};
+        return {TEXT("UNIT TURN"),TEXT("Turn the shoulders together.")};
+    }
+    if (Slice) return {TEXT("CARVE"),TEXT("Approach from above the ball.")};
+    if (Shot.Kind==Harbour::Stroke::Topspin) return {TEXT("BRUSH UP"),TEXT("Swing from low to high.")};
+    return {TEXT("DRIVE"),TEXT("Lead the racket with the hand.")};
+}
+}
+
+void FMatchCanvas::Strokes()
+{
+    const auto& Lab=Play.Studio;
+    if (Lab.Hidden)
+    {
+        if (Play.PointerBar) Button(Action::Panels,TEXT("F5    SHOW CONTROLS"),11);
+        return;
+    }
+    Button(Action::Panels,TEXT("F5    HIDE"),11);
+    const auto& Player=Harbour::Profile(Lab.Identity());
+    const auto& Shot=Lab.Shot();
+    const auto& Track=Layout[Action::Timeline];
+    const float Left=Track.X,Right=Track.X+Track.W;
+    const float Top=Layout[Action::Back].Y;
+    const auto Cue=Coach(Lab);
+    const bool AtBall=FMath::Abs(Lab.Seconds())<.028f;
+    const auto Accent=AtBall ? Mint : Teal;
+    const FLinearColor Ink(.0021f,.0053f,.011f,.91f);
+
+    const bool Paired=Play.Comparing();
+    const int32 Now=FMath::RoundToInt(Lab.Position());
+    const FLinearColor Amber(1.f,.42f,.08f);
+    if (Lab.Trace && Lab.Measured())
+    {
+        SwingPath(Lab,Now,Lab.Picture().Ball,Paired ? Lab.Lane(0) : Harbour::Vec{});
+        if (Paired && Play.Partner.Measured())
+            SwingPath(Play.Partner,Now,Play.Partner.Picture().Ball,Lab.Lane(1));
+    }
+    if (!Paired && Lab.Trace && Lab.Measured())
+    {
+        const auto& Pose=Lab.Measure(Now);
+        constexpr float Width=253;
+        const float Bar=Top+181;
+        Rect(Left,Bar,Width,103,Ink);
+        Rule(Left+19,Bar+21,Left+42,Bar+21,3,Amber);
+        Rule(Left+128,Bar+21,Left+151,Bar+21,3,Teal);
+        Type(TEXT("STRINGS"),Left+51,Bar+13,10,White);
+        Type(TEXT("HAND"),Left+160,Bar+13,10,White);
+        Type(TEXT("Racket speed"),Left+18,Bar+40,12,Cool);
+        Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(Lab.RacketSpeed(Now))),Left+157,Bar+40,12,White);
+        Type(TEXT("Shoulder / hip gap"),Left+18,Bar+69,12,Cool);
+        Type(FString::Printf(TEXT("%d deg"),FMath::RoundToInt(Pose.Separation())),Left+157,Bar+69,12,White);
+    }
+    Button(Action::Trace,Lab.Trace?TEXT("T    PATHS ON"):TEXT("T    PATHS OFF"),11,Lab.Trace);
+    Button(Action::Back,TEXT("ESC    BACK"),11);
+    Button(Action::ResetView,TEXT("HOME   RESET"),11);
+    const bool Variants=Play.Mode()==Harbour::Session::Comparison::Shots;
+    Button(Action::Compare,TEXT("TAB    TWO PLAYERS"),11,Paired && !Variants);
+    Button(Action::CompareShot,TEXT("B    TWO SHOTS"),11,Variants);
+    if (!Paired)
+    {
+        Rect(Left,Top+69,323,103,Ink);
+        Rect(Left,Top+69,4,103,Mint);
+        Type(FString::Printf(TEXT("STROKE VIEW     /     %02d   OF   %02d"),Lab.Index+1,Lab.Count),Left+20,Top+82,11,Mint);
+        Type(FString(UTF8_TO_TCHAR(Player.Name)).ToUpper(),Left+18,Top+104,21,White,false,true);
+        Type(FString(UTF8_TO_TCHAR(Shot.Name)).ToUpper(),Left+20,Top+143,11,Cool);
+
+        constexpr float Pad=308;
+        const float Info=Right-Pad;
+        Rect(Info,Top+69,Pad,103,Ink);
+        Type(Cue.Phase,Info+17,Top+81,12,Accent);
+        Type(FString::Printf(TEXT("%+.3f s"),Lab.Seconds()),Info+205,Top+81,11,White);
+        Type(Cue.Action,Info+17,Top+109,13,White,false,false,true);
+        Type(TEXT("DRAG   Orbit      /      WHEEL   Zoom"),Info+17,Top+144,10,Cool);
+    }
+    else
+    {
+        // Both feeds use the primary player's time relative to contact.
+        const float Status=Left+706;
+        Rect(Status,Top,318,49,Ink);
+        const auto* Phase=AtBall ? TEXT("CONTACT") : Lab.Seconds()<0 ? TEXT("BEFORE CONTACT") : TEXT("FOLLOW-THROUGH");
+        Type(Phase,Status+17,Top+15,11,Accent);
+        Type(FString::Printf(TEXT("%+.3f s"),Lab.Seconds()),Status+207,Top+14,12,White);
+        if (Lab.Trace)
+        {
+            const float Key=W*.5f-119;
+            Rect(Key,Top+57,238,39,Ink);
+            Rule(Key+16,Top+76,Key+37,Top+76,3,Amber);
+            Type(TEXT("STRINGS"),Key+46,Top+68,10,White);
+            Rule(Key+137,Top+76,Key+158,Top+76,3,Teal);
+            Type(TEXT("HAND"),Key+166,Top+68,10,White);
+        }
+        auto Label=[&](const Harbour::StrokeStudio& Feed,float X,FLinearColor Color)
+        {
+            const auto& Profile=Harbour::Profile(Feed.Identity());
+            constexpr const TCHAR* Stance[]={TEXT("PINPOINT"),TEXT("PLATFORM"),TEXT("HYBRID")};
+            const bool Backhand=Shot.Wing==2 && Shot.Kind==Harbour::Stroke::Drive;
+            const TCHAR* Detail=Shot.Wing==0 ? Stance[Profile.Delivery] :
+                Backhand ? (Profile.Backhand ? TEXT("TWO HANDS") : TEXT("ONE HAND")) :
+                (Profile.Hand<0 ? TEXT("LEFT-HANDED") : TEXT("RIGHT-HANDED"));
+            const bool Data=Lab.Trace && Feed.Measured();
+            const bool Hit=Lab.Seconds()>=-.001f;
+            const float Base=Top+57;
+            const float BoxHeight=73.f+(Data?83.f:0.f)+(Hit?28.f:0.f);
+            Rect(X,Base,249,BoxHeight,Ink);
+            Rect(X,Base,4,BoxHeight,Color);
+            const FString Person=FString(UTF8_TO_TCHAR(Profile.Name)).ToUpper();
+            const FString Title=Variants ? FString(UTF8_TO_TCHAR(Feed.Shot().Name)).ToUpper() : Person;
+            Type(Title,X+16,Base+10,Variants?15:17,White,false,true);
+            Type(Variants ? Person : FString(Detail),X+17,Base+42,11,Color);
+            if (Data)
+            {
+                Type(TEXT("Racket"),X+17,Base+68,11,Cool);
+                Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(Feed.RacketSpeed(Now))),X+144,Base+68,11,White);
+                Type(TEXT("Path angle"),X+17,Base+95,11,Cool);
+                const auto Angle=FMath::RoundToInt(Feed.PathAngle(Now));
+                Type(Feed.RacketSpeed(Now)<1.f?FString(TEXT("--")):FString::Printf(TEXT("%+d deg"),Angle),X+144,Base+95,11,White);
+                Type(TEXT("Shoulder / hip"),X+17,Base+122,11,Cool);
+                Type(FString::Printf(TEXT("%d deg"),FMath::RoundToInt(Feed.Measure(Now).Separation())),X+144,Base+122,11,White);
+            }
+            if (Hit) Type(FString::Printf(TEXT("Ball     %d km/h     %d rpm"),FMath::RoundToInt(Feed.Speed),
+                          FMath::RoundToInt(Feed.Rotation)),X+17,Base+(Data?150:67),11,White);
+        };
+        const bool Reversed=FMath::Cos(Lab.Lens.Orbit)<0;
+        Label(Lab,Reversed?Right-249:Left,Mint);
+        Label(Play.Partner,Reversed?Left:Right-249,Teal);
+    }
+
+    Gradient(0,H-195,W,93,Ink);
+    Rect(0,H-102,W,102,Ink);
+    const float Y=Track.Y+17,Start=Track.X;
+    const float Touch=Start+Lab.Mark()*Track.W,When=Start+Lab.Fraction()*Track.W;
+    const float Thickness=Hot(Action::Timeline)?6.f:4.f;
+    Rect(Start,Y,Track.W,Thickness,FLinearColor(.119f,.152f,.216f,.99f));
+    Rect(Start,Y,When-Start,Thickness,Teal);
+    if (Lab.Bounce>=0)
+        Rect(Start+Lab.Bounce*Track.W/Lab.End()-2,Y-6,4,17,White);
+    Rect(Touch-2,Y-7,4,20,Mint);
+    Rect(When-5,Y-8,10,22,Hot(Action::Timeline)?White:Mint);
+
+    Button(Action::PriorShot,TEXT("<"),19);
+    Button(Action::FollowingShot,TEXT(">"),19);
+    const auto& First=Layout[Action::PriorShot];
+    Rect(First.X+63,First.Y,257,First.H,Navy);
+    Type(FString(UTF8_TO_TCHAR(Shot.Name)).ToUpper(),First.X+191,First.Y+8,13,White,true);
+    const bool After=Lab.Seconds()>=-.001f;
+    const auto Values=Paired ? FString(TEXT("W    S       CHANGE STROKE")) : After ?
+        FString::Printf(TEXT("%d km/h      /      %d rpm"),FMath::RoundToInt(Lab.Speed),FMath::RoundToInt(Lab.Rotation)) :
+        FString(TEXT("W    S       CHANGE STROKE"));
+    Type(Values,First.X+191,First.Y+30,10,After && !Paired ? Mint : Cool,true);
+    Button(Action::FrameBack,TEXT("-1"),13);
+    Button(Action::FrameForward,TEXT("+1"),13);
+    Button(Action::Pause,Lab.Paused ? TEXT("PLAY") : TEXT("PAUSE"),13,true);
+    constexpr const TCHAR* Rates[]={TEXT("1/8 x"),TEXT("1/4 x"),TEXT("1/2 x"),TEXT("1 x")};
+    Button(Action::Rate,FString(TEXT("V     "))+Rates[Lab.SpeedIndex],12);
+    Button(Action::NextHit,TEXT("N     CONTACT"),12);
+    constexpr const TCHAR* Angles[]={TEXT("THREE-QUARTER"),TEXT("SIDE"),TEXT("REAR"),TEXT("FRONT")};
+    Button(Action::Camera,FString(TEXT("C      "))+Angles[Lab.Camera],12);
+}

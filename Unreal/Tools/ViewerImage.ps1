@@ -31,3 +31,29 @@ function Assert-ViewerImage {
         throw "Very little detail behind the overlay. Check for an obstructed camera in $Path."
     }
 }
+
+function Assert-CourtImage {
+    param([string]$Path)
+    # A moving baseline camera can pass through a light fitting for just
+    # a few frames. The score and the lower court are still visible when
+    # a bank of black panels or bright lenses fills the upper picture.
+    $Image=[Drawing.Bitmap]::new($Path)
+    try {
+        $Blocked=0
+        foreach ($Row in 0..9) {
+            $Y=[int]($Image.Height*(.20+.057*$Row))
+            $Extreme=0
+            $Bright=0
+            foreach ($Column in 0..18) {
+                $X=[int]($Image.Width*(.14+.04*$Column))
+                $Pixel=$Image.GetPixel($X,$Y)
+                if ($Pixel.R -lt 15 -and $Pixel.G -lt 15 -and $Pixel.B -lt 15) {++$Extreme}
+                if ($Pixel.R -gt 242 -and $Pixel.G -gt 242 -and $Pixel.B -gt 242) {++$Bright}
+            }
+            if (($Extreme+$Bright) -ge 18) {++$Blocked} else {$Blocked=0}
+            if ($Bright -ge 13 -or $Blocked -ge 2) {throw "Court view obscured in $Path"}
+        }
+    } finally {
+        $Image.Dispose()
+    }
+}

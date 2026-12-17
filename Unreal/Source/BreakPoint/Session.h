@@ -433,7 +433,11 @@ public:
                 History.ResetView();
                 ReplaySeek=true;
             }
-            else Camera=(Camera+1)%3;
+            else
+            {
+                Camera=(Camera+1)%3;
+                ReplaySeek=true; // Cut between mounts. Only pan within one view.
+            }
         }
         if (keys.Help) Help=!Help;
         if (keys.Back && Help) { Help=false; return cues; }

@@ -35,7 +35,7 @@ if ($Check.LastWriteTimeUtc -lt $Started.AddSeconds(-1) -or
     (Get-Content -LiteralPath $Check.FullName -Raw) -notmatch '^FILM PASS ') {
     throw 'The game did not finish the recording.'
 }
-if ($Last -ge 16) { . (Join-Path $PSScriptRoot 'ViewerImage.ps1') }
+. (Join-Path $PSScriptRoot 'ViewerImage.ps1')
 foreach ($Id in $First..$Last) {
     $Directory=Join-Path "$Root\Film" ('{0:d2}-{1:d2}' -f $Id,$Rate)
     $Report=(Get-Content -LiteralPath "$Directory\Frames.txt" -Raw).Trim() -split '\s+'
@@ -48,6 +48,8 @@ foreach ($Id in $First..$Last) {
         foreach ($Frame in 0,[int]($Count*.5),($Count-1)) {
             Assert-ViewerImage -Path (Join-Path $Directory ('BP{0:d6}.png' -f $Frame))
         }
+    } else {
+        foreach ($File in $Files) { Assert-CourtImage -Path $File.FullName }
     }
     $Audio=Get-Item -LiteralPath "$Directory\Match.wav"
     if ($Audio.Length -ne 44+4*44100*$Count/$Rate) {throw "Audio length mismatch for clip $Id"}

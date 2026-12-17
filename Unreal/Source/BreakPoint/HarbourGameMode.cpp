@@ -1,4 +1,5 @@
 #include "HarbourGameMode.h"
+#include "BaselineLens.h"
 #include "CourtsideLens.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
@@ -614,10 +615,9 @@ void AHarbourGameMode::Present(float DeltaSeconds)
         View->Contact(Ground,ContactBall,Paired ? &Companion->Ball : nullptr);
         View->FloorLights.Render(Ground,bNight);
     }
-    float Offset=M.Players[0].X*58+B.X*8;
-    FVector Origin(-2540,Offset,815);
-    FVector Focus(-458,Offset*.26,30);
-    float Fov=55;
+    FVector Origin=FVector::ZeroVector;
+    FVector Focus=FVector::ZeroVector;
+    float Fov=0;
     if (Lobby)
     {
         const double Pan=Gallery?0.:FMath::Sin(GetWorld()->GetTimeSeconds()*.24);
@@ -745,28 +745,12 @@ void AHarbourGameMode::Present(float DeltaSeconds)
             PortraitLight->SetIntensity(bNight ? .899f : Subject==0 ? 1.89f : 1.18f);
         }
     }
-    else if (Tennis.Camera==1)
+    else
     {
-        Origin=FVector(-2110,Offset,465);
-        Focus=FVector(-525,Offset*.26,36);
-        Fov=67;
-    }
-    else if (Tennis.Camera==2)
-    {
-        Origin=FVector(-2230,Offset*.3,1015);
-        Focus=FVector(-548,Offset*.18,30);
-        Fov=66.4f;
-    }
-    if (!Lobby && !Tennis.Introducing() && Subject==INDEX_NONE && !Tennis.History.LineView())
-    {
-        // Leave room behind the baseline for a heavy kick. Lead the dolly
-        // during a backwards run so the shoes stay above the controls.
-        const auto& Near=M.Players[0];
-        const double Predicted=-Near.Z+FMath::Clamp(-Near.VelocityZ*.19f,0.f,.92f);
-        const double Reserve=FMath::Clamp(Predicted-12.12,0.,2.48);
-        const double Travel=Reserve*(Tennis.Camera==2 ? 104. : Tennis.Camera==1 ? 72. : 78.);
-        Origin.X-=Travel;
-        Focus.X-=Travel;
+        const auto Shot=Harbour::BaselineLens::Follow(Tennis.Camera,M.Players[0],B.X);
+        Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
+        Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
+        Fov=Shot.Fov;
     }
     const float PanRate=(Tennis.History.Active() || Studio)?18.f:Subject==INDEX_NONE ? 4.2f : 10.f;
     FVector Eye=(DeltaSeconds>0 && !Cut) ?

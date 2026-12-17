@@ -20,6 +20,7 @@
 #include "../Source/BreakPoint/MatchFootage.h"
 #include "../Source/BreakPoint/MatchPilot.h"
 #include "../Source/BreakPoint/CourtsideLens.h"
+#include "../Source/BreakPoint/BaselineLens.h"
 #include "../Source/BreakPoint/NetGame.h"
 
 namespace HarbourChecks
@@ -361,6 +362,8 @@ void CheckToss(const Rig& rig)
     }
 }
 
+#include "BaselineLensTest.h"
+
 void CheckCourtsideLens()
 {
     for (float depth:{-14.55f,-12.05f,-10.9f,-4.48f,-3.13f,3.13f,10.9f,14.55f})
@@ -605,6 +608,7 @@ void CheckMotion()
     CheckImpact();
     CheckGait(rig);
     CheckSplitStep(rig);
+    CheckBaselineLenses();
     CheckCourtsideLens();
     CheckBody(rig);
     CheckToss(rig);

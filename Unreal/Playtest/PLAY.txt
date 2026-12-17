@@ -1,0 +1,51 @@
+BREAK POINT     /     HARBOUR CLUB
+Windows x64 playtest
+
+Run BreakPoint.exe with the other files in this folder.
+This standalone Direct3D 11 build runs the Unreal project's C++ match,
+athlete rig and court data. It does not need Epic Games Launcher.
+
+QUICK START
+
+Press Enter for a hard-court tiebreak against the Tour CPU.
+Move into position with A or D. Hold H to toss, aim with A or D,
+then release H as the cursor reaches the green band.
+
+Run early with W A S D. As you approach the incoming ball your player
+takes shorter steps. Hold H or J to plant and start your shoulder turn.
+You can keep A or D down to aim or switch directions while you swing.
+Release the stroke after contact and recover with W A S D.
+
+For a run-around forehand, keep moving past the ball's path before
+holding the shot. Leave time to turn or you may float a weak reply.
+
+MATCH SETUP
+
+W / S or Up / Down       Choose a setting
+A / D or Left / Right    Change it
+Enter                    Begin or play a rematch
+Esc                      Exit from setup
+
+STROKES
+
+H        Flat drive with some topspin      Flat serve
+J        Heavy topspin                     Kick serve
+I        Slice                             Slice serve
+K        Drop shot
+L        Lob
+J + L                                      Kick with sidespin
+
+EXTRAS
+
+C        Cycle broadcast, low and high cameras
+R        Replay up to eight seconds in slow motion. Press again to return.
+P        Pause or resume
+Esc      Pause, then return to setup
+M        Toggle sound
+F1       Show controls
+F11      Toggle borderless fullscreen
+
+A tiebreak goes to seven, win by two. A short set goes to three games,
+with a tiebreak at 2-2. A service fault costs the point in this build.
+The players are original characters with three selectable playing styles.
+The crowd is static. This build is unsigned and uses synthetic sound.

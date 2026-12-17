@@ -1,0 +1,96 @@
+#pragma once
+
+// Compare the identical toss under three keyboard releases. The receiver
+// and the clock are immaterial at this stage. Only the striking face and
+// the hand can change between the samples.
+void CheckServiceContact(const Rig& rig)
+{
+    float maxGap=0,minTurn=1,maxTurn=0,maxHand=0;
+    int samples=0;
+    for (int id=0;id<TourSize;++id)
+    for (int end:{0,1})
+    for (Stroke shot:{Stroke::Drive,Stroke::Topspin,Stroke::Slice,Stroke::KickSlice})
+    {
+        float pitch[3]{};
+        Vec grip[3]{};
+        for (int k=0;k<3;++k)
+        {
+            Rally g;
+            g.Local=true;
+            g.FirstServer=end;
+            g.Players[end]=Player::Select(id);
+            g.ResetPoint();
+            auto step=[&](bool down)
+            {
+                g.SecondPressed=down;
+                g.SecondShot=shot;
+                g.Step(Dt,0,0,down,shot);
+            };
+            step(true);
+            float prior=0;
+            for (int i=0;i<240 && !g.Hits;++i)
+            {
+                step(g.Toss()<g.IdealRelease()+(k==0 ? -.278f : k==1 ? 0.f : .55f));
+                const float bias=g.Players[end].ServeBias;
+                if (k==2) Check(std::abs(bias-prior)<.07f,"late wrist adjustment is continuous");
+                prior=bias;
+            }
+            Check(g.Hits==1 && g.Server==end,"service stroke started on correct end");
+            const auto& p=g.Players[end];
+            Pose pose;
+            pose.Sample(rig,p);
+            const Vec centre=RacketTrack::Measurement::From(p,pose,end).Strings;
+            const Vec delta=centre-Vec{g.ball.X,g.ball.Y,g.ball.Z};
+            maxGap=std::max(maxGap,delta.Length());
+            grip[k]=pose.joint[15];
+            pitch[k]=pose.bone[16].front.y;
+            Check(k!=1 || p.ServeBias==0.f,"clean serve keeps authored wrist");
+            ++samples;
+        }
+        maxHand=std::max(maxHand,(grip[0]-grip[2]).Length());
+        minTurn=std::min(minTurn,std::min(pitch[0]-pitch[1],pitch[1]-pitch[2]));
+        maxTurn=std::max(maxTurn,pitch[0]-pitch[2]);
+    }
+    Check(maxGap<.001f && maxHand<.045f,"all service grips centred and within reach");
+    Check(minTurn>.003f && maxTurn<.09f,"early face opens and late face closes");
+    std::printf("Release pose %d serves, gap %.5f m, tilt %.6f..%.6f, hand %.4f m\n",
+                samples,maxGap,minTurn,maxTurn,maxHand);
+}
+
+// Run real launches. A green release should be reliable. Holding until
+// impact should cost first serves, with extra margin on the kicking ball.
+void CheckServiceMargin()
+{
+    int clean=0,flat=0,kick=0,n=0;
+    for (int id=0;id<TourSize;++id)
+    for (int surface=0;surface<3;++surface)
+    for (int draw=0;draw<9;++draw)
+    {
+        Settings setup;
+        setup.Options={id,(id+3+draw%8)%TourSize,surface,draw%4,1,0};
+        auto lands=[&](Stroke shot,bool release)
+        {
+            Rally game;
+            setup.Apply(game,-1,947+id*967+surface*113+draw*43);
+            game.Step(Dt,0,0,true,shot);
+            const float aim=float(draw%3-1);
+            for (int tick=0;tick<280 && !game.Hits;++tick)
+            {
+                const bool hold=!release || game.Toss()<game.IdealRelease();
+                game.Step(Dt,game.Toss()<.24f ? 0.f : aim,0,hold,shot);
+            }
+            for (int t=0;t<180 && game.State==Phase::InPlay && !game.bounces;++t)
+                game.Step(Dt,0,0,false,shot);
+            Check(game.FirstAttempts[0]==1 || game.Let,"serve reaches service decision");
+            return game.FirstIn[0];
+        };
+        clean+=lands(Stroke::Drive,true);
+        flat+=lands(Stroke::Drive,false);
+        kick+=lands(Stroke::Topspin,false);
+        ++n;
+    }
+    std::printf("First serves in, out of %d each: clean %d, held flat %d, held kick %d\n",
+                n,clean,flat,kick);
+    Check(clean>n*.95f && flat>n*.25f && flat<n*.8f,"release timing affects the flight");
+    Check(kick>flat+n*.18f,"spin adds margin to a mistimed delivery");
+}

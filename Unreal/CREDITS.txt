@@ -1,0 +1,22 @@
+BREAK POINT    /    Production notes
+
+Built with Unreal Engine 5.9.
+Original fictional athletes with faces prepared locally using Epic's
+MetaHuman Creator Core Data and custom runtime motion, gaze and expression.
+Officials and fans use locally fitted faces from the same authoring tools.
+These are fictional performances. No professional player is endorsed
+or depicted. No footage from a real match is used.
+
+The audience layer uses "Crowd Cheer" by FoolBoyMedia.
+https://freesound.org/people/FoolBoyMedia/sounds/397434/
+Mono WAV from https://slapalert.com/sounds/crowd-cheer
+Creative Commons CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+Edited for length, filtering and stereo stadium reflections.
+
+Ball impacts use "Tennis ball bounce" by Joseph Sardin, BigSoundBank.
+https://bigsoundbank.com/tennis-ball-bounce-s0584.html
+Released into the public domain under CC0 1.0 Universal.
+The game combines edited transients from that field recording with
+simulated strings, frame resonances and surface textures. The racket
+swing, net, footsteps, room reflections and UI sounds are synthesized.

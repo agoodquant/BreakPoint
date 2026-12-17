@@ -1,0 +1,641 @@
+#pragma once
+#include "CupCheckpoint.h"
+#include "PlayerSelection.h"
+#include "PointHighlight.h"
+#include "StrokeStudio.h"
+#include "ReplayStroke.h"
+#include "Preferences.h"
+#include "BodyPose.h"
+#include <array>
+#include <vector>
+#include <optional>
+
+namespace Harbour
+{
+struct ShotButtons
+{
+    float Horizontal{},Forward{};
+    bool Flat{},Spin{},Drop{},Lob{},Slice{};
+    bool Any() const {return Flat || Spin || Drop || Lob || Slice;}
+    bool Serving(const Rally& game,int who=0) const
+    {
+        return !game.FromPartner() && game.Server==who && (game.State==Phase::Ready || game.State==Phase::Toss);
+    }
+    bool Held(const Rally& game,int who=0) const { return Flat || Spin || Slice || (!Serving(game,who) && (Drop || Lob)); }
+    Stroke Select(const Rally& game,int who=0) const
+    {
+        const bool serve=Serving(game,who);
+        if (serve && Spin && Lob) return Stroke::KickSlice;
+        if (Spin) return Stroke::Topspin;
+        if (Slice) return Stroke::Slice;
+        if (Lob && !serve) return Stroke::Lob;
+        if (Drop && !serve) return Stroke::Drop;
+        return Stroke::Drive;
+    }
+};
+
+struct Controls : ShotButtons
+{
+    ShotButtons Second;
+    int Row{},Adjust{};
+    bool Lighting{},Fullscreen{},Quit{},Stats{},Restart{};
+    bool Accept{},Pause{},Review{},NextHit{},Camera{},Back{},Help{},Sound{};
+    bool PlaybackRate{},NextBounce{},ResetLens{};
+    float Scrub=-1.f,Orbit{},Tilt{},Zoom{};
+    int FrameStep{};
+    bool Configure{},Defaults{},Draw{},ResumeCup{},ShotMap{};
+    int OptionIndex=-1,Tile=-1,Slot=-1;
+    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{};
+};
+
+struct Cues
+{
+    bool Contact{}, Rebound{}, Point{}, Squeak{}, Net{}, Fault{};
+    bool ReplayHit{}, ReplayBounce{};
+    float Speed{},BounceForce{},BounceX{},BounceZ{};
+    bool CaughtNet{},StepOn[2]{},Slide[2]{},Sweep[2]{};
+};
+
+enum class CupPage { Hidden, New, Resume, Overview };
+
+class Session
+{
+    float accumulator=0;
+    std::optional<Moment> previousMoment;
+    float lastSlide[2]{},lastSweep[2]{};
+    bool swallowStroke=false;
+    int seed=391;
+    void Reset(bool advance=false)
+    {
+        if (!advance) Cup.Enter(Setup.Options[Settings::Style],Setup.Options[Settings::Rival],seed);
+        Setup.Apply(Game,Setup.IsCup()?Cup.Opponent():-1,seed);
+        Intro=-1;
+        Bracket=CupPage::Hidden;
+        ReplaceCup=false;
+        Stats=false;
+        Mapping=false;
+        Filter=ShotFilter::All;
+        ConfirmExit=false;
+        accumulator=0;
+        previousMoment.reset();
+        lastSlide[0]=lastSlide[1]=lastSweep[0]=lastSweep[1]=0;
+        History.Clear();
+        Analysis.Close();
+        Highlight={};
+        Paused=false;
+        Help=false;
+        swallowStroke=false;
+    }
+public:
+    // The optional rig is owned by the court. Headless rules simulations
+    // need no visual data. Replays carry the resulting directions by value.
+    const Rig* MotionRig=nullptr;
+    static constexpr float Step=1.f/120;
+    static constexpr float VenueSeconds=2.34f,PlayerSeconds=1.42f;
+    static constexpr float IntroSeconds=VenueSeconds+2*PlayerSeconds;
+    float Intro=-1;
+    bool Openings=false;
+    bool Introducing() const {return Intro>=0;}
+    int IntroShot() const
+    {
+        return Intro<0 ? -1 : Intro<VenueSeconds ? 0 : Intro<VenueSeconds+PlayerSeconds ? 1 : 2;
+    }
+    Settings Setup;
+    PlayerSelection Selection;
+    StrokeStudio Studio,Partner;
+    enum class Comparison { Solo, Players, Shots };
+    bool Comparing() const {return Studio.Active() && Partner.Active();}
+    Comparison Mode() const
+    {
+        if (!Comparing()) return Comparison::Solo;
+        return Studio.Index==Partner.Index ? Comparison::Players : Comparison::Shots;
+    }
+    Preferences Options;
+    bool PointerBar=true;
+    bool PlayBar() const
+    {
+        return Options[Preferences::Details]==1 || (Options[Preferences::Details]==0 &&
+               (PointerBar || Game.State!=Phase::InPlay));
+    }
+    HarbourCup Cup;
+    CupPage Bracket=CupPage::Hidden;
+    CupCheckpoint SavedCup;
+    bool ReplaceCup=false,SaveError=false;
+    int CupRevision=0;
+    bool ShowingDraw() const { return Bracket!=CupPage::Hidden; }
+    bool HasSavedCup() const { return SavedCup.Available; }
+    bool Resuming() const { return Bracket==CupPage::Resume; }
+    const HarbourCup& ShownCup() const { return Resuming() ? SavedCup.Draw : Cup; }
+    void WriteCheckpoint()
+    {
+        SavedCup.Capture(Setup,Cup,Game,seed);
+        ++CupRevision;
+        ++Revision;
+    }
+    void BeginRound(bool resume)
+    {
+        if (resume)
+        {
+            Setup=SavedCup.Setup;
+            Cup=SavedCup.Draw;
+            seed=SavedCup.Seed;
+            Reset(true);
+            SavedCup.Restore(Game);
+        }
+        else
+        {
+            Reset();
+            WriteCheckpoint();
+        }
+        Lobby=false;
+        swallowStroke=true;
+        if (Openings && Options[Preferences::Introductions] && !Game.Points[0] && !Game.Points[1]) Intro=0;
+    }
+    void ViewDraw(const Controls& keys)
+    {
+        if (keys.Back || keys.Draw)
+        {
+            if (ReplaceCup) ReplaceCup=false;
+            else Bracket=CupPage::Hidden;
+            return;
+        }
+        if (!keys.Accept && !keys.ResumeCup) return;
+        if (Bracket==CupPage::New)
+        {
+            if (SavedCup.Available && !ReplaceCup) { ReplaceCup=true; return; }
+            BeginRound(false);
+        }
+        else if (Bracket==CupPage::Resume || (NextRound() && !Paused))
+            BeginRound(true);
+        else
+        {
+            Bracket=CupPage::Hidden;
+            if (Paused) Paused=false;
+        }
+    }
+    bool Stats{},ConfirmExit{},ExitRequested{},Mapping{};
+    ShotFilter Filter=ShotFilter::All;
+    int Matches{},Wins{},Titles{},BestRally{};
+    std::array<int,PracticeSession::Count> BestDrills{};
+    int Revision{};
+    void Load(int value) {seed=std::clamp(value,1,100000000); Setup.Validate(); Reset();}
+    bool NextRound() const {return Setup.IsCup() && Game.State==Phase::Finished && Game.LastWinner==0 && Cup.Round<3;}
+    void RecordFinish()
+    {
+        if (Game.InPractice())
+        {
+            auto& best=BestDrills[Setup.Options[Settings::Format]];
+            best=std::max(best,Game.Goals);
+        }
+        else
+        {
+            if (!Game.Local)
+            {
+                ++Matches;
+                if (Game.LastWinner==0) ++Wins;
+                BestRally=std::max(BestRally,Game.Best);
+            }
+            if (Setup.IsCup())
+            {
+                ++CupRevision;
+                Cup.MatchCompleted(Game,seed);
+                if (NextRound())
+                {
+                    Rally next;
+                    const int following=HarbourCup::NextSeed(seed);
+                    Setup.Apply(next,Cup.Opponent(),following);
+                    SavedCup.Capture(Setup,Cup,next,following);
+                }
+                else SavedCup={};
+                if (Cup.Champion()==Game.Players[0].Identity) ++Titles;
+            }
+        }
+        ++Revision;
+    }
+    Rally Game;
+    ReviewBuffer History;
+    ReplayStroke Analysis;
+    bool AutoReplays=false;
+    PointHighlight Highlight;
+    int CameraPlayer() const
+    {
+        if (History.LineView()) return -1;
+        if (Highlight.Active()) return Highlight.Subject;
+        if (History.Active() && Analysis.Active() && Courtside) return Analysis.Hitter;
+        return Courtside ? History.CameraPlayer() : -1;
+    }
+    float DisplaySpeed() const
+    {
+        if (Studio.Active()) return Studio.Paused ? 0.f : Studio.Rate();
+        if (History.Frozen()) return 0;
+        if (Highlight.Active()) return Highlight.Rate();
+        return History.Active()?History.Rate():1.f;
+    }
+    bool Lobby=true, Paused=false, Help=false, Muted=false;
+    bool HasCourtside=false, Courtside=true, ReplaySeek=false;
+    int Camera=0;
+    Moment Picture() const
+    {
+        if (Studio.Active()) return Studio.Picture();
+        if (History.Active()) return History.Read(Game);
+        const Moment now(Game);
+        if (!previousMoment || Lobby || Introducing() || Game.State==Phase::Ready) return now;
+        // Present impact immediately, including the exact ball position.
+        if (previousMoment->Hits!=Game.Hits || now.Response.Landing.Age==0) return now;
+        return Moment::Blend(*previousMoment,now,accumulator/Step);
+    }
+
+    // Keep the draft roster intact, including which side of the
+    // matchup was being inspected when the viewer opened.
+    void LoadStroke(int index,Comparison mode=Comparison::Solo)
+    {
+        const int active=Selection.Open()?Selection.Slot:int(Setup.Cursor==Settings::Rival);
+        const int first=Game.Players[active].Identity,second=Game.Players[1-active].Identity;
+        const bool variants=mode==Comparison::Shots;
+        const int companion=mode==Comparison::Solo ? -1 : variants ?
+            StrokeStudio::Alternative(index) : StrokeStudio::Wrap(index);
+        Studio.Prepare(first,second,Game.Surface,index,MotionRig,companion);
+        if (companion>=0)
+            Partner.Prepare(variants?first:second,variants?second:first,Game.Surface,companion,MotionRig,Studio.Index);
+        else Partner.Close();
+        ReplaySeek=true;
+    }
+
+    Cues ViewStroke(const Controls& keys,float delta)
+    {
+        if (!Studio.Active())
+        {
+            LoadStroke(Studio.Index);
+            return {};
+        }
+        if (keys.Panels || (keys.Back && Studio.Hidden))
+        {
+            Studio.Hidden=!Studio.Hidden;
+            return {};
+        }
+        if (keys.Back || keys.Studio || keys.Quit)
+        {
+            Studio.Close();
+            Partner.Close();
+            ReplaySeek=true;
+            return {};
+        }
+        if (keys.Sound) Muted=!Muted;
+        if (keys.SwitchPlayer || keys.CompareShot)
+        {
+            // Stay at the same moment relative to contact even if the two
+            // players begin their toss at different times.
+            const float offset=Studio.Position()-Studio.Impact;
+            const bool stopped=Studio.Paused;
+            const auto target=keys.CompareShot ? Comparison::Shots : Comparison::Players;
+            LoadStroke(Studio.Index,Mode()==target ? Comparison::Solo : target);
+            Studio.Clock=std::clamp(Studio.Impact+offset,0.f,float(Studio.End()));
+            Partner.Clock=Studio.Clock;
+            Studio.Paused=stopped;
+            return {};
+        }
+        if (keys.Row) {LoadStroke(Studio.Index+keys.Row,Mode());return {};}
+        if (keys.Trace) Studio.Trace=!Studio.Trace;
+        if (keys.Camera) {Studio.Angle();ReplaySeek=true;}
+        if (keys.ResetLens) {Studio.Lens={};ReplaySeek=true;}
+        Studio.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);
+        if (keys.PlaybackRate) Studio.SpeedIndex=(Studio.SpeedIndex+1)%4;
+        if (keys.Accept || keys.Pause) Studio.Paused=!Studio.Paused;
+        if (keys.NextHit || keys.FrameStep || keys.Adjust || keys.Scrub>=0)
+        {
+            if (keys.NextHit) Studio.Contact();
+            else if (keys.Scrub>=0) Studio.Scrub(keys.Scrub);
+            else Studio.StepBy(keys.FrameStep ? keys.FrameStep : keys.Adjust);
+            Partner.Clock=Studio.Clock;
+            ReplaySeek=true;
+            return {};
+        }
+        const float before=Studio.Clock;
+        const bool restarted=Studio.Advance(delta);
+        Partner.Clock=Studio.Clock;
+        ReplaySeek|=restarted;
+        Cues cues;
+        if (!restarted)
+        {
+            cues.ReplayHit=before<Studio.Impact && Studio.Clock>=Studio.Impact;
+            cues.ReplayBounce=before<Studio.Bounce && Studio.Clock>=Studio.Bounce;
+        }
+        return cues;
+    }
+
+    Cues Update(const Controls& keys,float delta)
+    {
+        Cues cues;
+        ReplaySeek=false;
+        if (!History.Active() && Analysis.Active()) Analysis.Close();
+        if (ConfirmExit)
+        {
+            if (keys.Accept) ExitRequested=true;
+            else if (keys.Back || keys.Quit) ConfirmExit=false;
+            return cues;
+        }
+        if (ShowingDraw()) { ViewDraw(keys); return cues; }
+        if (Options.Shown)
+        {
+            if (keys.Back || keys.Configure || keys.Accept) Options.Shown=false;
+            else if (keys.Defaults) Options.Reset();
+            else Options.Change(keys.Row,keys.Adjust,keys.OptionIndex);
+            if (keys.Sound) Muted=!Muted;
+            return cues;
+        }
+        if (Lobby && !Help && (Studio.Active() || keys.Studio)) return ViewStroke(keys,delta);
+        if (Lobby && !Help && (Selection.Open() || keys.Roster))
+        {
+            if (!Selection.Open()) Selection.Begin(Setup,keys.Slot);
+            else if (keys.Back || keys.Roster || keys.Accept)
+            {
+                if (keys.Accept && !keys.Back) Selection.Commit(Setup);
+                Selection.Slot=-1;
+                Reset();
+                return cues;
+            }
+            else Selection.Move(keys.Adjust,keys.Row,keys.Tile,
+                keys.SwitchPlayer ? 1-Selection.Slot : keys.Slot);
+            Selection.Preview(Game);
+            return cues;
+        }
+        if (keys.Configure && !Help && !Stats && !Introducing() && !History.Active())
+        {
+            Options.Shown=true;
+            return cues;
+        }
+        if (keys.Quit || (Lobby && keys.Back && !Help))
+        {
+            ConfirmExit=true;
+            return cues;
+        }
+        if (Stats)
+        {
+            if (keys.Back || keys.Stats || keys.Accept) Stats=Mapping=false;
+            else if (keys.ShotMap) Mapping=!Mapping;
+            else if (Mapping && keys.Adjust)
+            {
+                const int count=int(ShotFilter::Count);
+                Filter=ShotFilter((int(Filter)+count+keys.Adjust%count)%count);
+            }
+            return cues;
+        }
+        if (!Help && !History.Active() && !Introducing())
+        {
+            if (keys.ResumeCup && Lobby && HasSavedCup())
+            {
+                Bracket=CupPage::Resume;
+                return cues;
+            }
+            if (keys.Draw && Setup.IsCup() && (Lobby || Paused || Game.State==Phase::Finished))
+            {
+                if (Lobby) Reset();
+                Bracket=Lobby ? CupPage::New : CupPage::Overview;
+                return cues;
+            }
+        }
+        if ((keys.Stats || keys.ShotMap) && !Lobby && !Help && !Introducing() && !History.Active())
+        {
+            Stats=true;
+            Mapping=keys.ShotMap;
+            return cues;
+        }
+        if (keys.Sound) Muted=!Muted;
+        if (Highlight.Active() && !Help)
+        {
+            if (keys.Accept || keys.Back || keys.Pause)
+            {
+                Highlight.End(History);
+                ReplaySeek=true;
+                return cues;
+            }
+            if (keys.Review)
+            {
+                Highlight.Inspect(History);
+                Courtside=true;
+                ReplaySeek=true;
+                return cues;
+            }
+            if (!keys.Help)
+            {
+                const auto cue=Highlight.Advance(delta,History);
+                cues.ReplayHit=cue.Impact;
+                cues.ReplayBounce=cue.Bounce;
+                ReplaySeek=cue.Cut;
+                return Muted ? Cues{} : cues;
+            }
+        }
+        if (keys.Camera && !Help)
+        {
+            if (HasCourtside && History.Active())
+            {
+                if (!History.LineView()) Courtside=!Courtside;
+                History.ResetView();
+                ReplaySeek=true;
+            }
+            else
+            {
+                Camera=(Camera+1)%3;
+                ReplaySeek=true; // Cut between mounts. Only pan within one view.
+            }
+        }
+        if (keys.Help) Help=!Help;
+        if (keys.Back && Help) { Help=false; return cues; }
+        if (Help) return cues;
+        if (Introducing())
+        {
+            // A shot or a movement key goes straight to play. Menu input
+            // skips without accidentally tossing a ball.
+            const bool serve=keys.Any() || keys.Second.Any() || keys.Horizontal!=0 || keys.Forward!=0;
+            if (serve || keys.Pause || keys.Back || keys.Accept)
+            {
+                Intro=-1;
+                if (!serve) return cues;
+            }
+            else
+            {
+                Intro+=std::clamp(delta,0.f,.125f);
+                if (Intro>=IntroSeconds) Intro=-1;
+                return cues;
+            }
+        }
+        if (History.Active())
+        {
+            if (HasCourtside)
+            {
+                if (keys.ResetLens) { History.ResetView(); ReplaySeek=true; }
+                if (keys.PlaybackRate) History.ChangeRate();
+                if (Courtside || History.LineView())
+                    History.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);
+            }
+            if (keys.Review || keys.Back || keys.Accept) History.Toggle();
+            else if (HasCourtside && keys.Trace)
+            {
+                if (Analysis.Active()) Analysis.Close();
+                else if (Analysis.Open(History,MotionRig)) Courtside=true;
+                ReplaySeek=true;
+            }
+            else if (HasCourtside && keys.NextHit) ReplaySeek=History.NextContact(Analysis.Active());
+            else if (HasCourtside && keys.NextBounce) ReplaySeek=History.NextLanding();
+            else if (HasCourtside && keys.Scrub>=0) ReplaySeek=History.Seek(keys.Scrub);
+            else if (HasCourtside && keys.FrameStep) ReplaySeek=History.Step(keys.FrameStep);
+            else if (HasCourtside && keys.Pause)
+            {
+                ReplaySeek=History.LineView();
+                History.ToggleHold();
+            }
+            else History.Play(delta);
+            if (Analysis.Active())
+            {
+                if (!History.Active() || History.LineView()) Analysis.Close();
+                else ReplaySeek|=Analysis.Refresh(History,MotionRig);
+            }
+            swallowStroke=true;
+            return cues;
+        }
+        if (Lobby)
+        {
+            if (keys.Row || keys.Adjust)
+            {
+                Setup.Navigate(keys.Row,keys.Adjust);
+                Reset();
+            }
+            if (!keys.Accept && !keys.Held(Game)) return cues;
+            Reset();
+            if (Setup.IsCup()) { Bracket=CupPage::New; return cues; }
+            Lobby=false;
+            if (Openings && Options[Preferences::Introductions] && !Game.InPractice() && !keys.Any())
+            {
+                Intro=0;
+                return cues;
+            }
+        }
+        else if (keys.Review && History.Available())
+        {
+            Highlight.Dismiss();
+            History.Toggle();
+            return cues;
+        }
+        else if (keys.Back && (Paused || Game.State==Phase::Finished))
+        {
+            Reset();
+            Lobby=true;
+            swallowStroke=true;
+            return cues;
+        }
+        else if (Game.State==Phase::Finished && keys.Accept)
+        {
+            if (NextRound()) Bracket=CupPage::Overview;
+            else
+            {
+                seed=HarbourCup::NextSeed(seed);
+                Reset();
+                if (Setup.IsCup()) { Lobby=true; Bracket=CupPage::New; }
+            }
+            return cues;
+        }
+        else if (Paused && keys.Restart)
+        {
+            Reset(Setup.IsCup());
+            if (Setup.IsCup()) WriteCheckpoint();
+            return cues;
+        }
+        else if ((keys.Pause || keys.Back) && Game.State!=Phase::Finished) Paused=!Paused;
+        if (Paused) return cues;
+        if (!keys.Any() && !keys.Second.Any()) swallowStroke=false;
+        accumulator+=std::min(.125f,std::max(0.f,delta));
+        while (accumulator>=Step)
+        {
+            accumulator-=Step;
+            previousMoment.emplace(Game);
+            Phase previous=Game.State;
+            int hits=Game.Hits,bounces=Game.bounces;
+            const auto pace=[](const Player& p)
+            {
+                return std::sqrt(p.VelocityX*p.VelocityX+p.VelocityZ*p.VelocityZ);
+            };
+            const float approach[2]={pace(Game.Players[0]),pace(Game.Players[1])};
+            const float stride[2]={Game.Players[0].Stride,Game.Players[1].Stride};
+            const float before[2]={Game.Players[0].SwingTime,Game.Players[1].SwingTime};
+            const float falling=std::max(0.f,-Game.ball.Vy);
+            if (Game.Local)
+            {
+                Game.SecondX=keys.Second.Horizontal;
+                Game.SecondZ=keys.Second.Forward;
+                Game.SecondShot=keys.Second.Select(Game,1);
+                Game.SecondPressed=keys.Second.Held(Game,1) && !swallowStroke;
+            }
+            const bool cord=Game.Cord;
+            Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !swallowStroke,keys.Select(Game));
+            if (MotionRig)
+                for (auto& player:Game.Players) BodyPose::Record(*MotionRig,player);
+            if (!cord && Game.Cord) cues.Net=true;
+            if (previous==Phase::InPlay && Game.NetTouch==BallMotion::NetImpact::Stopped)
+                cues.CaughtNet=true;
+            if (previous!=Phase::Finished && Game.State==Phase::Finished) RecordFinish();
+            if (Setup.IsCup() && previous!=Phase::Point && Game.State==Phase::Point) WriteCheckpoint();
+            if (previous==Phase::Ready && Game.State==Phase::Toss) History.Clear();
+            if (Game.Hits>hits)
+            {
+                cues.Contact=true;
+                cues.Speed=Game.LastSpeed;
+            }
+            if (Game.bounces>bounces && falling>.38f && (previous==Phase::InPlay ||
+                previous==Phase::Retry || previous==Phase::Point || previous==Phase::Finished))
+            {
+                cues.Rebound=true;
+                cues.BounceForce=falling;
+                cues.BounceX=Game.ball.X;
+                cues.BounceZ=Game.ball.Z;
+            }
+            if (previous==Phase::InPlay && Game.State!=previous)
+            {
+                if (Game.State==Phase::Retry) cues.Fault=true;
+                else cues.Point=true;
+            }
+            for (int side=0;side<2;++side)
+            {
+                lastSlide[side]-=Step;
+                const auto& p=Game.Players[side];
+                const float speed=pace(p);
+                // The leading edge of the frame displaces air before the
+                // pop of impact. Cue it from the physical swing clock even
+                // when the player misses. Compact volleys travel too little.
+                lastSweep[side]-=Step;
+                if (lastSweep[side]<=0 && p.Motion>=0 && !p.Feeding && !p.Volley &&
+                    before[side]<-.1f && before[side]>-1.5f && p.SwingTime>=-.1f && p.SwingTime<-.036f)
+                {
+                    cues.Sweep[side]=true;
+                    lastSweep[side]=.31f;
+                }
+                // The first and second half-strides start at the same
+                // ankle plant events used by the animation solver.
+                if (speed>1.35f && int(2*p.Stride)!=int(2*stride[side])) cues.StepOn[side]=true;
+                if (approach[side]>4.5f && speed<approach[side]-.08f && lastSlide[side]<0)
+                {
+                    lastSlide[side]=.44f;
+                    cues.Slide[side]=true;
+                    if (Game.State==Phase::InPlay && Game.Surface>0)
+                        Game.Response.Shoes[side].Start(p.X,p.Z,p.VelocityX,p.VelocityZ);
+                    cues.Squeak=true;
+                }
+            }
+            if (Game.State==Phase::InPlay || Game.State==Phase::Toss ||
+                ((Game.State==Phase::Point || Game.State==Phase::Retry || Game.State==Phase::Finished) && Game.Clock<.48f))
+                History.Record(Game);
+            if (AutoReplays)
+            {
+                if (previous==Phase::InPlay && (Game.State==Phase::Point || Game.State==Phase::Finished))
+                    Highlight.Schedule(Game,History,Options[Preferences::Highlights]);
+                if (!Options[Preferences::Highlights]) Highlight.Dismiss();
+                if (Highlight.Pending() && Highlight.Begin(Game,History))
+                {
+                    ReplaySeek=true;
+                    break;
+                }
+            }
+        }
+        return Muted ? Cues{} : cues;
+    }
+};
+}

@@ -1,0 +1,5 @@
+*.cmd text eol=crlf
+*.bin binary
+*.uasset binary
+*.umap binary
+*.png binary

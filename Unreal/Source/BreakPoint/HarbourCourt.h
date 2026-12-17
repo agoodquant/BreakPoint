@@ -1,0 +1,89 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "CourtDetail.h"
+#include "MatchKit.h"
+#include "HarbourFace.h"
+#include "VenueDesign.h"
+#include "StadiumSky.h"
+#include "FloodlightShadows.h"
+
+class UProceduralMeshComponent;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+
+struct FClubGeometry
+{
+    TArray<FVector> Points,Normals;
+    TArray<FVector2D> UV,PriorXY,PriorZ;
+    void UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part);
+    TArray<int32> Faces;
+    TArray<FColor> Colors;
+    void BuildNet(UProceduralMeshComponent* Club,int32 Part,UMaterialInterface* Cord);
+    void ShadeStands();
+    void Build(UProceduralMeshComponent* Mesh,int32 Part,UMaterialInterface* Paint,FLinearColor Tint);
+};
+
+struct FHarbourView
+{
+    struct FBodyBinding
+    {
+        Harbour::BodyMesh Skin,SmallSkin;
+        FClubGeometry Geometry,Accessories,Clothing;
+        Harbour::CourtWear Wear,SmallWear;
+        bool Detailed=false;
+    };
+    FBodyBinding Bodies[2];
+    FClubGeometry GroundShades,Marks[2];
+    FFloodlightShadows FloorLights;
+    bool Dust[2]{};
+    bool Paired=false;
+    void Disturbance(UProceduralMeshComponent* Floor,const Harbour::CourtMotion& Response,
+                     const FVector& Eye,bool Night,bool Second=false);
+    struct FNetLayer
+    {
+        int32 Part=INDEX_NONE;
+        TArray<FVector> Rest,Displaced;
+    } NetLayers[3];
+    bool NetMoving=false;
+    void FlexNet(UProceduralMeshComponent* Club,const Harbour::NetStrike& Impact);
+    FVector Soles[4]{},Toes[4]{};
+    void Contact(UProceduralMeshComponent* Ground,const Harbour::BallMotion& Ball,const Harbour::BallMotion* Partner=nullptr);
+    void FitAccessories(UProceduralMeshComponent* Model,UMaterialInterface* Material,
+                        const Harbour::Pose& Pose,const Harbour::BodyPose& Body,bool Away,bool Initial);
+    bool FitBody(UProceduralMeshComponent* Model,UMaterialInterface* Material,const Harbour::Pose& Pose,
+                 const Harbour::Player& P,bool Away,bool Initial);
+    Harbour::Athlete Athlete;
+    Harbour::MatchKit Kit;
+    Harbour::BroadcastKit Match;
+    int32 ClosePlayer=INDEX_NONE;
+    template<class KitType> void Dress(KitType& Jersey,UProceduralMeshComponent* Model,UMaterialInterface* Material,const Harbour::Pose& Pose,
+               bool Away,float Effort,bool Initial,int32 Identity);
+    struct FPlayerPart
+    {
+        std::vector<int32_t> Indices;
+        FClubGeometry Buffer;
+    };
+    TArray<FPlayerPart> PlayerParts[2];
+    FVenueDesign Venue;
+    FStadiumSky Skyline;
+    int32 Surface=-1;
+    bool CustomFloor=false;
+    void BuildSurface(UProceduralMeshComponent* Club,UMaterialInterface* Material);
+    void MarkCourt(UProceduralMeshComponent* Club,UMaterialInterface* Material);
+    float Time=0;
+    FHarbourExpression Expressions[2];
+    Harbour::Vec BallPosition{};
+    float Delta=0;
+    bool Tracking=false;
+    bool Portrait=false,Evening=false;
+    TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Stands;
+    float CrowdResponse=0,TrackLength=0,TrackWidth=0;
+    void WatchPoint(bool Scored,int RallyLength,float Dt,bool Cut);
+    void FillStadium(UProceduralMeshComponent* Arena);
+    void AddLights(UProceduralMeshComponent* Club,UMaterialInterface* Light);
+    bool Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint,UMaterialInterface* CourtPaint);
+    void SetSurface(UProceduralMeshComponent* Club,int32 Index);
+    void DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,
+        UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
+                    const Harbour::PlayerFocus* Recorded=nullptr);
+};

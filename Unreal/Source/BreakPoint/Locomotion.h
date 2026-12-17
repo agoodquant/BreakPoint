@@ -1,0 +1,149 @@
+#pragma once
+#include "TennisRig.h"
+#include "Roster.h"
+
+namespace Harbour
+{
+// The phase is measured in strides, not seconds. During stance an ankle
+// travels backwards in local space as fast as the athlete moves forwards.
+// An open stance at low speed becomes a crossover run on a full sprint.
+struct Locomotion
+{
+    struct Step
+    {
+        Vec Ankle{};
+        float Angle{},Pitch{},Ground{};
+    };
+    Step Left,Right;
+    float Weight{},Heading{},Run{},Speed{},Sprint{},HipYaw{},ChestYaw{};
+    Vec Direction{},Lateral{};
+
+    Locomotion(const Player& p,float motion)
+    {
+        float end=p.Z>0 ? -1.f : 1.f;
+        Vec velocity{p.VelocityX*end*p.Hand,0,p.VelocityZ*end};
+        Speed=velocity.Length();
+        if (Speed<.02f) return;
+        Direction=velocity.Unit();
+        Sprint=Ease(2.5f,7.25f,Speed);
+        Run=Ease(.03f,1.83f,Speed);
+        if (p.ServingStance) Sprint=0;
+        Weight=Run;
+        if (p.Motion>=0)
+        {
+            if (p.Motion==0) Weight*=1-Ease(-1.f,-.78f,motion)+Ease(.62f,1.f,motion);
+            else
+            {
+                float block=1-Ease(.23f,.7f,p.Preparation);
+                Weight*=1-Ease(-.79f-.2f*block,-.22f+.174f*block,motion)+Ease(.34f,.91f,motion);
+            }
+        }
+        if (Weight<.0001f) return;
+        float runYaw=std::atan2(Direction.x,std::max(.33f,std::abs(Direction.z)));
+        // Turn through neutral when a crossover becomes a backpedal.
+        // An instantaneous sign change sends both feet through each other.
+        runYaw*=1.f-2.f*Ease(.148f,.708f,-Direction.z);
+        Heading=runYaw*(.31f+.77f*Sprint);
+        if (p.Pivot!=0)
+        {
+            // A long retreat uses crossover steps, with the hips leading
+            // the chest and the head still reading over the shoulder.
+            const float turn=Sign(p.Pivot)*(2.56f-.66f*std::abs(Direction.x));
+            Heading+=(turn-Heading)*Ease(0,1,std::abs(p.Pivot));
+        }
+        const float swing=std::sin(2*Pi*(p.Stride-.07f));
+        HipYaw=Heading+.17f*swing;
+        ChestYaw=Heading*.78f-.215f*swing;
+        if (p.ServingStance) HipYaw=ChestYaw=Heading=0;
+        Lateral=Frame::Torso(Heading).right;
+        // Vary step length with the athlete and keep both phases half a
+        // stride apart. Higher speed shortens the fraction spent planted.
+        const float stride=p.StrideLength(Speed)/p.Scale();
+        // In the transition between a side shuffle and a crossover run,
+        // lift the trailing foot earlier. A full plant plus the wide ready
+        // stance would pull the pelvis down between two straight knees.
+        const float lateralStep=p.ServingStance ? 0.f :
+            std::abs(Direction.x)*Ease(.65f,2.9f,Speed)*(1-Ease(4.f,7.25f,Speed));
+        const float stance=.56f-Sprint*.312f-.034f*Ease(.6f,2.5f,Speed)-.105f*lateralStep;
+        const float separation=.244f-.134f*Sprint-.05f*lateralStep;
+        auto foot=[&](int side)
+        {
+            const float phi=std::fmod(p.Stride+(side<0?.5f:0.f),1.f);
+            const float reach=stride*.5f*stance;
+            float along=reach-phi*stride;
+            float pitch=0,lift=0;
+            if (phi>stance)
+            {
+                float u=(phi-stance)/(1-stance);
+                const float air=std::sin(Pi*u);
+                // Cubic Hermite interpolation. Match the derivative of the
+                // planted segment at lift-off and touchdown to prevent skating.
+                float drive=u*u*(3-2*u);
+                float slope=u*(1-u)*(1-2*u);
+                along=reach*(2*drive-1)-stride*(1-stance)*slope;
+                float height=air*air*(1.13f-u*.71f);
+                lift=(.12f+.253f*Sprint)*height;
+                pitch=air*air*(1-u)*(.18f+.77f*Sprint)-.21f*Ease(.49f,.77f,u)*(1-Ease(.8f,1,u));
+            }
+            float stanceDepth=.067f*(1-Sprint);
+            Vec centre=Lateral*(side*separation)+Direction*along;
+            centre.z-=side*stanceDepth;
+            // The toe rolls over the metatarsal on departure. Keep the
+            // outsole clear of the surface, including a slightly raised toe.
+            centre.y=.085f+std::max(lift,std::max(.198f*pitch,-.074f*pitch));
+            float toe=Heading+side*(.221f-.165f*Sprint);
+            return Step{centre,toe,pitch,1-Ease(.002f,.071f,lift)};
+        };
+        Left=foot(-1);
+        Right=foot(1);
+    }
+
+    void Apply(Vec (&joint)[18],float& hip,float& chest,const Player& p) const
+    {
+        if (Weight<.0001f) return;
+        joint[6]=Mix(joint[6],Left.Ankle,Weight);
+        joint[9]=Mix(joint[9],Right.Ankle,Weight);
+        const float swing=std::sin(2*Pi*(p.Stride-.09f));
+        const float support=Right.Ground-Left.Ground;
+        Vec hips=Lateral*(support*.059f);
+        hips.y=.853f+.046f*Sprint-.042f*std::abs(support)-.032f*float(p.Footwork==1);
+        // Lower the pelvis until the longer of the two planted legs fits.
+        for (int side:{-1,1})
+        {
+            Vec d=(side<0?Left:Right).Ankle-Frame::Torso(HipYaw).right*(side*.095f)-hips;
+            float dy=std::sqrt(std::max(.22f,.865f*.865f-d.x*d.x-d.z*d.z));
+            hips.y=std::min(hips.y,(side<0?Left:Right).Ankle.y+dy);
+        }
+        float upper=p.Motion<0 ? Weight : Weight*(1-Ease(-.95f,-.54f+.39f*(1-Ease(.25f,.73f,p.Preparation)),p.MotionTime));
+        if (p.Motion>=0 && p.MotionTime>0) upper=Weight*Ease(.43f,.92f,p.MotionTime);
+        hip+=(HipYaw-hip)*Weight;
+        chest+=(ChestYaw-chest)*upper;
+        Vec travel=Direction*(.035f+.084f*Sprint);
+        Vec delta=(hips-joint[0])*Weight;
+        for (int j:{0,1,2,3,10,12,13,15,16}) joint[j]=joint[j]+delta;
+        joint[1]=joint[1]+travel*(upper*.69f);
+        joint[2]=joint[2]+travel*upper;
+        joint[3]=joint[3]+travel*(upper*1.42f)+Lateral*(upper*swing*.018f);
+        joint[17].y+=upper*(.14f+.142f*Sprint-joint[17].y);
+        if (p.ServingStance) return;
+        float counter=upper*(.56f+.44f*Sprint);
+        // Independent hand paths keep the racket head clear of the torso.
+        Vec lead=Frame::Torso(ChestYaw).front;
+        Vec palm=joint[1]+Lateral*.298f+lead*.275f+Direction*(swing*.235f)+Vec{0,.073f+.119f*swing,0};
+        joint[15]=Mix(joint[15],palm,counter);
+        joint[16]=Mix(joint[16],palm+Lateral*.167f+lead*.191f+Vec{0,.342f+.08f*swing,0},counter);
+        joint[12]=Mix(joint[12],joint[1]-Lateral*.265f+lead*.301f-Direction*(swing*.207f)+
+                      Vec{0,.084f-.112f*swing,0},counter);
+    }
+
+    Frame Shoe(int side,float angle,float pitch=0) const
+    {
+        const Step& foot=side<0?Left:Right;
+        return Frame::Torso(angle+(foot.Angle-angle)*Weight,pitch+(foot.Pitch-pitch)*Weight);
+    }
+    Vec Knee(int side) const
+    {
+        return Frame::Torso(Heading*Weight).Apply({side*.32f,-.1f,1.f});
+    }
+};
+}

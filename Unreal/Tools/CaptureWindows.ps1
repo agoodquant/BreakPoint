@@ -1,0 +1,58 @@
+# Render match footage in an isolated save directory. The public launcher
+# does not enter this path without the separate verification switch.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$GameDirectory,
+    [Parameter(Mandatory)][string]$ResultFolder,
+    [ValidateRange(0,27)][int]$First=0,
+    [ValidateRange(0,27)][int]$Last=15,
+    [ValidateSet(5,10,15,20,30,60)][int]$Rate=60,
+    [ValidateRange(640,4096)][int]$Width=1280,
+    [ValidateRange(360,2160)][int]$Height=720
+)
+$ErrorActionPreference='Stop'
+$GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
+if ($First -gt $Last) {throw 'Clip order is reversed.'}
+$Bin=Join-Path $GameDirectory 'BreakPoint\Binaries\Win64'
+$Program=Get-ChildItem -LiteralPath $Bin -Filter 'BreakPoint*.exe' |
+    Sort-Object Name | Select-Object -First 1 -ExpandProperty FullName
+if (!$Program) {throw 'Packaged game executable missing.'}
+[void](New-Item -ItemType Directory -Force -Path $ResultFolder)
+$ResultFolder=(Resolve-Path -LiteralPath $ResultFolder).Path
+$Stride=60/$Rate
+$Flags=@('-BreakPointVerify','-BreakPointFilm','-RenderOffscreen','-ForceRes','-windowed',
+    "-ResX=$Width","-ResY=$Height",'-BPQuality=2','-UseFixedTimeStep','-FPS=60',
+    "-BPStride=$Stride","-BPClip=$First","-BPThrough=$Last",'-d3d11','-unattended',
+    '-nosplash','-NoSound','-NoAnalytics','-NoSteam','-NoScreenMessages',
+    ('-UserDir="'+$ResultFolder+'"'),('-AbsLog="'+$ResultFolder+'\Film.log"'))
+$Started=[DateTime]::UtcNow
+$Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
+$Process.WaitForExit()
+if ($Process.ExitCode) {throw "Recording failed with exit code $($Process.ExitCode)"}
+$Root=Join-Path $ResultFolder Saved
+$Check=Get-Item -LiteralPath "$Root\BreakPointChecks.txt"
+if ($Check.LastWriteTimeUtc -lt $Started.AddSeconds(-1) -or
+    (Get-Content -LiteralPath $Check.FullName -Raw) -notmatch '^FILM PASS ') {
+    throw 'The game did not finish the recording.'
+}
+. (Join-Path $PSScriptRoot 'ViewerImage.ps1')
+foreach ($Id in $First..$Last) {
+    $Directory=Join-Path "$Root\Film" ('{0:d2}-{1:d2}' -f $Id,$Rate)
+    $Report=(Get-Content -LiteralPath "$Directory\Frames.txt" -Raw).Trim() -split '\s+'
+    $Count=[int]$Report[0]
+    if ($Count -lt 1 -or [int]$Report[1] -ne $Rate) {throw "No footage in $Directory"}
+    $Files=Get-ChildItem -LiteralPath $Directory -Filter 'BP*.png' |
+        Where-Object {$_.Length -gt 40KB -and $_.LastWriteTimeUtc -ge $Started.AddSeconds(-1)}
+    if (@($Files).Count -ne $Count) {throw "Incomplete capture for clip $Id"}
+    if ($Id -ge 16) {
+        foreach ($Frame in 0,[int]($Count*.5),($Count-1)) {
+            Assert-ViewerImage -Path (Join-Path $Directory ('BP{0:d6}.png' -f $Frame))
+        }
+    } else {
+        foreach ($File in $Files) { Assert-CourtImage -Path $File.FullName }
+    }
+    $Audio=Get-Item -LiteralPath "$Directory\Match.wav"
+    if ($Audio.Length -ne 44+4*44100*$Count/$Rate) {throw "Audio length mismatch for clip $Id"}
+    Write-Output ("Clip {0}  {1} frames  {2} cues  {3:N2} s" -f $Id,$Count,$Report[3],($Count/$Rate))
+}
+Write-Output "Frames and stereo audio in $Root\Film"

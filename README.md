@@ -1,6 +1,31 @@
-# Break Point | Centre Court
+# Break Point
 
-## Serve returns and attacking short balls · Unity HDRP for Windows
+## Harbour Club for Windows
+
+[The current game](Unreal/README.md) runs on Unreal Engine 5.9. It includes
+12 original athletes, three stadiums, four CPU levels, local two-player
+singles, an eight-player cup and eight training drills. Matches use a
+120 Hz ball and footwork simulation, a contact-driven animation rig and
+an interactive stroke viewer, automatic highlights, replay controls,
+bounce inspection and a shot map. Press **F3** for player selection or
+**F4** to step through a stroke from four camera angles. Press **T** in
+the viewer to trace the hand and strings, then **N** to freeze contact.
+Press **B** for two shots by the same athlete or **Tab** to compare
+the players in your lineup at the same instant in their swings.
+
+In an extracted Windows build, open **BreakPoint.exe**. For the editor
+and source build see the [Unreal instructions](Unreal/README.md).
+The [control sheet](Unreal/PLAY.txt) covers serving, movement, early
+turns, net play and the replay controls. Character generation uses the
+local MetaHuman Creator data. The project keeps generated character
+assets outside Git.
+
+## Earlier Windows editions
+
+The Unity and Direct3D projects remain available for comparison. Their
+renderers, save formats and feature sets differ from the current game.
+
+### Serve returns and attacking short balls · Unity HDRP for Windows
 
 Extract the complete BreakPoint-Returns-Windows.zip archive and run BreakPoint-Returns/BreakPoint.exe. Press Enter for a match and F11 for fullscreen. Hold H for a flat serve and release on green. See the [Unity instructions](#unity-windows-edition) for controls and build steps.
 

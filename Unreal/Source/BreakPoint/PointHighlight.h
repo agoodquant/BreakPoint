@@ -1,0 +1,125 @@
+#pragma once
+#include "Review.h"
+
+namespace Harbour
+{
+// A highlight directs the same immutable 120 Hz tape used by manual replay.
+// The live clock, score and random streams remain parked at the end of the
+// point. Sampling this short sequence never replaces the rest of the rally.
+class PointHighlight
+{
+    enum class Shot { None, Ready, Strike, Landing };
+    Shot shot=Shot::None;
+    int impact=-1,landing=-1,previousPoint=-10;
+    float position{},hold{};
+    static constexpr float Freeze=1.26f;
+    static constexpr int Lead=52,Tail=42;
+
+public:
+    int Subject{};
+    bool Pending() const {return shot==Shot::Ready;}
+    bool Active() const {return shot==Shot::Strike || shot==Shot::Landing;}
+    float Rate() const
+    {
+        const float gap=std::abs(position-impact);
+        return .16f+.43f*Ease(3.f,29.f,gap);
+    }
+    void Dismiss() {shot=Shot::None;}
+    void Schedule(const Rally& g,const ReviewBuffer& tape,int preference)
+    {
+        Dismiss();
+        if (!preference || g.InPractice() || g.DoubleFault || !g.Hits || !tape.Available()) return;
+        // Faults hit into the net have no winning stroke or line to show.
+        impact=tape.FinalContact();
+        if (impact<16) return;
+        landing=tape.CloseLanding(impact,.048f);
+        if (g.Fault && landing<0) return;
+        const int point=g.Points[0]+g.Points[1];
+        const bool decider=g.State==Phase::Finished;
+        const bool close=landing>=0;
+        const bool great=g.Hits>=7 || g.LastSmash || g.LastVolley ||
+            g.LastStroke==Stroke::Drop || g.LastStroke==Stroke::Lob ||
+            g.RisingDrive || g.Hits==1;
+        if (preference==1 && !decider)
+        {
+            // Save the interruption for a standout play. A tight decision
+            // can still warrant an immediate look at the mark on the line.
+            if (point-previousPoint<(close?2:5)) return;
+            if (!great && !close) return;
+        }
+        Subject=1-g.Receiver;
+        shot=Shot::Ready;
+    }
+    bool Begin(const Rally& g,ReviewBuffer& tape)
+    {
+        if (!Pending() || g.Clock<1.39f) return false;
+        if ((g.State!=Phase::Point && g.State!=Phase::Finished) || !tape.Available())
+        {
+            Dismiss();
+            return false;
+        }
+        // Extra frames may have entered a full circular tape during the
+        // reaction. Reacquire both marks at the final write position.
+        impact=tape.FinalContact();
+        if (impact<16) {Dismiss();return false;}
+        landing=tape.CloseLanding(impact,.048f);
+        previousPoint=g.Points[0]+g.Points[1];
+        position=float(std::max(0,impact-Lead));
+        shot=Shot::Strike;
+        tape.Direct(position,false);
+        return true;
+    }
+    // Transfer to the existing tools at this exact instant. Lens changes,
+    // speed preferences and future manual scrubbing remain independent.
+    void Inspect(ReviewBuffer& tape)
+    {
+        if (!Active()) return;
+        if (!tape.Frozen()) tape.ToggleHold();
+        Dismiss();
+    }
+    void End(ReviewBuffer& tape)
+    {
+        if (Active() && tape.Active()) tape.Toggle();
+        Dismiss();
+    }
+    struct Cue { bool Impact{},Bounce{},Cut{}; };
+    Cue Advance(float seconds,ReviewBuffer& tape)
+    {
+        Cue cue;
+        if (!Active()) return cue;
+        float left=std::clamp(seconds,0.f,.125f);
+        if (shot==Shot::Landing)
+        {
+            hold+=left;
+            if (hold>=Freeze) {End(tape);cue.Cut=true;}
+            return cue;
+        }
+        const float last=position;
+        const float end=float(std::min(tape.Count()-1,impact+Tail));
+        // Substeps keep the speed ramp consistent between 30 and 144 fps.
+        while (left>0 && position<end)
+        {
+            const float dt=std::min(1.f/240,left);
+            position+=Rate()*(120.f*dt);
+            left-=dt;
+        }
+        if (last<impact && position>=impact)
+        {
+            position=float(impact);
+            cue.Impact=true;
+        }
+        tape.Direct(position,false);
+        if (position<end) return cue;
+        if (landing>=0 && tape.CallAt(landing))
+        {
+            hold=0;
+            shot=Shot::Landing;
+            tape.Direct(float(landing),true);
+            cue.Bounce=true;
+        }
+        else End(tape);
+        cue.Cut=true;
+        return cue;
+    }
+};
+}

@@ -1,0 +1,129 @@
+#pragma once
+
+#include "Session.h"
+#include "SoundBank.h"
+
+namespace Harbour
+{
+// A pure cue sheet shared between the live renderer and the audio tests.
+// Positions use court coordinates. The two players face opposite directions.
+struct MatchMix
+{
+    unsigned accent{},reaction{};
+    float roomTime{};
+
+    struct Cue
+    {
+        Effect Type;
+        float Gain, Pitch, Balance;
+        int Take;
+        float Falling=0;
+    };
+
+    static Effect Strike(const Rally& g,float speed)
+    {
+        if (g.Hits==1 && !g.FromPartner()) return Effect::Serve;
+        if (g.LastStroke==Stroke::Drop || speed<62) return Effect::Touch;
+        if (g.LastStroke==Stroke::Slice) return Effect::Cut;
+        return g.LastStroke==Stroke::Topspin ? Effect::Spin : Effect::Drive;
+    }
+    static Effect Ground(const Rally& g)
+    {
+        constexpr Effect ground[]={Effect::Bounce,Effect::ClayBounce,Effect::GrassBounce};
+        return ground[std::clamp(g.Surface,0,2)];
+    }
+
+    template<class Emit>
+    void Update(const Session& play,const Controls& keys,const Cues& events,float dt,Emit emit)
+    {
+        if (play.Muted) {roomTime=0;return;}
+        auto add=[&](Effect sound,float gain,float pitch=1.f,float pan=0.f)
+        {
+            int variant=sound<=Effect::Net ? int((++accent+unsigned(sound)*7u)%3u) : 0;
+            if (sound==Effect::Crowd || sound==Effect::Ovation) variant=int((++reaction)%3u);
+            const bool crowd=sound>=Effect::Crowd && sound<=Effect::Stadium;
+            const int volume=play.Options[crowd?Preferences::Crowd:Preferences::Effects];
+            if (volume>0) emit(Cue{sound,gain*volume*.1f,pitch,pan,variant,events.BounceForce});
+        };
+        if (keys.Accept || keys.Restart) add(Effect::Start,.17f);
+        else if (keys.Row || keys.Adjust || keys.Camera || keys.Sound || keys.Lighting ||
+                 keys.Configure || keys.Defaults || keys.Help || keys.Review || keys.NextHit || keys.Pause || keys.Back || keys.Stats)
+            add(Effect::Choose,.13f);
+        roomTime-=dt;
+        if (roomTime<=0)
+        {
+            add(Effect::Stadium,.038f);
+            roomTime=5.29f;
+        }
+        // Drive the slow-motion sound from the playback clock. UI seeks
+        // never emit an impact and the original point is never re-scored.
+        if (play.Studio.Active())
+        {
+            const auto& shot=play.Studio.Shot();
+            const auto effect=shot.Wing==0 ? Effect::Serve : shot.Kind==Stroke::Drop ? Effect::Touch :
+                shot.Kind==Stroke::Slice ? Effect::Cut : shot.Kind==Stroke::Topspin ? Effect::Spin : Effect::Drive;
+            if (events.ReplayHit) add(effect,.48f,.72f+.28f*play.Studio.Rate());
+            if (events.ReplayBounce) add(Ground(play.Game),.22f,.84f);
+            return;
+        }
+        if (events.ReplayHit || events.ReplayBounce)
+        {
+            const auto& match=play.Game;
+            if (events.ReplayHit) add(Strike(match,match.LastSpeed),.39f,.76f);
+            if (events.ReplayBounce) add(Ground(match),.24f,.82f);
+            return;
+        }
+        if (play.Lobby || play.Options.Shown || play.Paused || play.History.Active() || play.ConfirmExit || play.Help || play.Stats) return;
+        const auto& g=play.Game;
+        auto court=[&](Effect sound,float gain,float pitch,float x,float z)
+        {
+            float depth=std::clamp((z+12.f)/24,0.f,1.f);
+            float pan=std::clamp(x*(.082f-.031f*depth),-.52f,.52f);
+            add(sound,gain*(1-.21f*depth),pitch,pan);
+        };
+        if (events.Contact)
+        {
+            const auto& p=g.Players[1-g.Receiver];
+            float strength=std::clamp(events.Speed/164.f,.14f,1.f);
+            court(Strike(g,events.Speed),.48f+.46f*strength,.92f+.1f*strength,p.X,p.Z);
+        }
+        constexpr Effect move[]={Effect::Step,Effect::ClayStep,Effect::GrassStep};
+        constexpr Effect stop[]={Effect::Brake,Effect::ClaySlide,Effect::GrassSlide};
+        int surface=std::clamp(g.Surface,0,2);
+        if (events.Rebound)
+        {
+            float strength=std::clamp(events.BounceForce*.117f,.065f,1.f);
+            court(Ground(g),.486f*strength,.916f+.116f*strength,events.BounceX,events.BounceZ);
+        }
+        if (events.CaughtNet || events.Net)
+            court(events.Net ? Effect::Tape : Effect::Net,.46f,1.f,g.ball.X,g.ball.Z);
+        for (int i=0;i<2;++i)
+        {
+            const auto& p=g.Players[i];
+            float speed=std::sqrt(p.VelocityX*p.VelocityX+p.VelocityZ*p.VelocityZ);
+            if (events.Sweep[i])
+            {
+                const float reach=p.Motion==0 ? 1.08f : (.48f+.52f*p.Preparation);
+                const float effort=p.Swing==Stroke::Drop ? .33f : p.Slice ? .71f : 1.f;
+                court(Effect::Air,.091f*reach*effort,.944f+.072f*reach,p.X,p.Z);
+            }
+            if (events.Slide[i])
+            {
+                float load=std::clamp((speed-3.8f)*.28f,0.f,1.f);
+                court(stop[surface],(surface?.14f:.066f)+.068f*load,(.92f+.115f*load)/p.Scale(),p.X,p.Z);
+            }
+            else if (events.StepOn[i])
+                court(move[surface],.044f+speed*.0085f,(p.Stride>.5f?.97f:1.04f)/p.Scale(),p.X,p.Z);
+        }
+        if (events.Point)
+        {
+            if (g.State==Phase::Finished) add(Effect::Ovation,.51f);
+            else if (g.InPractice()) add(g.LastWinner==0 ? Effect::Start : Effect::Choose,.145f);
+            else if (g.Hits>=10) add(Effect::Ovation,.42f);
+            else if (g.DoubleFault || (g.Fault && g.Hits<4)) add(Effect::Hush,.18f);
+            else add(Effect::Crowd,.21f+.016f*g.Hits);
+        }
+        else if (events.Fault) add(Effect::Hush,.106f);
+    }
+};
+}

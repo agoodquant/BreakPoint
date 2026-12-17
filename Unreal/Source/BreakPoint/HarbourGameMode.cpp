@@ -724,6 +724,17 @@ void AHarbourGameMode::Present(float DeltaSeconds)
             Origin=Focus+Orbit.Vector()*(Origin-Focus).Size();
             Fov=FMath::Clamp(Fov/Optic.Zoom,11.f,75.f);
         }
+        if (Studio || Tennis.History.Active())
+        {
+            const auto Metres=[](FVector V)
+            {
+                return Harbour::Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
+            };
+            const FVector Ray=Origin-Focus;
+            const float Keep=Harbour::CourtsideLens::ClearFraction(Metres(Focus),Metres(Ray),Studio);
+            Origin=Focus+Ray*Keep;
+            Fov=Harbour::CourtsideLens::Reframe(Fov,Keep);
+        }
         if (PortraitLight)
         {
             // Simulate court bounce on the backlit baseline without lifting

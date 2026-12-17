@@ -363,6 +363,27 @@ void CheckToss(const Rig& rig)
 
 void CheckCourtsideLens()
 {
+    for (float depth:{-14.55f,-12.05f,-10.9f,-4.48f,-3.13f,3.13f,10.9f,14.55f})
+    for (float lateral:{-6.65f,0.f,6.65f})
+    for (float tilt:{-.08f,.034f,.134f,.64f,1.054f})
+    for (int i=0;i<180;++i)
+    {
+        const float yaw=Pi*i/90;
+        const Vec focus{lateral,1.24f,depth};
+        const Vec ray=Vec{std::sin(yaw)*std::cos(tilt),std::sin(tilt),
+                          std::cos(yaw)*std::cos(tilt)}*7.66f;
+        const float keep=CourtsideLens::ClearFraction(focus,ray,lateral==0.f);
+        const auto eye=focus+ray*keep;
+        Check(std::abs(eye.z)<17.601f && std::abs(eye.x)<10.251f && eye.y>.359f,
+              "interactive camera stays inside the boards and above court");
+        if (lateral==0 && depth==-12.05f)
+        {
+            const float fov=CourtsideLens::Reframe(61.f,keep);
+            const float span=std::tan(fov*Pi/360)*keep;
+            Check(std::abs(span-std::tan(61.f*Pi/360))<.0001f,
+                  "back wall preserves both serve lanes");
+        }
+    }
     for (int id=0;id<TourSize;++id)
     for (int end:{-1,1})
     for (float lateral:{-6.65f,-2.f,2.f,4.62f,6.65f})

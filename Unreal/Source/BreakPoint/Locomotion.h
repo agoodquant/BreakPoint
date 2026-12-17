@@ -59,7 +59,13 @@ struct Locomotion
         // Vary step length with the athlete and keep both phases half a
         // stride apart. Higher speed shortens the fraction spent planted.
         const float stride=p.StrideLength(Speed)/p.Scale();
-        const float stance=.56f-Sprint*.312f-.034f*Ease(.6f,2.5f,Speed);
+        // In the transition between a side shuffle and a crossover run,
+        // lift the trailing foot earlier. A full plant plus the wide ready
+        // stance would pull the pelvis down between two straight knees.
+        const float lateralStep=p.ServingStance ? 0.f :
+            std::abs(Direction.x)*Ease(.65f,2.9f,Speed)*(1-Ease(4.f,7.25f,Speed));
+        const float stance=.56f-Sprint*.312f-.034f*Ease(.6f,2.5f,Speed)-.105f*lateralStep;
+        const float separation=.244f-.134f*Sprint-.05f*lateralStep;
         auto foot=[&](int side)
         {
             const float phi=std::fmod(p.Stride+(side<0?.5f:0.f),1.f);
@@ -79,7 +85,6 @@ struct Locomotion
                 lift=(.12f+.253f*Sprint)*height;
                 pitch=air*air*(1-u)*(.18f+.77f*Sprint)-.21f*Ease(.49f,.77f,u)*(1-Ease(.8f,1,u));
             }
-            float separation=.244f-.134f*Sprint;
             float stanceDepth=.067f*(1-Sprint);
             Vec centre=Lateral*(side*separation)+Direction*along;
             centre.z-=side*stanceDepth;

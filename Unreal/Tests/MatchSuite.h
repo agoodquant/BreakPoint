@@ -448,8 +448,9 @@ void CheckGait(const Rig& rig)
 {
     int planted=0;
     float slide=0,leg=0,sole=0,turn=0;
+    float widest=0,lowest=1;
     for (int player=0;player<TourSize;++player)
-    for (float speed : {2.6f,4.6f,7.9f})
+    for (float speed : {2.6f,3.4f,4.6f,7.9f})
     for (int direction=0;direction<8;++direction)
     {
         float a=direction*Pi*.25f;
@@ -467,6 +468,13 @@ void CheckGait(const Rig& rig)
             {
                 Pose pose;
                 pose.Sample(rig,p);
+                // At shuffle speeds the lead shoe used to land before
+                // the rear foot lifted. Compare in unscaled rig space.
+                if (direction==2 || direction==6)
+                {
+                    widest=std::max(widest,(pose.joint[6]-pose.joint[9]).Length());
+                    lowest=std::min(lowest,pose.joint[0].y);
+                }
                 for (int i:{0,1})
                 {
                     const int j=i?9:6;
@@ -492,6 +500,8 @@ void CheckGait(const Rig& rig)
     std::printf("Gait %d plants, max slide %.4f m, leg %.3f, sole %.4f, lateral turn %.2f\n",planted,slide,leg,sole,turn);
     Check(planted>2000 && slide<.004f,"shoe plants while running in every direction");
     Check(leg<=.901f && sole>=-.01f && turn>.8f,"body turns without stretching or clipping through court");
+    std::printf("Lateral recovery: widest stride %.3f, lowest hip %.3f\n",widest,lowest);
+    Check(widest<1.34f && lowest>.725f,"lateral footwork keeps knees bent and hips supported");
 }
 
 #include "BetweenPoints.h"

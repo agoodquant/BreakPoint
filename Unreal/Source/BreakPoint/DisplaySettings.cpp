@@ -22,6 +22,7 @@ FString Selection(const Pref& P,int32 I)
         case Pref::Details: return Details[Value];
         case Pref::Guides: return Guides[Value];
         case Pref::Highlights: return Highlights[Value];
+        case Pref::Pace: return Value?TEXT("Continuous"):TEXT("Quick");
         case Pref::Effects:
         case Pref::Crowd: return FString::Printf(TEXT("%d%%"),Value*10);
         default: return Value?TEXT("On"):TEXT("Off");
@@ -35,7 +36,8 @@ void FMatchCanvas::Configure()
     const auto& Rows=Layout[Action::PreferencesList];
     const float X=Rows.X-37,Y=Rows.Y-119;
     const TCHAR* Labels[]={TEXT("GRAPHICS"),TEXT("SMOOTHING"),TEXT("FRAME LIMIT"),TEXT("MATCH BUTTONS"),
-        TEXT("BOUNCE GUIDE"),TEXT("MATCH INTRO"),TEXT("COURT SOUND"),TEXT("SPECTATORS"),TEXT("FRAME RATE"),TEXT("AUTO REPLAYS")};
+        TEXT("BOUNCE GUIDE"),TEXT("MATCH INTRO"),TEXT("COURT SOUND"),TEXT("SPECTATORS"),TEXT("FRAME RATE"),TEXT("AUTO REPLAYS"),
+        TEXT("MATCH PACE")};
     const TCHAR* Notes[]={
         TEXT("Render at up to 720p, 1080p or full display size."),
         TEXT("FXAA favours motion. Temporal AA smooths edges."),
@@ -46,10 +48,13 @@ void FMatchCanvas::Configure()
         TEXT("Racket, ball, shoes and menu effects."),
         TEXT("Applause and ambient crowd noise."),
         TEXT("Show the frame rate in the corner of the court."),
-        TEXT("Replays and main camera reactions. Space skips replay.")};
+        TEXT("Replays and main camera reactions. Space skips replay."),
+        Play.TV.Active() ? TEXT("Match TV always walks back. Space skips the walk.") :
+        P[Pref::Pace] ? TEXT("Walk back between points. Space skips the walk.") :
+        TEXT("Choose Continuous to walk back between points.")};
     static_assert(UE_ARRAY_COUNT(Labels)==Pref::Count && UE_ARRAY_COUNT(Notes)==Pref::Count);
     Rect(0,0,W,H,FLinearColor(.001f,.003f,.009f,.56f));
-    Rect(X,Y,878,690,Navy);
+    Rect(X,Y,878,Layout.SettingsHeight,Navy);
     Rect(X,Y,878,4,Mint);
     Emblem(X+40,Y+38,23,Mint);
     Type(TEXT("SETTINGS"),X+97,Y+26,28,White,false,true);

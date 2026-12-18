@@ -69,7 +69,8 @@ class Session
     std::optional<Moment> previousMoment;
     Footfall shoes[2]{};
     float lastSweep[2]{};
-    bool swallowStroke=false;
+    // Keep the two sets of shot buttons independent on a shared keyboard.
+    std::array<bool,2> waitForRelease{};
     int seed=391;
     void Reset(bool advance=false,bool watch=false)
     {
@@ -93,7 +94,7 @@ class Session
         Highlight={};
         Paused=false;
         Help=false;
-        swallowStroke=false;
+        waitForRelease={};
     }
 public:
     // The optional rig is owned by the court. Headless rules simulations
@@ -112,7 +113,7 @@ public:
     Settings Setup;
     MatchTV TV;
     bool CanBroadcast() const {return Setup.ModeSelected()==Event::Exhibition;}
-    bool Walking() const {return TV.Active() && Game.State==Phase::Point && !History.Active();}
+    bool Walking() const {return Game.ReturnWalk.Enabled && Game.State==Phase::Point && !History.Active();}
     PlayerSelection Selection;
     StrokeStudio Studio,Partner;
     PointView Viewing;
@@ -168,7 +169,7 @@ public:
             WriteCheckpoint();
         }
         Lobby=false;
-        swallowStroke=true;
+        waitForRelease.fill(true);
         if (Openings && Options[Preferences::Introductions] && !Game.Points[0] && !Game.Points[1]) Intro=0;
     }
     void ViewDraw(const Controls& keys)
@@ -540,7 +541,7 @@ public:
                 if (!History.Active() || History.LineView()) Analysis.Close();
                 else ReplaySeek|=Analysis.Refresh(History,MotionRig);
             }
-            swallowStroke=true;
+            waitForRelease.fill(true);
             return cues;
         }
         if (Lobby)
@@ -572,7 +573,7 @@ public:
         {
             Reset();
             Lobby=true;
-            swallowStroke=true;
+            waitForRelease.fill(true);
             return cues;
         }
         else if (Game.State==Phase::Finished && keys.Accept)
@@ -596,7 +597,7 @@ public:
         else if (keys.Broadcast && !Paused && TV.CanSwitch(Game))
         {
             TV.Switch(Game);
-            swallowStroke=true;
+            waitForRelease.fill(true);
         }
         if (Paused) return cues;
         if (keys.Accept && Walking())
@@ -605,7 +606,8 @@ public:
             Highlight.Dismiss();
         }
         if (keys.Panels && Game.State!=Phase::Finished) CourtOnly=!CourtOnly;
-        if (!keys.Any() && !keys.Second.Any()) swallowStroke=false;
+        if (!keys.Any()) waitForRelease[0]=false;
+        if (!keys.Second.Any()) waitForRelease[1]=false;
         if (keys.NextBounce && !Game.Computer(Game.Server) && !keys.Any() && !keys.Second.Any())
             Game.SettleServe();
         clock.Advance(delta);
@@ -626,18 +628,22 @@ public:
                 Game.SecondX=keys.Second.Horizontal;
                 Game.SecondZ=keys.Second.Forward;
                 Game.SecondShot=keys.Second.Select(Game,1);
-                Game.SecondPressed=keys.Second.Held(Game,1) && !swallowStroke;
+                Game.SecondPressed=keys.Second.Held(Game,1) && !waitForRelease[1];
             }
             const bool cord=Game.Cord;
-            const bool continuous=previous==Phase::Point && TV.Active() && !Game.ReturnWalk.Skip;
-            Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !swallowStroke,keys.Select(Game));
+            const bool walking=previous==Phase::Point && Game.ReturnWalk.Enabled;
+            const bool continuous=walking && !Game.ReturnWalk.Skip;
+            Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !waitForRelease[0],keys.Select(Game));
             TV.Step(Game,previous);
-            // A button held while watching must not start the toss
-            // on the first tick of a point the viewer asked to play.
-            if (previous==Phase::Point && Game.State==Phase::Ready && TV.Playing())
-                swallowStroke=keys.Any();
-            // In TV the players can arrive in the next service stance
-            // without a cut. A skip still needs to reset the camera.
+            // Decide once at the call. Changing a preference during a
+            // walk or replay must never stop a player mid-stride.
+            if (previous!=Phase::Point && Game.State==Phase::Point)
+                Game.ReturnWalk.Enabled=!Game.InPractice() && (TV.Active() || Options[Preferences::Pace]);
+            // A held shot at the end of a walk cannot start the next
+            // toss. The serving player still chooses when to go.
+            if (walking && Game.State==Phase::Ready)
+                waitForRelease={keys.Any(),keys.Second.Any()};
+            // A skip still needs a cut to the new service position.
             if (!continuous && Game.State==Phase::Ready && (previous==Phase::Point || previous==Phase::Retry))
                 ReplaySeek=true;
             if (MotionRig)

@@ -108,6 +108,7 @@ class MenuLayout
 public:
     const MenuRect& operator[](Action id) const { return buttons[int(id)]; }
     static constexpr float PreferenceHeight=47;
+    static constexpr float SettingsHeight=220+PreferenceHeight*int(Preferences::Count);
     static constexpr float RowHeight=53, PreviousLeft=139, PreviousRight=193;
     const float Scale, W, H;
     bool LocalMatch=false;
@@ -215,13 +216,13 @@ public:
         }
         if (play.Options.Shown)
         {
-            const float x=(W-878)*.5f,y=(H-690)*.5f;
+            const float x=(W-878)*.5f,y=(H-SettingsHeight)*.5f,footer=y+SettingsHeight-78;
             put(Action::Audio,{x+683,y+25,158,48});
             put(Action::Preset30,{x+455,y+25,218,48});
             put(Action::PreferencesList,{x+37,y+119,804,PreferenceHeight*int(Preferences::Count)});
-            put(Action::Back,{x+613,y+612,228,49});
-            put(Action::Defaults,{x+37,y+612,238,49});
-            put(Action::Fullscreen,{x+292,y+612,218,49});
+            put(Action::Back,{x+613,footer,228,49});
+            put(Action::Defaults,{x+37,footer,238,49});
+            put(Action::Fullscreen,{x+292,footer,218,49});
             return;
         }
         if (play.Stats && play.Mapping)
@@ -322,10 +323,16 @@ public:
         if (play.Game.State==Phase::Ready && !play.Game.FromPartner() &&
             !play.Game.Computer(play.Game.Server) && !play.Game.Players[play.Game.Server].Routine.Active())
             put(Action::Bounce,{252,H-126,144,32});
-        if (play.TV.CanSwitch(play.Game) && (play.PlayBar() || play.PointerBar))
+        if (play.PlayBar() || play.PointerBar)
         {
-            put(Action::Broadcast,{W-243,play.Options[Preferences::Counter] ? 145.f : 115.f,209,43});
-            if (play.Walking()) put(Action::Accept,{W-243,play.Options[Preferences::Counter] ? 196.f : 166.f,209,43});
+            float y=play.Options[Preferences::Counter] ? 145.f : 115.f;
+            if (play.TV.CanSwitch(play.Game))
+            {
+                put(Action::Broadcast,{W-243,y,209,43});
+                y+=51;
+            }
+            // Leave room for serve feedback on an ace or a double fault.
+            if (play.Walking()) put(Action::Accept,{W-243,std::max(145.f,y),209,43});
         }
         if (!play.PlayBar()) return;
         const float x=W-463,y=H-72;

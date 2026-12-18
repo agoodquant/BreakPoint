@@ -15,28 +15,33 @@ struct PlayerRecords
     static constexpr int OptionsSize=LegacySize+OriginalSettings;
     static constexpr int OriginalDrills=4;
     static constexpr int DrillsSize=OptionsSize+PracticeSession::Count-OriginalDrills;
-    static_assert(Preferences::Highlights==OriginalSettings && Preferences::Count==OriginalSettings+1);
-    using Data=std::array<int,DrillsSize+1>;
+    static constexpr int HighlightsSize=DrillsSize+1;
+    static constexpr int Version=5;
+    static_assert(Preferences::Highlights==OriginalSettings && Preferences::Pace==OriginalSettings+1 &&
+                  Preferences::Count==OriginalSettings+2);
+    using Data=std::array<int,HighlightsSize+1>;
 
     static constexpr bool Matches(int version,int length)
     {
         return (version==1 && length==LegacySize) || (version==2 && length==OptionsSize) ||
-               (version==3 && length==DrillsSize) || (version==4 && length==int(Data{}.size()));
+               (version==3 && length==DrillsSize) || (version==4 && length==HighlightsSize) ||
+               (version==Version && length==int(Data{}.size()));
     }
     static Data Encode(const Session& game,bool night)
     {
-        Data values{4,int(night),int(game.Muted),game.Camera,game.Matches,game.Wins,game.Titles,game.BestRally};
+        Data values{Version,int(night),int(game.Muted),game.Camera,game.Matches,game.Wins,game.Titles,game.BestRally};
         std::copy_n(game.BestDrills.begin(),OriginalDrills,values.begin()+8);
         std::copy(game.BestDrills.begin()+OriginalDrills,game.BestDrills.end(),values.begin()+OptionsSize);
         std::copy(game.Setup.Options.begin(),game.Setup.Options.end(),values.begin()+12);
         std::copy_n(game.Options.Values.begin(),OriginalSettings,values.begin()+LegacySize);
         values[DrillsSize]=game.Options[Preferences::Highlights];
+        values[HighlightsSize]=game.Options[Preferences::Pace];
         return values;
     }
 
     static bool Decode(Session& game,bool& night,const Data& values)
     {
-        if (values[0]<1 || values[0]>4) return false;
+        if (values[0]<1 || values[0]>Version) return false;
         for (int v:values) if (v<0 || v>1000000) return false;
         if (values[4]<values[5] || values[5]<values[6]) return false;
         night=values[1]!=0;
@@ -52,6 +57,7 @@ struct PlayerRecords
         {
             std::copy(values.begin()+LegacySize,values.begin()+OptionsSize,game.Options.Values.begin());
             if (values[0]>=4) game.Options.Values[Preferences::Highlights]=values[DrillsSize];
+            if (values[0]>=5) game.Options.Values[Preferences::Pace]=values[HighlightsSize];
             game.Options.Validate();
         }
         if (values[0]>=3)

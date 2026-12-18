@@ -51,9 +51,6 @@ public:
         {
             served=false;
             if (Queued()) seat=Seat::Playing;
-            // Show the new ball on the first frame back from the walk.
-            // Both first and second serves can still use their routine.
-            game.PrepareBall();
         }
         game.AutoNear=!Playing();
     }

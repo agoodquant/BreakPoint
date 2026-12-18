@@ -605,7 +605,7 @@ struct Rally : Scoreboard, PracticeSession
             p.Reaction=retry || InPractice() ? 0.f : i==LastWinner ? response : -disappointed;
             // Carry momentum through the call. The server keeps the chosen
             // baseline position across first and second serves.
-            if (AutoNear && State==Phase::Point && Clock>.57f)
+            if (ReturnWalk.Enabled && State==Phase::Point && Clock>.57f)
             {
                 const Position mark=ServiceMark(i,ServerForPoint(),ServiceHalf());
                 ReturnWalk.Advance(p,i,mark.X-p.X,mark.Z-p.Z,Clock,dt);
@@ -701,8 +701,15 @@ struct Rally : Scoreboard, PracticeSession
 
         if (State == Phase::Point)
         {
-            if (AutoNear ? ReturnWalk.AtLine(Players,ServerForPoint(),Clock,dt) : Clock > (InPractice()?1.29f:2.1f))
+            if (ReturnWalk.Enabled)
+            {
+                if (!ReturnWalk.AtLine(Players,ServerForPoint(),Clock,dt)) return;
                 ResetPoint();
+                // Both players are set. Retire the old ball and show
+                // the new one in the server's hand on this same tick.
+                PrepareBall();
+            }
+            else if (Clock > (InPractice()?1.29f:2.1f)) ResetPoint();
             return;
         }
 

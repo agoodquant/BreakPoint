@@ -74,6 +74,19 @@ overhead. Early preparation gives a fuller swing, while a late block can
 float short and invite a drive on the rise. A well-placed lob can beat an
 opponent committed to moving forward.
 
+## Between points
+
+For a match that stays on court, open **F2**, set **Match Pace** to
+**Continuous**, and turn **Auto Replays** off. Start with **Enter**.
+Both players finish the rally, turn back and settle into position before
+the next toss. **Space** or **Next serve** jumps straight to the line.
+If a replay is playing, **Space** skips the replay first.
+
+The default **Quick** setting starts the next point after about two
+seconds. Choose either pace in Exhibition, Harbour Cup or local play.
+Changes apply from the next point call. Practice keeps its short gaps.
+Match TV always shows the walk.
+
 ## Match TV
 
 Select **Exhibition** in setup. Pick both players, venue, difficulty and
@@ -92,7 +105,7 @@ match or once at the result screen.
 Players walk to their next positions, turning from the net and setting
 one foot at a time. Press **Space** or click **Next serve** to skip the
 walk. A point reserved with **F7** stays reserved. During a slow replay
-**Space** skips just the replay. Regular matches retain the quick reset.
+**Space** skips just the replay.
 
 Try **F5** to clear the screen and **Q** to follow the near player.
 To keep the same camera on the walk, turn off **Auto Replays** in **F2**.

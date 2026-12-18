@@ -532,6 +532,7 @@ void CheckGait(const Rig& rig)
 
 #include "BetweenPoints.h"
 #include "MatchTVTest.h"
+#include "PaceTest.h"
 #include "BallCoverTest.h"
 #include "ImpactTest.h"
 #include "NetGameTest.h"
@@ -638,6 +639,7 @@ void CheckMotion()
     CheckMatchTV(rig);
     CheckTVWalk(rig);
     CheckTVSkip();
+    CheckLivePace(rig);
     CheckTVTiming();
     CheckPostPointHands(rig);
     CheckFieldAudio();
@@ -1208,7 +1210,7 @@ void CheckPointer(float width,float height)
 void CheckSmoothPreset()
 {
     Session s;
-    s.Options.Values={2,1,2,2,0,0,7,3,1,0};
+    s.Options.Values={2,1,2,2,0,0,7,3,1,0,1};
     s.Camera=2;
     const auto prior=PlayerRecords::Encode(s,true);
     const auto& p=s.Options;
@@ -1439,7 +1441,7 @@ void CheckSave()
     Session old;
     old.Setup.Options={8,7,2,3,3,1};
     old.Muted=true;
-    old.Options.Values={2,0,2,2,0,0,4,6,1,2};
+    old.Options.Values={2,0,2,2,0,0,4,6,1,2,1};
     old.Matches=97; old.Wins=69; old.Titles=9; old.Camera=2;
     old.BestDrills={3,6,10,2,7,4,8,6};
     auto data=PlayerRecords::Encode(old,false);
@@ -1467,9 +1469,16 @@ void CheckSave()
     Check(PlayerRecords::Decode(prior,night,v3) && prior.BestDrills==old.BestDrills &&
           prior.Options[Preferences::Highlights]==1 && fresh.Options[Preferences::Highlights]==2,
           "legacy settings do not confuse a drill score with an automatic replay choice");
+    auto v4=data;
+    v4[0]=4;
+    Check(PlayerRecords::Decode(prior,night,v4) && prior.BestDrills==old.BestDrills &&
+          prior.Options[Preferences::Highlights]==2 && prior.Options[Preferences::Pace]==0 &&
+          fresh.Options[Preferences::Pace]==1,"older saves retain quick timing and their highlight setting");
     Check(PlayerRecords::Matches(2,PlayerRecords::OptionsSize) && !PlayerRecords::Matches(3,PlayerRecords::OptionsSize) &&
           PlayerRecords::Matches(3,PlayerRecords::DrillsSize) && !PlayerRecords::Matches(3,int(data.size())) &&
-          PlayerRecords::Matches(4,int(data.size())),"validate version-specific lengths");
+          PlayerRecords::Matches(4,PlayerRecords::HighlightsSize) && !PlayerRecords::Matches(4,int(data.size())) &&
+          PlayerRecords::Matches(5,int(data.size())) && !PlayerRecords::Matches(5,PlayerRecords::HighlightsSize),
+          "validate version-specific lengths");
     auto legacy=data;
     legacy[0]=1;
     Session migrated;

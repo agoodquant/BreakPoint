@@ -14,6 +14,7 @@ void CheckTVWalk(const Rig& rig)
         g.Players[1]=Player::Select((index+7)%TourSize);
         g.AutoNear=true;
         g.ResetPoint();
+        g.ReturnWalk.Enabled=true;
         g.State=Phase::Point;
         g.Score[0]=g.Points[0]=path%3;
         g.LastWinner=path%2;

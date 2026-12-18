@@ -9,9 +9,10 @@ namespace Harbour
 {
 struct Preferences
 {
-    enum Row { Quality, Smoothing, FrameLimit, Details, Guides, Introductions, Effects, Crowd, Counter, Highlights, Count };
-    inline static constexpr int Limits[]={3,2,6,3,3,2,11,11,2,3};
-    static constexpr int Defaults[]={1,1,0,0,1,1,9,8,0,1};
+    enum Row { Quality, Smoothing, FrameLimit, Details, Guides, Introductions, Effects, Crowd, Counter, Highlights, Pace, Count };
+    inline static constexpr int Limits[]={3,2,6,3,3,2,11,11,2,3,2};
+    static constexpr int Defaults[]={1,1,0,0,1,1,9,8,0,1,0};
+    static_assert(std::size(Limits)==Count && std::size(Defaults)==Count);
     std::array<int,Count> Values{};
     int Selection{};
     bool Shown=false;

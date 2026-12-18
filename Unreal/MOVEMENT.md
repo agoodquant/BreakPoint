@@ -37,8 +37,9 @@ bring just a nod. Win a long exchange and compare Noel's low fist
 with Rios lifting his hand to shoulder height. When Salas misses,
 watch his eyes follow the racket up before his free hand reaches the
 strings. The players start walking towards the next service position
-as they recover. The next serve starts at the usual time. To stay
-wide, turn off **Auto Replays** in **F2**. A low, high or tracking
+as they recover. To follow them all the way back, choose **F2**,
+**Match Pace**, **Continuous**. To stay wide, turn off **Auto Replays**.
+A low, high or tracking
 camera skips reactions but still allows automatic replays.
 
 ## Take the next return

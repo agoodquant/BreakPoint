@@ -3,8 +3,8 @@
 
 namespace Harbour
 {
-// The television director can hold the live court between points. Let
-// both players reach the next service box before handing over the ball.
+// When the camera holds the live court between points, let both
+// players reach the next service box before handing over the ball.
 // The trip consumes no tactical inputs or random numbers.
 struct WalkBack
 {
@@ -49,7 +49,7 @@ struct WalkBack
     };
     Route Paths[2]{};
     float settled{};
-    bool Skip{};
+    bool Enabled{},Skip{};
     void Advance(Player& player,int side,float dx,float dz,float time,float dt)
     {
         Paths[side].Advance(player,dx,dz,time,dt);

@@ -254,13 +254,43 @@ void AHarbourGameMode::RunTVTest(int32 Frame)
             Good=Click() && Game.AutoNear && Advance([&] {return Tennis.Highlight.Active();}) &&
                 Click() && Viewer.Queued() && Tennis.Highlight.Active();
             break;
-        default:
+        case 11:
+        {
             Harbour::Controls Exit;
             Exit.Back=true;
             if (Tennis.Highlight.Active()) Tennis.Update(Exit,0);
             Tennis.Update(Exit,0);
             Tennis.Update(Exit,0);
             Good=Tennis.Lobby && !Viewer.Active() && !Game.AutoNear;
+            // Choose continuous play on the same screen used by a player.
+            Harbour::Controls Options,Change;
+            Options.Configure=true;
+            Tennis.Update(Options,0);
+            const Harbour::MenuLayout UI(Tennis,1280,720);
+            const auto Rows=UI[Harbour::MenuAction::PreferencesList];
+            const auto Hit=UI.HitTest((Rows.X+775)*UI.Scale,
+                (Rows.Y+Rows.H-.5f*UI.PreferenceHeight)*UI.Scale);
+            Hit.Apply(Change,Tennis.Setup,true);
+            Tennis.Update(Change,0);
+            Good=Good && Tennis.Options.Shown && Tennis.Options[Harbour::Preferences::Pace]==1;
+            break;
+        }
+        case 12:
+        {
+            Harbour::Controls Close;
+            Close.Configure=true;
+            Tennis.Update(Close,0);
+            Tennis.AutoReplays=false;
+            Good=Click(Harbour::MenuAction::Accept) && !Tennis.Lobby && !Viewer.Active();
+            for (int Tick=0;Good && Tick<6000 && !(Tennis.Walking() && Game.Clock>2.23f);++Tick)
+                Tennis.Update(Harbour::MatchPilot::Play(Game,7),Harbour::Session::Step);
+            Good=Good && Tennis.Walking() && Game.Players[0].Walking && !Game.AutoNear;
+            break;
+        }
+        default:
+            Good=Click(Harbour::MenuAction::Accept);
+            Tennis.Update({},Harbour::Session::Step);
+            Good=Good && Tennis.ReplaySeek && Game.State==Phase::Ready && !Tennis.Walking() && !Game.AutoNear;
             UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BROADCAST %s"),Good?TEXT("PASS"):TEXT("FAIL"));
             FinishDiagnostics(Good,TEXT("BROADCAST"));
             return;

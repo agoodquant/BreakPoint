@@ -12,6 +12,14 @@ START
   to undo before editing graphics or quitting. For faster displays try
   a 45 or 60 fps limit. Menus run at up to 45 fps and background at 15.
 
+BETWEEN POINTS
+  In F2 choose Match Pace, then Continuous. Both players walk back into
+  position before the next serve. For one unbroken view, turn Auto
+  Replays off too. Space or Next serve skips a walk. During a replay
+  Space skips the replay first. Quick is the default for normal matches.
+  A change takes effect when the next point ends. Practice timing stays
+  the same. Match TV always follows the players back to the line.
+
 CHOOSING PLAYERS
   Click a player name or press F3. Select a portrait to preview strengths
   and counters. Tab changes sides. Picking the other player's portrait

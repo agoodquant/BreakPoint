@@ -39,7 +39,7 @@ struct FootPlant
         return true;
     }
 
-    static void Place(const Player& p,int side,Vec& foot,bool advance)
+    static void Place(const Player& p,int side,Vec& foot,bool advance,float wide=0)
     {
         if (p.Motion<=0 || p.Feeding) return;
         const Vec contact=p.Sole[side>0];
@@ -66,8 +66,13 @@ struct FootPlant
         }
         if (contact.y<=.001f) return;
         const float seconds=SwingArc::Seconds(p);
-        const float grip=lead ? Ease(-.166f,-.091f,seconds)*(1-Ease(.112f,.23f,seconds)) :
+        const float set=lead ? Ease(-.166f,-.091f,seconds)*(1-Ease(.112f,.23f,seconds)) :
             Ease(-.239f,-.164f,seconds)*(1-Ease(-.114f,-.009f,seconds));
+        const float brake=lead ? 0.f : Ease(-.146f,-.066f,seconds)*(1-Ease(.028f,.112f,seconds));
+        const float traction=p.Steps.Surface==1 ? .64f : 1.f;
+        // A player who has already checked the run can put the inside
+        // foot down as well. Keep it stable until the push back to court.
+        const float grip=lead ? set : set+(brake*traction-set)*wide;
         if (grip<=0) return;
         Vec adjust=contact-Origin(p)-foot;
         adjust.y=0;

@@ -4,11 +4,12 @@
 param(
     [Parameter(Mandatory)][string]$GameDirectory,
     [Parameter(Mandatory)][string]$ResultFolder,
-    [ValidateRange(0,27)][int]$First=0,
-    [ValidateRange(0,27)][int]$Last=15,
+    [ValidateRange(0,41)][int]$First=0,
+    [ValidateRange(0,41)][int]$Last=15,
     [ValidateSet(5,10,15,20,30,60)][int]$Rate=60,
     [ValidateRange(640,4096)][int]$Width=1280,
-    [ValidateRange(360,2160)][int]$Height=720
+    [ValidateRange(360,2160)][int]$Height=720,
+    [ValidateSet('png','bmp')][string]$FrameFormat='png'
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
@@ -25,6 +26,17 @@ $Flags=@('-BreakPointVerify','-BreakPointFilm','-RenderOffscreen','-ForceRes','-
     "-BPStride=$Stride","-BPClip=$First","-BPThrough=$Last",'-d3d11','-unattended',
     '-nosplash','-NoSound','-NoAnalytics','-NoSteam','-NoScreenMessages',
     ('-UserDir="'+$ResultFolder+'"'),('-AbsLog="'+$ResultFolder+'\Film.log"'))
+# BMP avoids compressing every frame on the game thread. It needs more
+# disk space. Keep the two formats in separate recording directories.
+$FrameFormat=$FrameFormat.ToLowerInvariant()
+if ($FrameFormat -eq 'bmp') { $Flags+='-BPFilmBmp' }
+$Other=if ($FrameFormat -eq 'png') { 'bmp' } else { 'png' }
+foreach ($Id in $First..$Last) {
+    $Leaf='{0:d2}-{1:d2}' -f $Id,$Rate
+    if (Test-Path -LiteralPath "$ResultFolder\Saved\Film\$Leaf\BP000000.$Other") {
+        throw "Clip $Id already contains $Other frames. Choose a different result folder."
+    }
+}
 $Started=[DateTime]::UtcNow
 $Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
 $Process.WaitForExit()
@@ -41,12 +53,12 @@ foreach ($Id in $First..$Last) {
     $Report=(Get-Content -LiteralPath "$Directory\Frames.txt" -Raw).Trim() -split '\s+'
     $Count=[int]$Report[0]
     if ($Count -lt 1 -or [int]$Report[1] -ne $Rate) {throw "No footage in $Directory"}
-    $Files=Get-ChildItem -LiteralPath $Directory -Filter 'BP*.png' |
+    $Files=Get-ChildItem -LiteralPath $Directory -Filter "BP*.$FrameFormat" |
         Where-Object {$_.Length -gt 40KB -and $_.LastWriteTimeUtc -ge $Started.AddSeconds(-1)}
     if (@($Files).Count -ne $Count) {throw "Incomplete capture for clip $Id"}
-    if ($Id -ge 16) {
+    if ($Id -ge 16 -and $Id -lt 32) {
         foreach ($Frame in 0,[int]($Count*.5),($Count-1)) {
-            Assert-ViewerImage -Path (Join-Path $Directory ('BP{0:d6}.png' -f $Frame))
+            Assert-ViewerImage -Path (Join-Path $Directory ("BP{0:d6}.$FrameFormat" -f $Frame))
         }
     } else {
         foreach ($File in $Files) { Assert-CourtImage -Path $File.FullName }

@@ -8,11 +8,40 @@ START
   court, an opponent and a format. Click PLAY MATCH or press Enter.
   F11 switches fullscreen. F1 opens controls. Esc pauses or goes back.
   If you see stutter, try F2, Performance, FXAA and a 60 fps cap.
+  For lower GPU load, step left from 60 to 45 or 30 fps. The game
+  uses at most 45 fps in menus and 15 when the window loses focus.
 
 CHOOSING PLAYERS
   Click a player name or press F3. Select a portrait to preview strengths
   and counters. Tab changes sides. Picking the other player's portrait
   swaps the pair. Apply Lineup confirms both. Esc cancels your changes.
+
+WATCH POINTS
+  From setup, press F6 or click Watch Points. The first of six rallies
+  starts at full speed. Your match, lineup and cup progress stay intact.
+  W / S       Previous / next rally      C         Change camera
+  N           Stop at the next hit       V         Slow down or reset speed
+  Space / P   Pause or play              Left/Right Step a frame
+  F5          Hide or show controls      Esc / F6  Return to setup
+  Click or drag along the time bar to seek. On the two cameras that
+  follow a player, drag to orbit and scroll to zoom. Home resets the view.
+  Try N to stop at the ninth shot in Chase and counter. Watch the late
+  block land short, then look at how early the other player moves in.
+
+PLAY THE FINISH
+  In Watch Points, press Enter or click Play the Finish. Each rally
+  has a handoff at an opponent's strike. The camera switches to the
+  near end. Move or press a shot to start. Try to win all six points.
+  R           Retry the same ball        P         Pause or resume
+  C           Change court camera        N         Next from pause or result
+  Esc         Watch the original point   F6        Leave for setup
+  You get a mark for each different point you win. The six marks reset
+  when you leave Watch Points. Your cup and match record stay intact.
+  After making a return, press B on the result to compare your first
+  shot with the original. Both freeze on contact. T shows the paths.
+  Space plays the two swings. N returns to contact. Left and Right
+  step through both. C changes angle. Drag to orbit, scroll to zoom.
+  R retries the ball. Esc closes the comparison.
 
 STROKE VIEWER
   Press F4 in setup or the player picker. Try a flat drive beside a
@@ -31,7 +60,9 @@ STROKE VIEWER
   and hips. The lower panel shows ball speed and spin after impact.
   In either comparison, T shows the angle of each swing relative to
   horizontal. The clocks line up at contact. Press B or Tab again to
-  return to a single player. See TECHNIQUE.md for a short walkthrough.
+  return to a single player. The last four strokes show a running
+  forehand, wide backhand, low volley and serve return. Use B on each
+  to see how the footwork changes. See TECHNIQUE.md for a walkthrough.
 
 FIRST POINT
   Move along the baseline with A and D. Hold H to begin your toss, aim

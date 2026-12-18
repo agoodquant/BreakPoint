@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "Menu.h"
+#include "WatchPoints.h"
 #include "HarbourGameMode.generated.h"
 
 class ACameraActor;
@@ -36,6 +37,7 @@ public:
 
 private:
     Harbour::Session Tennis;
+    Harbour::WatchPoints Exhibition;
     Harbour::MenuTarget Hover;
     TSharedPtr<FHarbourView> View;
     TSharedPtr<FHarbourAudio> Audio;
@@ -51,7 +53,7 @@ private:
     UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Floods;
     UPROPERTY() TObjectPtr<class USpotLightComponent> PortraitLight;
     bool bNight=true,bSaveRecords=false;
-    int32 PreviousQuality=INDEX_NONE;
+    int32 PreviousQuality=INDEX_NONE,AppliedLimit=INDEX_NONE,DiagnosticLimit=0;
     FIntPoint ViewportSize{0,0};
     float PlayingFPS=0,BarTime=0;
     FVector2D PreviousMouse{-1,-1};
@@ -96,6 +98,7 @@ private:
     int32 BroadcastFrame=INDEX_NONE,ViewerFrame=INDEX_NONE;
     bool bCheckedLine=false;
     void RunBroadcastTest();
+    void RunWatchTest(int32 Frame);
     void RunViewerTest();
     bool bVenueCloseup=false;
     void RunTourTest();

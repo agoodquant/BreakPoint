@@ -1,6 +1,7 @@
 #include "HarbourGameMode.h"
 #include "MatchCanvas.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
 
 namespace
 {
@@ -38,7 +39,7 @@ void FMatchCanvas::Configure()
     const TCHAR* Notes[]={
         TEXT("Render at up to 720p, 1080p or full display size."),
         TEXT("FXAA favours motion. Temporal AA smooths edges."),
-        TEXT("Limit GPU use during a match and in the menus."),
+        TEXT("Match limit. Menus run at up to 45 fps."),
         TEXT("Move the mouse to show contextual buttons."),
         TEXT("Show where an incoming shot will bounce."),
         TEXT("Show the venue and both players before the serve."),
@@ -87,10 +88,10 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
     if (Width<=0 || Height<=0) return;
     const auto& P=Tennis.Options;
     const int32 Quality=P[Pref::Quality],Smooth=P[Pref::Smoothing];
-    const int32 Key=(Quality*2+Smooth)*4+P[Pref::FrameLimit];
-    if (ViewportSize==FIntPoint(Width,Height) && PreviousQuality==Key) return;
-    PreviousQuality=Key;
-    ViewportSize=FIntPoint(Width,Height);
+    const int32 Key=Quality*2+Smooth;
+    const bool Menu=Tennis.Lobby || Tennis.Options.Shown || Tennis.Paused || Tennis.Help ||
+                    Tennis.Stats || Tennis.ConfirmExit || Tennis.ShowingDraw();
+    const int32 Limit=bDiagnosticMode ? DiagnosticLimit : P.DisplayLimit(FApp::HasFocus(),Menu);
     auto Set=[](const TCHAR* Id,float Value)
     {
         if (auto* V=IConsoleManager::Get().FindConsoleVariable(Id))
@@ -99,6 +100,16 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
             else V->Set(Value,ECVF_SetByCode);
         }
     };
+    // Restoring focus changes the render cap alone. Avoid touching the
+    // resolution and shadow settings each time the player pauses.
+    if (Limit!=AppliedLimit)
+    {
+        Set(TEXT("t.MaxFPS"),float(Limit));
+        AppliedLimit=Limit;
+    }
+    if (ViewportSize==FIntPoint(Width,Height) && PreviousQuality==Key) return;
+    PreviousQuality=Key;
+    ViewportSize=FIntPoint(Width,Height);
     Set(TEXT("r.ScreenPercentage"),P.Resolution(Width,Height));
     Set(TEXT("r.AntiAliasingMethod"),Smooth?2.f:1.f);
     Set(TEXT("r.TemporalAACurrentFrameWeight"),.378f);
@@ -110,7 +121,6 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
     Set(TEXT("r.AmbientOcclusionLevels"),Quality==0 ? 0.f : Quality==1 ? 1.f : 2.f);
     Set(TEXT("r.MaxAnisotropy"),Quality==0 ? 4.f : 16.f);
     Set(TEXT("r.DepthOfFieldQuality"),Quality==0 ? 1.f : 2.f);
-    Set(TEXT("t.MaxFPS"),bDiagnosticMode?0.f:float(P.MaxFPS()));
     UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_DISPLAY %d x %d at %.1f%% | preset %d smoothing %d"),
         Width,Height,P.Resolution(Width,Height),Quality,Smooth);
 }

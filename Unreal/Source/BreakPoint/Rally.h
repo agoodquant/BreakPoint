@@ -13,6 +13,8 @@
 #include "CourtMotion.h"
 #include "PracticeFeed.h"
 #include "ShotJournal.h"
+#include "RallyPulse.h"
+#include "CourtCoverage.h"
 
 namespace Harbour
 {
@@ -23,6 +25,7 @@ struct Rally : Scoreboard, PracticeSession
     int Server{}, Receiver{}, PointServer{}, Hits{}, LastWinner{};
     int Difficulty=1, Surface=0;
     ShotPlan OpponentShot{};
+    CourtCoverage Cover;
     float ServeAim{},ServeSpeed{},ReturnShade{};
     Phase State=Phase::Ready;
     Stroke LastStroke{}, ServeChoice{}, SecondShot{};
@@ -43,6 +46,7 @@ struct Rally : Scoreboard, PracticeSession
     BallMotion::NetImpact NetTouch=BallMotion::NetImpact::Clear;
     ServeTiming Release;
     ShotJournal Journal;
+    RallyPulse Pulse;
     bool loose{}, service{}, drop{};
     bool Closing[2]{};
     DepthKey Brakes[2];
@@ -97,6 +101,8 @@ struct Rally : Scoreboard, PracticeSession
         Approached[0]=Approached[1]=SecondServe=DoubleFault=Cord=Let=false;
         Closing[0]=Closing[1]=false;
         Incoming={};
+        Pulse.Begin(*this);
+        Cover={};
         Brakes[0]=Brakes[1]={};
         PointServer = Server;
         side = total % 2 == 0 ? 1 : -1;
@@ -119,8 +125,10 @@ struct Rally : Scoreboard, PracticeSession
             p.Z = -s * (i == Server ? 12.21f : 11.6f);
             p.Motion = -1;
             p.SwingTime=-10;
-            p.RestTime=p.Reaction=p.Pivot=p.ReturnLoad=p.ServeBias=0;
-            p.SplitClock=.5f;
+            p.Effort=p.RestTime=p.Reaction=p.Pivot=p.ReturnLoad=p.ServeBias=0;
+            p.SplitClock=p.SplitAge=.5f;
+            p.Steps={};
+            p.Trunk={};
             p.Alert=float(i!=Server);
             p.Swing=Stroke::Drive;
             p.ServingStance = i == Server && !FromPartner();
@@ -178,6 +186,7 @@ struct Rally : Scoreboard, PracticeSession
             return;
         }
         LastWinner=winner;
+        Pulse.Finish(Hits,Fault);
         if (Hits==1 && winner==Server) ++Aces[winner];
         else if (!Fault) ++Winners[winner];
         if (Fault && !DoubleFault) ++Errors[1-winner];
@@ -251,7 +260,8 @@ struct Rally : Scoreboard, PracticeSession
         // the body and Rushed reduces the quality of the resulting block.
         p.ServingStance = false;
         p.Motion = serve ? 0 : p.StrokeSide > 0 ? 1 : 2;
-        p.Slice = stroke == Stroke::Slice || stroke == Stroke::Drop;
+        if (serve) p.Slice=false;
+        else if (p.HeldTime<=0 || stroke!=p.Swing) p.Slice=stroke==Stroke::Slice || stroke==Stroke::Drop;
         const bool airborne=!serve && !service && !bounces;
         LastSmash=p.Overhead=airborne && ball.Y>1.89f;
         LastVolley=p.Volley=airborne && !p.Overhead;
@@ -302,12 +312,16 @@ struct Rally : Scoreboard, PracticeSession
             p.Volley ? (p.Motion==1 ? ContactType::ForehandVolley : ContactType::BackhandVolley) :
             p.Motion==1 ? ContactType::Forehand : ContactType::Backhand;
         Journal.Launch(i,stroke,contactType,LastSpeed,returningServe,LateReturn);
+        if (!InPractice()) Pulse.Strike(p,i,Hits,age,LateReturn,RisingDrive);
         age = 0;
         bounces = 0;
         Receiver = 1 - i;
         Brakes[i]={};
         Closing[i]=ai && !InPractice() && NetPosition::Follow(p,serve,SecondServe,LateReturn,
             RisingDrive,depth,Surface,Points[0]+Points[1],Hits);
+        if (ai && !serve && !Closing[i] && !InPractice() && Difficulty>0)
+            Cover.Start(p,Surface,Difficulty,TargetX,depth,LateReturn);
+        else if (ai) Cover={};
         PredictReturn();
         Hits++;
         Best = std::max(Best, Hits);
@@ -327,6 +341,7 @@ struct Rally : Scoreboard, PracticeSession
             if (Incoming.RunBack) reaction=NetPosition::LobReaction(Players[1],Difficulty,reaction);
             else if (Incoming.TakeVolley) reaction=std::min(reaction,.177f-.024f*Difficulty-.0038f*(Players[1].Net-92));
             OpponentShot=Choose(1,Stroke::Drive,0,false);
+            Cover.Chosen=false;
             aim=OpponentShot.Direction;
         }
         Change(Phase::InPlay);
@@ -357,10 +372,9 @@ struct Rally : Scoreboard, PracticeSession
             p.ReturnLoad=service && !InPractice() ? ServeReturn::Load(p,ServeSpeed,Incoming.X-p.X,seconds) : 0.f;
             p.Preparation=Limit(seconds/.44f,.18f,1)*(1.f-.48f*p.ReturnLoad);
         }
+        p.PrepareGrip(requested);
         p.HeldTime+=dt;
         p.Motion=p.StrokeSide==1 ? 1 : 2;
-        p.Slice=requested==Stroke::Slice || requested==Stroke::Drop;
-        p.Swing=requested;
 
         const float spacing=PlayerMovement::Spacing(p,p.StrokeSide);
         const float x=Incoming.X-dir*p.Hand*p.StrokeSide*spacing;
@@ -379,10 +393,17 @@ struct Rally : Scoreboard, PracticeSession
             !service && bounces==0 && Incoming.Y>1.89f && std::abs(Incoming.Z)<std::abs(depth)};
         bool found=zone.Find(p,ball,bounces,dt,target,approach);
         if (found) seconds=target.Time;
-        p.HitWidth=std::abs(target.Width);
-        p.CrossedHip=target.Width*p.StrokeSide<0;
-        p.HitHeight=target.Height;
-        p.HitDepth=target.Depth;
+        // The first swept interception replaces an early estimate.
+        // Ease the correction while loading, using signed width so a
+        // ball passing the hip cannot teleport to the other side.
+        const float smooth=p.HeldTime>dt ? Ease(.083f,.228f,found ? seconds : StrokeTiming::Hold) : 0.f;
+        const float blend=1-smooth*(1-std::min(1.f,dt/.042f));
+        const float from=p.HitWidth*(p.CrossedHip?-1.f:1.f);
+        const float across=from+(target.Width*p.StrokeSide-from)*blend;
+        p.HitWidth=std::abs(across);
+        p.CrossedHip=across<0;
+        p.HitHeight+=(target.Height-p.HitHeight)*blend;
+        p.HitDepth+=(target.Depth-p.HitDepth)*blend;
         p.Overhead=found && target.High;
         p.Volley=found && target.Volley;
         const float step=dt/std::max(dt,std::min(.126f,seconds));
@@ -514,9 +535,11 @@ struct Rally : Scoreboard, PracticeSession
         {
             auto& p=Players[i];
             p.RestTime=Clock;
-            float response=State==Phase::Finished ? 1.f :
-                Fault ? .25f : Hits>=6 || Hits==1 ? .91f : .6f;
-            p.Reaction=retry || InPractice() ? 0.f : i==LastWinner ? response : -.76f;
+            const float response=State==Phase::Finished ? 1.f :
+                Fault ? .18f+.42f*Pulse.Response : Hits==1 ? .81f :
+                .462f+std::max(.538f*Pulse.Response,.364f*Ease(2,8,float(Hits)));
+            const float disappointed=.56f+.381f*Pulse.Response;
+            p.Reaction=retry || InPractice() ? 0.f : i==LastWinner ? response : -disappointed;
             // Carry momentum through the call. The server keeps the chosen
             // baseline position across first and second serves.
             const bool walk=!retry && !InPractice() && Clock>.57f && Clock<1.73f;
@@ -541,6 +564,11 @@ struct Rally : Scoreboard, PracticeSession
         const bool chase=rally && Receiver==index && Incoming.RunBack;
         Player& p=Players[index];
         ReadyStep::Advance(p,rally || (serving && index!=Server),lead,chase,Incoming.X-p.X,dt);
+        const float end=index ? -1.f : 1.f;
+        const bool follow=p.Motion>0 && !p.StrokeSide && p.SwingTime>=0;
+        p.Steps.Advance(p.VelocityX*end*p.Hand,p.VelocityZ*end,p.StrokeSide,follow,Surface,dt);
+        p.Steps.Chase(p.VelocityX*end*p.Hand,(Incoming.X-p.X)*end*p.Hand,Incoming.Time-age,
+                      rally && Receiver==index && !follow && !Incoming.RunBack,dt);
     }
 
     void Step(float dt, float horizontal, float forward, bool pressing, Stroke shot)
@@ -549,6 +577,7 @@ struct Rally : Scoreboard, PracticeSession
         if (dt <= 0)
             return;
         Clock += dt;
+        if (State==Phase::InPlay && !InPractice()) Pulse.Advance(Players,dt);
         if (loose) AdvanceBall(dt);
         for (int i = 0; i < 2; i++)
         {
@@ -723,6 +752,11 @@ struct Rally : Scoreboard, PracticeSession
                 }
                 Stroke requested=human ? (i==0 ? shot : SecondShot) : OpponentShot.Shot;
                 PrepareStroke(p,zone,requested,dt);
+                if (!human && !service && !InPractice())
+                {
+                    Cover.Commit(OpponentShot,p,Players[0],Difficulty);
+                    aim=OpponentShot.Direction;
+                }
             }
             else
             {
@@ -739,6 +773,8 @@ struct Rally : Scoreboard, PracticeSession
                         .93f+.034f*Difficulty);
                 else if (!human && Receiver==i && (Incoming.TakeVolley || Incoming.RunBack))
                     PlayerMovement::Move(p,0,Incoming.RunBack ? 0 : ReturnDepth()-p.Z,dt,.65f);
+                else if (!human && Cover.Pace>0)
+                    Cover.Recover(p,dt,Receiver==i);
                 else if (!human || held)
                     PlayerMovement::Move(p, -p.X, -dir * ReceivingPosition::Home(p,Surface) - p.Z, dt, p.Footwork == 2 ? .59f : .47f);
                 else

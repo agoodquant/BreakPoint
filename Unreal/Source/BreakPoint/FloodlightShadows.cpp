@@ -12,13 +12,13 @@ struct FCaster
     int32 A,B;
     double First,Last,Strength;
 };
-constexpr FCaster Parts[]={
+constexpr FCaster FloodShadowCasters[]={
     {0,1,16.,14.,.91},{1,2,14.,13.,.99},{10,13,8.9,8.9,.39},{2,3,6.5,10.,.83},
     {4,5,9.,7.1,.88},{7,8,9.,7.1,.88},{5,6,6.,4.2,.93},{8,9,6.,4.2,.93},
     {10,11,5.9,4.9,.73},{11,12,4.7,3.5,.76},{13,14,5.9,4.9,.73},{14,15,4.7,3.5,.76},
     {15,16,1.7,1.6,.49},{16,17,9.4,8.2,.32}
 };
-constexpr int32 Layer=2;
+constexpr int32 FloodShadowSection=2;
 }
 
 void FFloodlightShadows::Capture(int32 End,const FTransform& World,const Harbour::Pose& Pose)
@@ -37,7 +37,7 @@ void FFloodlightShadows::Render(UProceduralMeshComponent* Floor,bool Night)
 {
     if (!Night)
     {
-        if (Visible) Floor->SetMeshSectionVisible(Layer,false);
+        if (Visible) Floor->SetMeshSectionVisible(FloodShadowSection,false);
         Visible=false;
         return;
     }
@@ -47,7 +47,7 @@ void FFloodlightShadows::Render(UProceduralMeshComponent* Floor,bool Night)
     {
         Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_FloodPrint.M_FloodPrint"),nullptr,LOAD_NoWarn);
         if (!Material) return;
-        constexpr int32 N=4*2*4*UE_ARRAY_COUNT(Parts);
+        constexpr int32 N=4*2*4*UE_ARRAY_COUNT(FloodShadowCasters);
         Points.SetNumUninitialized(N);
         Plane.SetNumUninitialized(N);
         Start.SetNumUninitialized(N);
@@ -69,7 +69,7 @@ void FFloodlightShadows::Render(UProceduralMeshComponent* Floor,bool Night)
             const double Rise=(P.Z-.239)/FMath::Max(320.,Light.Z-P.Z);
             Projected[I]=P+(P-Light)*Rise;
         }
-        for (auto& Bone:Parts)
+        for (auto& Bone:FloodShadowCasters)
         {
             const FVector A=Projected[Bone.A],B=Projected[Bone.B];
             const double Length=FVector::Dist2D(A,B);
@@ -94,10 +94,10 @@ void FFloodlightShadows::Render(UProceduralMeshComponent* Floor,bool Night)
     const TArray<FProcMeshTangent> Tangents;
     if (Initial)
     {
-        Floor->CreateMeshSection(Layer,Points,Faces,Normals,Plane,Start,Finish,Optics,{},Tangents,false);
-        Floor->SetMaterial(Layer,Material);
+        Floor->CreateMeshSection(FloodShadowSection,Points,Faces,Normals,Plane,Start,Finish,Optics,{},Tangents,false);
+        Floor->SetMaterial(FloodShadowSection,Material);
     }
-    else Floor->UpdateMeshSection(Layer,Points,Normals,Plane,Start,Finish,Optics,{},Tangents);
-    if (!Visible) Floor->SetMeshSectionVisible(Layer,true);
+    else Floor->UpdateMeshSection(FloodShadowSection,Points,Normals,Plane,Start,Finish,Optics,{},Tangents);
+    if (!Visible) Floor->SetMeshSectionVisible(FloodShadowSection,true);
     Visible=true;
 }

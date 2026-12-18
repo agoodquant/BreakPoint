@@ -236,7 +236,37 @@ void CheckStrokeViewer(const Rig& rig)
         lab.Advance(.122f);lab.Advance(.12f);
         Check(lab.Clock<1,"restart stroke on the first frame");
     }
-    Check(maxError<.002f,"all 468 study strokes hit the centre of the strings");
+    Check(maxError<.002f,"all study strokes hit the centre of the strings");
+
+    // Verify the whole approach as well as the strike. The two subjects
+    // must stay on their respective sides without sliding their lanes.
+    for (int id:{0,3})
+    for (int target:{0,3,-1})
+    for (int index=13;index<StrokeStudio::Count;++index)
+    {
+        const int alternate=target<0 ? StrokeStudio::Alternative(index) : index;
+        const int opponent=target<0 ? id : target;
+        StrokeStudio left,right;
+        left.Prepare(id,opponent,1,index,nullptr,alternate);
+        right.Prepare(opponent,id,1,alternate,nullptr,index);
+        left.Align(right);
+        for (int camera=0;camera<4;++camera)
+        {
+            left.Camera=camera;
+            const auto first=left.Lane(0),second=left.Lane(1);
+            const float angle=left.Direction();
+            for (int tick=0;tick<=left.End();++tick)
+            {
+                left.Clock=right.Clock=float(tick);
+                const auto a=left.Picture().Players[0],b=right.Picture().Players[0];
+                const float x=b.X+second.x-a.X-first.x,z=b.Z+second.z-a.Z-first.z;
+                const float space=-std::cos(angle)*x+std::sin(angle)*z;
+                Check(space>=2.16f && left.PairScale()>=1.f && left.PairScale()<1.6f &&
+                      (left.Lane(0)-first).Length()<.0001f && (left.Lane(1)-second).Length()<.0001f,
+                      "separate moving players with fixed court offsets in all four views");
+            }
+        }
+    }
     for (int player=0;player<TourSize;++player)
     for (int index=0;index<StrokeStudio::Count;++index)
     {

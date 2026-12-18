@@ -1,11 +1,150 @@
 #include "HarbourGameMode.h"
 #include "HarbourCourt.h"
 #include "MatchFootage.h"
+#include "FinishControls.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #endif
+
+// Exercise the menu entry, all six rallies, both courtside cameras and
+// both sizes of overlay. Contact selection goes through the same clock
+// and timeline controls available during an interactive session.
+void AHarbourGameMode::RunWatchTest(int32 Frame)
+{
+    constexpr int32 Hold=9,Views=8;
+    constexpr int32 Shots[]={7,7,4,4,7,7};
+    static_assert(UE_ARRAY_COUNT(Shots)==Harbour::WatchPoints::Count);
+    const int32 Point=Frame/(Hold*Views),Angle=(Frame/Hold)%Views;
+    const bool Prior=bNight;
+    const auto Step=[&](Harbour::Controls Keys)
+    {
+        Exhibition.Update(Tennis,Keys,0,bNight);
+    };
+    if (Point==Harbour::WatchPoints::Count)
+    {
+        Harbour::Controls Exit;
+        Exit.Watch=true;
+        Step(Exit);
+        if (bNight!=Prior) LightArena();
+        Present(0);
+        const bool Good=Tennis.Lobby && !Tennis.Viewing.Active() && !Tennis.Game.Hits;
+        UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BROADCAST %s"),Good?TEXT("PASS"):TEXT("FAIL"));
+        FinishDiagnostics(Good,TEXT("BROADCAST"));
+        return;
+    }
+    if (Angle>=3 && Frame%Hold==0)
+    {
+        using Stage=Harbour::PointView::Finish;
+        const auto& Screen=Tennis.Viewing;
+        bool Valid=false;
+        if (Angle==3)
+        {
+            Harbour::Controls Play;
+            Play.Accept=true;
+            Step(Play);
+            Valid=Screen.Stage==Stage::Ready && Tennis.Game.Receiver==0;
+        }
+        else if (Angle==4)
+        {
+            // Queue real keyboard input, including the change from
+            // running to aiming. The winner is decided by the live game.
+            for (int32 I=0;I<225 && Screen.FirstSpeed==0;++I)
+            {
+                const auto Input=Harbour::FinishControls::At(Point,I);
+                Exhibition.Update(Tennis,Input,Harbour::Session::Step,bNight);
+            }
+            Valid=Screen.FirstSpeed>0 && Tennis.Game.Hits==Screen.StartHit+1;
+        }
+        else if (Angle==5)
+        {
+            for (int32 I=0;I<900 && (Screen.Live() || Screen.EndTime<.9f);++I)
+                Exhibition.Update(Tennis,{},Harbour::Session::Step,bNight);
+            Valid=Screen.Stage==Stage::Result && Screen.CanCompare && Screen.Complete(Point) && Screen.Wins()==Point+1;
+        }
+        else
+        {
+            Harbour::Controls See;
+            if (Angle==6) See.CompareShot=true;
+            else
+            {
+                See.Trace=true;
+                See.Camera=true;
+                See.FrameStep=-18;
+            }
+            Step(See);
+            const auto& Lab=Tennis.Studio;
+            Valid=Tennis.Comparing() && Lab.Measured() && Tennis.Partner.Measured() &&
+                Lab.Seconds()==Tennis.Partner.Seconds() && Lab.Trace==(Angle==7) &&
+                Lab.Clock==Lab.Impact+(Angle==7 ? -18 : 0) && FMath::Abs(Lab.Speed-Screen.FirstSpeed)<.1f;
+        }
+        if (!Valid)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_BROADCAST play finish %d failed at %d"),Point,Angle);
+            FinishDiagnostics(false,TEXT("BROADCAST"));
+            return;
+        }
+        Tennis.PointerBar=Angle!=4;
+        Tennis.ReplaySeek=true;
+    }
+    else if (Frame%Hold==0)
+    {
+        if (Angle==0)
+        {
+            Harbour::Controls Choose;
+            if (Point==0)
+            {
+                Tennis.Lobby=true;
+                Tennis.Load(391);
+                Choose.Watch=true;
+            }
+            else
+            {
+                Harbour::Controls Return;
+                Return.Back=true;
+                if (Tennis.Studio.Active()) Step(Return);
+                Step(Return);
+                Choose.Row=1;
+            }
+            Step(Choose);
+        }
+        if (bNight!=Prior) LightArena();
+        const auto& Screen=Tennis.Viewing;
+        const int32 Subject=Angle==0 ? Point%3 : Angle+2;
+        for (int32 Spin=0;Spin<5 && Screen.Angle!=Subject;++Spin)
+        {
+            Harbour::Controls Camera;
+            Camera.Camera=true;
+            Step(Camera);
+        }
+        if (Angle==0)
+        {
+            Harbour::Controls Hit;
+            Hit.NextHit=true;
+            for (int i=0;i<Shots[Point];++i) Step(Hit);
+        }
+        Harbour::Controls Mark;
+        Mark.Panels=Screen.Hidden!=(Angle==2);
+        if (Angle==2) Mark.FrameStep=10;
+        Step(Mark);
+        Tennis.PointerBar=Angle!=2;
+        Tennis.ReplaySeek=true;
+        if (!Screen.Active() || Screen.Angle!=Subject || !Screen.Paused || Screen.Index!=Point ||
+            Tennis.Game.Hits!=Shots[Point])
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_BROADCAST point %d has %d hits"),Point,Tennis.Game.Hits);
+            FinishDiagnostics(false,TEXT("BROADCAST"));
+            return;
+        }
+    }
+    else Tennis.ReplaySeek=false;
+    Present(1.f/60);
+    if (Frame%Hold==Hold-3)
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/
+            FString::Printf(TEXT("Watch%02d_%d.png"),Point,Angle),true,false);
+    ++BroadcastFrame;
+}
 
 // This check drives real rallies into the automatic director. The manual
 // replay and the score check after the cut use the exact same live session.
@@ -18,9 +157,13 @@ void AHarbourGameMode::RunBroadcastTest()
     const int32 Frame=BroadcastFrame%Period;
     if (Clip>=int32(UE_ARRAY_COUNT(Cuts)))
     {
-        const bool Good=ReplayContacts==UE_ARRAY_COUNT(Cuts) && bCheckedLine;
-        UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BROADCAST %s"),Good?TEXT("PASS"):TEXT("FAIL"));
-        FinishDiagnostics(Good,TEXT("BROADCAST"));
+        if (ReplayContacts!=UE_ARRAY_COUNT(Cuts) || !bCheckedLine)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_BROADCAST %d contacts, line %d"),ReplayContacts,int(bCheckedLine));
+            FinishDiagnostics(false,TEXT("BROADCAST"));
+            return;
+        }
+        RunWatchTest(BroadcastFrame-Period*int32(UE_ARRAY_COUNT(Cuts)));
         return;
     }
     const auto& Scene=Harbour::FilmCuts[Cuts[Clip]];

@@ -13,7 +13,7 @@ struct Moment
     CourtMotion Response;
     bool Visible;
     int Server,Hits;
-    float ServeSpeed;
+    float ServeSpeed,Attention;
     struct Contact
     {
         int Hitter=-1;
@@ -24,7 +24,8 @@ struct Moment
     Contact Note{};
     explicit Moment(const Rally& g)
         : Players{g.Players[0],g.Players[1]},Ball(g.ball),Response(g.Response),
-          Visible(g.BallVisible()),Server(g.Server),Hits(g.Hits),ServeSpeed(g.ServeSpeed) {}
+          Visible(g.BallVisible()),Server(g.Server),Hits(g.Hits),ServeSpeed(g.ServeSpeed),
+          Attention(g.Pulse.Attention) {}
 
     // Fill the time between adjacent physics steps for high refresh monitors
     // and slow motion. Keep discontinuities such as a serve reset and a line
@@ -35,6 +36,7 @@ struct Moment
         if (t<=0) return a;
         auto mix=[t](float from,float to){return from+(to-from)*t;};
         Moment out=a;
+        out.Attention=mix(a.Attention,b.Attention);
         for (int i=0;i<2;++i)
         {
             auto& p=out.Players[i];
@@ -53,9 +55,13 @@ struct Moment
             p.Run=mix(p.Run,next.Run);
             p.Alert=mix(p.Alert,next.Alert);
             p.Pivot=mix(p.Pivot,next.Pivot);
+            p.Steps.Blend(next.Steps,t);
+            p.Trunk=TorsoGuide::Blend(p.Trunk,next.Trunk,t);
             if (p.SplitClock<next.SplitClock) p.SplitClock=mix(p.SplitClock,next.SplitClock);
+            if (p.SplitAge<next.SplitAge) p.SplitAge=mix(p.SplitAge,next.SplitAge);
             p.HighPose=mix(p.HighPose,next.HighPose);
             p.VolleyPose=mix(p.VolleyPose,next.VolleyPose);
+            p.Effort=mix(p.Effort,next.Effort);
             p.RestTime=mix(p.RestTime,next.RestTime);
             p.Stride=std::fmod(mix(p.Stride,next.Stride+float(next.Stride+.5f<p.Stride)),1.f);
             if (p.Motion>=0 && p.Motion==next.Motion)

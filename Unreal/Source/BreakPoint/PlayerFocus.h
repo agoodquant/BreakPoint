@@ -104,7 +104,8 @@ struct PlayerFocus
         if (after.Rest>0 && !portrait)
         {
             yaw+=(.18f*std::sin(2.3f*after.Time)-yaw)*after.Rest;
-            pitch+=(.051f-pitch)*after.Rest+.32f*after.Loss-.094f*after.Win;
+            pitch+=(.051f-pitch)*after.Rest+.32f*after.Loss-.094f*after.Win+
+                   .103f*after.Exhale+.134f*after.Snap;
         }
         const float drive=player.Motion>=0?1-Ease(.07f,.48f,std::abs(player.MotionTime)):0;
         const float coil=std::atan2(pose.bone[1].front.x,pose.bone[1].front.z);
@@ -127,13 +128,14 @@ struct PlayerFocus
         const float close=watching ? (1-after.Rest)/std::max(.32f,delta.Length()) : .0833f;
         Vergence=move(Vergence,close,20.f);
         const float tension=portrait?.032f+.026f*std::sin(1.42f*clock):
-            .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win;
+            .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win+.047f*player.Effort;
         Squint=move(Squint,tension,10.f);
         LidFollow=move(LidFollow,std::clamp(-EyesY,-.28f,.17f),19.f);
         const float inhale=.5f+.5f*std::sin(clock*2.31f+.17f*std::sin(.78f*clock));
-        Breath=move(Breath,(.34f+.34f*inhale+.32f*after.Rest)*(1-.72f*drive),6.f);
+        const float effort=portrait ? 0.f : player.Effort;
+        Breath=move(Breath,std::min(1.f,.34f+.34f*inhale+.32f*after.Rest+.22f*effort)*(1-.72f*drive),6.f);
         Reaction=move(Reaction,after.Win-after.Loss,9.5f);
-        Exertion=move(Exertion,std::max(drive,after.Win*.63f),11.f);
+        Exertion=move(Exertion,std::max({drive,after.Win*.63f,.54f*effort}),11.f);
         Perspiration=std::clamp(.14f+player.Fatigue*1.64f,.14f,1.f);
         pose.bone[3]=Frame::Torso(Yaw,Pitch);
         Initialized=true;

@@ -102,7 +102,8 @@ void AHarbourHUD::DrawHUD()
     if (Screen.S<=0) return;
     if (!Mode->HasCourt()) { Screen.Banner(TEXT("Check the installation of the court and players.")); return; }
     const auto& Play=Screen.Play;
-    if (Play.ConfirmExit) Screen.Exit();
+    if (Play.Viewing.Active()) Screen.Spectate();
+    else if (Play.ConfirmExit) Screen.Exit();
     else if (Play.ShowingDraw()) Screen.CupDraw();
     else if (Play.Options.Shown) Screen.Configure();
     else if (Play.Stats) Screen.Stats();
@@ -114,7 +115,7 @@ void AHarbourHUD::DrawHUD()
     else if (Play.History.Active()) Screen.Replay();
     else Screen.Match();
     if (Play.SaveError) Screen.Banner(TEXT("Cup save failed. Keep the game open and check disk space."));
-    if (Play.Options[Harbour::Preferences::Counter] && !Play.Lobby &&
+    if (Play.Options[Harbour::Preferences::Counter] && !Play.Lobby && !Play.Viewing.Active() &&
         !Play.Options.Shown && !Play.ShowingDraw() && !Play.Introducing() && !Play.History.Active() && !Play.Help && !Play.Stats)
         Screen.Type(FString::Printf(TEXT("%.0f fps"),Mode->FrameRate()),Screen.W-89,111,11,Screen.White);
 }

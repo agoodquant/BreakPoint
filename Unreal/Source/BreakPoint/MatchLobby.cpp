@@ -80,6 +80,7 @@ void FMatchCanvas::Lobby()
     Button(Action::Fullscreen,TEXT("F11   FULLSCREEN"),10);
     Button(Action::Quit,TEXT("QUIT GAME"),10);
     Button(Action::Studio,TEXT("F4    STROKES"),11);
+    Button(Action::Watch,TEXT("F6    WATCH POINTS"),11);
     Button(Action::Roster,TEXT("F3    PLAYERS"),11);
     Button(Action::Configure,TEXT("F2   SETTINGS"),11);
     Spotlight();

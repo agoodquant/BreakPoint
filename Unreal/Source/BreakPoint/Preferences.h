@@ -9,8 +9,8 @@ namespace Harbour
 struct Preferences
 {
     enum Row { Quality, Smoothing, FrameLimit, Details, Guides, Introductions, Effects, Crowd, Counter, Highlights, Count };
-    inline static constexpr int Limits[]={3,2,4,3,3,2,11,11,2,3};
-    static constexpr int Defaults[]={1,1,1,0,1,1,9,8,0,1};
+    inline static constexpr int Limits[]={3,2,6,3,3,2,11,11,2,3};
+    static constexpr int Defaults[]={1,1,0,0,1,1,9,8,0,1};
     std::array<int,Count> Values{};
     int Selection{};
     bool Shown=false;
@@ -31,8 +31,16 @@ struct Preferences
     }
     int MaxFPS() const
     {
-        const int rates[]={60,90,120,0};
+        // Preserve the first four indices in existing player saves.
+        constexpr int rates[]={60,90,120,0,30,45};
+        static_assert(std::size(rates)==Limits[FrameLimit]);
         return rates[Values[FrameLimit]];
+    }
+    int DisplayLimit(bool focused,bool menu) const
+    {
+        if (!focused) return 15;
+        const int limit=MaxFPS();
+        return menu && (!limit || limit>45) ? 45 : limit;
     }
     float Resolution(int width,int height) const
     {

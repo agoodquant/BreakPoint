@@ -121,6 +121,10 @@ struct SwingArc
         Vec line=target-shoulder;
         Vec radial=line.Unit();
         float side=fore?1.f:-1.f;
+        // With the ball trapped under the hitting shoulder the player
+        // has room for a short punch, even with an early unit turn.
+        const float jam=high || p.Volley ? 0.f : 1-Ease(.126f,.489f,side*target.x);
+        speed*=1-.298f*jam;
         // The drive and the topspin forehand still accelerate forward.
         // Alter the swing plane while preserving the meeting point.
         float brush=lift?.749f:p.Slice?-.293f:fore?.239f:.314f;
@@ -203,6 +207,7 @@ struct SwingArc
         // excursion still preserves the centre and speed at impact.
         if (time<0) limit*=technique.TakeBack(p);
         else if (full>0) limit+=full*((one?1.76f:fore?2.016f:1.798f)-limit);
+        limit*=1-.39f*jam;
         float angle=limit*std::tanh(time*speed/(radius*limit));
         const Vec impactAxis=shaft;
         // The elbow extends through the strike as the strings rise.

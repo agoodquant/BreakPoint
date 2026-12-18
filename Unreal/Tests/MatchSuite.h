@@ -18,6 +18,8 @@
 #include "../Source/BreakPoint/MatchSamples.h"
 #include "../Source/BreakPoint/BallCover.h"
 #include "../Source/BreakPoint/MatchFootage.h"
+#include "../Source/BreakPoint/WatchPoints.h"
+#include "../Source/BreakPoint/FinishControls.h"
 #include "../Source/BreakPoint/MatchPilot.h"
 #include "../Source/BreakPoint/CourtsideLens.h"
 #include "../Source/BreakPoint/BaselineLens.h"
@@ -514,6 +516,8 @@ void CheckGait(const Rig& rig)
 
 #include "TechniqueTest.h"
 #include "StrokeViewerTest.h"
+#include "PursuitTest.h"
+#include "WatchPointsTest.h"
 
 #include "ReplayStrokeTest.h"
 
@@ -580,6 +584,10 @@ void CheckMotion()
     CheckMatchPaths(athlete.rig);
     CheckKineticChain(athlete.rig);
     CheckStrokeViewer(athlete.rig);
+    CheckPursuit(athlete.rig);
+    CheckPulse();
+    CheckCourtCoverage();
+    CheckWatchPoints(athlete.rig);
     FitUpperLegs(athlete.parts.front());
     for (const auto& v:athlete.parts.front().vertices)
     {
@@ -694,14 +702,16 @@ void CheckMotion()
 
 void CheckSession()
 {
-    for (const auto& clip:FilmCuts)
+    const auto checkClip=[](const MatchCut& clip)
     {
         MatchCut::Range window;
         Check(clip.Locate(window),"broadcast contact exists in the simulated rally");
         if (clip.Contact)
             Check(window.Player>=0 && window.Player<2 && window.LastTick>window.FirstTick,
-                  "camera has an active player around contact");
-    }
+                    "camera has an active player around contact");
+    };
+    for (const auto& clip:FilmCuts) checkClip(clip);
+    for (const auto& clip:PressureCuts) checkClip(clip);
     Session s;
     Controls k;
     k.Row=Settings::Court;
@@ -1349,6 +1359,15 @@ void CheckSave()
     bool night=true;
     Check(PlayerRecords::Decode(fresh,night,data) && PlayerRecords::Encode(fresh,night)==data,"local record round trip");
     Check(fresh.Options.Resolution(3840,2160)==100.f && fresh.Options.MaxFPS()==120,"native resolution settings");
+    Check(Preferences{}.MaxFPS()==60,"start a new player with the 60 fps cap");
+    for (int cap:{60,90,120,0,30,45})
+    {
+        Preferences rate;
+        for (int k=0;k<Preferences::Limits[Preferences::FrameLimit] && rate.MaxFPS()!=cap;++k)
+            rate.Change(0,1,Preferences::FrameLimit);
+        Check(rate.DisplayLimit(true,false)==cap && rate.DisplayLimit(false,false)==15 &&
+              rate.DisplayLimit(true,true)==(cap==30 ? 30 : 45),"match, menu and background frame caps");
+    }
     auto v2=data;
     v2[0]=2;
     Session prior;

@@ -1,6 +1,7 @@
 #pragma once
 #include "Review.h"
 #include "RacketTrack.h"
+#include "StudioRun.h"
 
 namespace Harbour
 {
@@ -17,6 +18,7 @@ public:
         Stroke Kind;
         int Wing; // 0 service, 1 forehand, 2 backhand, 3/4 volley, 5 overhead
         float Width,Height,Depth;
+        Route Path=Route::Set;
     };
     static constexpr Exercise Shots[]={
         {"Flat forehand",Stroke::Drive,1,.926f,1.015f,.464f},
@@ -31,7 +33,11 @@ public:
         {"Kick serve",Stroke::Topspin,0,.17f,ServePath::HitHeight,.255f},
         {"Slice serve",Stroke::Slice,0,.17f,ServePath::HitHeight,.255f},
         {"Kick and slice",Stroke::KickSlice,0,.17f,ServePath::HitHeight,.255f},
-        {"Overhead",Stroke::Drive,5,.42f,2.49f,.415f}
+        {"Overhead",Stroke::Drive,5,.42f,2.49f,.415f},
+        {"Running forehand",Stroke::Topspin,1,1.117f,.841f,.44f,Route::Wide},
+        {"Wide backhand",Stroke::Drive,2,.974f,.793f,.393f,Route::Wide},
+        {"Low volley",Stroke::Drive,3,.807f,.541f,.557f,Route::Close},
+        {"Serve return",Stroke::Drive,1,.983f,.874f,.462f,Route::Receive}
     };
     static constexpr int Count=int(sizeof(Shots)/sizeof(Shots[0]));
 
@@ -41,29 +47,55 @@ public:
     bool Paused=false,Trace=false,Hidden=false;
     ReplayLens Lens;
     bool Active() const {return !Frames.empty();}
-    void Close() {Frames.clear();Measures.clear();Hidden=false;}
-    const Exercise& Shot() const {return Shots[Index];}
+    void Close() {Frames.clear();Measures.clear();Hidden=false;Recorded={};}
+    const Exercise& Shot() const {return Recorded.Name ? Recorded : Shots[Index];}
     float Wing() const
     {
-        const auto& p=Frames.front().Players[0];
+        const auto& p=Frames[Recorded.Name ? Impact : 0].Players[0];
         return p.Hand*(p.Motion==2 ? -1.f : 1.f);
     }
 
-    float Direction() const
+    static constexpr float Views[]={-.54f,1.457f,2.925f,.10f};
+    float Direction() const {return Wing()*Views[Camera];}
+
+    // Work out one camera and two fixed court offsets per view. With
+    // opposite hands the runners may start almost three metres closer
+    // than at contact. Moving the lanes every tick would slide the shoes.
+    void Align(const StrokeStudio& companion)
     {
-        constexpr float views[]={-.54f,1.457f,2.925f,.10f};
-        return Wing()*views[Camera];
+        const float normal=Shot().Wing==0 || Shot().Wing==5 ? 3.58f : 3.11f;
+        const size_t count=std::min(Frames.size(),companion.Frames.size());
+        for (int c=0;c<4;++c)
+        {
+            const float angle=Wing()*Views[c];
+            const float cosine=std::cos(angle),sine=std::sin(angle);
+            float inward=0,outward=0,depth=0;
+            for (size_t tick=0;tick<count;++tick)
+            {
+                const auto& a=Frames[tick].Players[0];
+                const auto& b=companion.Frames[tick].Players[0];
+                const float x=b.X-a.X,z=b.Z-a.Z;
+                const float across=-cosine*x+sine*z;
+                inward=std::max(inward,-across);
+                outward=std::max(outward,across);
+                depth=std::max(depth,std::abs(cosine*z+sine*x));
+            }
+            const float separation=std::max(normal,2.17f+inward);
+            Lanes[c].Side=Vec{-cosine,0,sine}*(separation*.5f);
+            // A wider run needs headroom, as does a route towards the
+            // lens. Keep the scale fixed through contact and on seeks.
+            Lanes[c].Scale=1.f+.142f*(separation+outward-normal)+.061f*depth;
+        }
     }
+
+    float PairScale() const {return Lanes[Camera].Scale;}
 
     // Both feeds face the same end. Translate the completed players and
     // trajectories together on a cut, keeping the foot anchors fixed as
     // the viewer orbits. The two timelines never share a ball response.
     Vec Lane(int slot) const
     {
-        const float side=slot==0 ? -1.f : 1.f;
-        const float gap=Shot().Wing==0 || Shot().Wing==5 ? 1.79f : 1.555f;
-        const float angle=Direction();
-        return Vec{-std::cos(angle),0,std::sin(angle)}*(side*gap);
+        return Lanes[Camera].Side*(slot==0 ? -1.f : 1.f);
     }
 
     // Move one solved feed into its viewing lane. The foot anchors use
@@ -120,13 +152,13 @@ public:
     // The feed starts on the hitter's side of the net. Find the incoming
     // vertical velocity that yields the desired contact height. Translation
     // in the court plane preserves the entire solved trajectory.
-    static BallMotion Feed(const Player& p,int count,int surface)
+    static BallMotion Feed(const Player& p,int count,int surface,Route path=Route::Set)
     {
         const bool air=p.Volley || p.Overhead;
         BallMotion feed;
         feed.Y=p.Overhead ? 4.21f : p.Volley ? 1.72f : 1.385f;
         feed.Vx=.938f*p.Hand;
-        feed.Vz=p.Overhead ? -9.8f : -16.98f;
+        feed.Vz=p.Overhead ? -9.8f : path==Route::Receive ? -27.2f : -16.98f;
         feed.Wx=-(p.Overhead?210.f:1580.f)*BallMotion::Rpm;
         float lo=air ? -10.f : 0.f,hi=air ? 8.f : 8.61f;
         BallMotion arrival;
@@ -152,8 +184,9 @@ public:
     static int Alternative(int at)
     {
         // Flat/spin, drive/slice, touch/cut, lob/spin, two volley
-        // wings, two pairs of serves, then a smash and a first serve.
-        constexpr int pairs[]={1,0,3,2,3,1,7,6,9,8,11,10,8};
+        // wings, two pairs of serves, a smash and a first serve, then
+        // moving strokes against the equivalent planted strokes.
+        constexpr int pairs[]={1,0,3,2,3,1,7,6,9,8,11,10,8,1,2,6,0};
         static_assert(sizeof(pairs)/sizeof(pairs[0])==Count);
         return pairs[Wrap(at)];
     }
@@ -175,8 +208,53 @@ public:
         return serve ? ServePath::Duration(p.Delivery) : p.Volley ? .319f : .56f;
     }
 
+    // Import a solved reply without feeding another ball or running the IK
+    // a second time. Offset is constant throughout both recordings so a
+    // planted foot stays in place. Every timing sample is a match tick.
+    void LoadReply(std::vector<Moment> frames,int hit,Vec offset,const Rig* rig)
+    {
+        Close();
+        Frames=std::move(frames);
+        Impact=hit;
+        const auto& strike=Frames[Impact];
+        const auto& p=strike.Players[0];
+        const int wing=p.Overhead ? 5 : p.Motion+(p.Volley ? 2 : 0);
+        const char* label=strike.Note.Blocked ? "Block" : p.Overhead ? "Overhead" :
+            p.Swing==Stroke::Drop ? "Drop shot" : p.Swing==Stroke::Lob ? "Lob" :
+            p.Volley ? "Volley" : p.Swing==Stroke::Slice ? "Slice" :
+            p.Swing==Stroke::Topspin ? "Topspin" : "Drive";
+        Recorded={label,p.Swing,wing,p.HitWidth,p.HitHeight,p.HitDepth};
+        const auto& ball=strike.Ball;
+        Speed=3.6f*BallMotion::Length(ball.Vx,ball.Vy,ball.Vz);
+        Rotation=BallMotion::Length(ball.Wx,ball.Wy,ball.Wz)/BallMotion::Rpm;
+        Bounce=-1;
+        PlayerFocus eyes;
+        if (rig) Measures.reserve(Frames.size());
+        for (int i=0;i<=End();++i)
+        {
+            auto& frame=Frames[i];
+            Translate(frame,offset);
+            if (i<Impact && frame.Response.Landing.Age==0 && frame.Response.Landing.Judged) Bounce=i;
+            if (!rig) continue;
+            const auto& player=frame.Players[0];
+            Pose pose;
+            pose.Sample(*rig,player);
+            const auto& target=frame.Ball;
+            eyes.Track(player,pose,{target.X,target.Y,target.Z},true,false,false,i*Step,Step);
+            Measures.push_back(Measurement::From(player,pose));
+            Measures.back().Look=eyes;
+        }
+        Camera=0;
+        Lens={};
+        Trace=false;
+        SpeedIndex=1;
+        Contact();
+    }
+    const Moment& Reply() const {return Frames[Impact];}
+
     void Prepare(int id,int other,int surface,int choice,const Rig* skeleton,int companion=-1)
     {
+        Recorded={};
         Index=Wrap(choice);
         const auto& shot=Shot();
         Rally stage;
@@ -208,13 +286,15 @@ public:
         Measures.clear();
         if (skeleton) Measures.reserve(last+1);
         PlayerFocus eyes;
-        if (!serve) stage.ball=Feed(p,Impact,surface);
+        const float mark=p.Z;
+        if (!serve) stage.ball=Feed(p,Impact,surface,shot.Path);
         for (int i=0;i<=last;++i)
         {
             const float seconds=(i-Impact)*Step;
             p.SwingTime=seconds;
             p.MotionTime=std::clamp(seconds/(seconds<0?lead:p.FollowTime()),-1.f,1.f);
             p.ServingStance=serve && seconds<0;
+            StudioRun::Move(p,shot.Path,surface,seconds,mark,Step);
             if (serve && i<=Impact)
             {
                 const auto ball=ServePath::At(p.Delivery,p.MotionTime+1,p.Scale());
@@ -270,7 +350,10 @@ public:
     }
 
 private:
+    struct PairFrame {Vec Side{};float Scale=1.f;};
+    PairFrame Lanes[4]{};
     std::vector<Moment> Frames;
+    Exercise Recorded{};
     void Strike(Rally& g,const Player& p,bool serve)
     {
         const Situation play{p,g.Players[1],{p.Swing,.27f},2,g.Surface,1,serve,false,false,false,false};

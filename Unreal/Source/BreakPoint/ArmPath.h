@@ -53,10 +53,13 @@ struct ArmPath
         if (y>=floor+softness || std::abs(seconds)<.00001f) return;
         const float gap=floor-y;
         const float rise=gap>=softness ? gap : (gap+softness)*(gap+softness)/(4*softness);
-        const float palm=.37f*rise;
+        // At the bottom of a low pickup the shaft can be vertical.
+        // Raise the hand there. Tilting a vertical racket towards an
+        // ill-defined azimuth flips the hoop between adjacent frames.
+        Vec level{shaft.x,0,shaft.z};
+        const float palm=(1-.63f*Ease(.035f,.60f,level.Length()))*rise;
         grip.y+=palm;
         const float tilt=std::clamp(shaft.y+(rise-palm)/RacketGeometry::Centre,-1.f,1.f);
-        Vec level{shaft.x,0,shaft.z};
         if (level.Dot(level)<1.e-7f) level={0,0,1};
         shaft=level.Unit()*std::sqrt(1-tilt*tilt)+Vec{0,tilt,0};
     }

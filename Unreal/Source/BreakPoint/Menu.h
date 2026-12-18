@@ -5,7 +5,7 @@ namespace Harbour
 {
 // Only the frontmost panel registers buttons. Coordinates are in the same
 // logical units for the canvas and the viewport pointer, including ultrawide.
-enum class MenuAction { None, Options, Accept, Back, Help, Lighting, Fullscreen, Audio, Pause, Replay, Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward, ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter, NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot, Trace, Panels, Compare, CompareShot, Count };
+enum class MenuAction { None, Options, Accept, Back, Help, Lighting, Fullscreen, Audio, Pause, Replay, Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward, ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter, NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot, Trace, Panels, Compare, CompareShot, Watch, Count };
 
 struct MenuRect
 {
@@ -51,6 +51,7 @@ struct MenuTarget
         switch (Action)
         {
         case MenuAction::Studio: keys.Studio=true; break;
+        case MenuAction::Watch: keys.Watch=true; break;
         case MenuAction::Trace: keys.Trace=true; break;
         case MenuAction::Compare: keys.SwitchPlayer=true; break;
         case MenuAction::CompareShot: keys.CompareShot=true; break;
@@ -116,6 +117,47 @@ public:
         if (Scale<=0) return;
         LocalMatch=play.Game.Local;
         auto put=[this](Action id,MenuRect area){ buttons[int(id)]=area; };
+        if (play.Viewing.Active() && !play.Studio.Active())
+        {
+            const float left=(W-1360)*.5f,y=H-65;
+            if (play.Viewing.Hidden)
+            {
+                if (play.PointerBar) put(Action::Panels,{W-218,y,182,47});
+                return;
+            }
+            const auto& view=play.Viewing;
+            if (view.Trying())
+            {
+                if (view.Live() && !play.PointerBar) return;
+                const float start=W*.5f-495;
+                const bool result=view.Stage==PointView::Finish::Result;
+                const bool next=result || view.Stage==PointView::Finish::Pause;
+                if (result && view.CanCompare) put(Action::CompareShot,{34,289,321,47});
+                put(Action::Back,{start,y,154,47});
+                if (!result) put(Action::Restart,{start+162,y,133,47});
+                put(view.Live() ? Action::Pause : Action::Accept,{start+(result?162.f:303.f),y,result?294.f:153.f,47});
+                if (next) put(Action::NextHit,{start+464,y,142,47});
+                put(Action::Camera,{start+614,y,142,47});
+                put(Action::Audio,{start+764,y,101,47});
+                put(Action::Panels,{start+873,y,117,47});
+                return;
+            }
+            if (!play.PointerBar && !view.Paused) return;
+            put(Action::Accept,{34,146,239,43});
+            put(Action::Timeline,{left,y-35,1360,31});
+            put(Action::Back,{left,y,123,47});
+            put(Action::PriorShot,{left+131,y,119,47});
+            put(Action::FollowingShot,{left+258,y,116,47});
+            put(Action::FrameBack,{left+397,y,54,47});
+            put(Action::Pause,{left+459,y,127,47});
+            put(Action::FrameForward,{left+594,y,54,47});
+            put(Action::Rate,{left+656,y,105,47});
+            put(Action::NextHit,{left+769,y,154,47});
+            put(Action::Camera,{left+945,y,181,47});
+            put(Action::Audio,{left+1134,y,101,47});
+            put(Action::Panels,{left+1243,y,117,47});
+            return;
+        }
         if (play.ConfirmExit)
         {
             put(Action::Back,{W/2-225,H/2+21,214,56});
@@ -133,12 +175,20 @@ public:
             put(Action::Panels,{left+1032,38,149,49});
             put(Action::Back,{left,38,143,49});
             put(Action::Trace,{left+151,38,172,49});
-            put(Action::Compare,{left+331,38,191,49});
-            put(Action::CompareShot,{left+530,38,168,49});
+            if (play.Viewing.Active())
+            {
+                put(Action::Restart,{left+331,38,191,49});
+                put(Action::Audio,{left+530,38,168,49});
+            }
+            else
+            {
+                put(Action::Compare,{left+331,38,191,49});
+                put(Action::CompareShot,{left+530,38,168,49});
+                put(Action::PriorShot,{left,base,59,53});
+                put(Action::FollowingShot,{left+324,base,59,53});
+            }
             put(Action::ResetView,{left+1189,38,151,49});
             put(Action::Timeline,{left,base-45,1340,36});
-            put(Action::PriorShot,{left,base,59,53});
-            put(Action::FollowingShot,{left+324,base,59,53});
             put(Action::FrameBack,{left+424,base,63,53});
             put(Action::Pause,{left+495,base,144,53});
             put(Action::FrameForward,{left+647,base,63,53});
@@ -195,6 +245,7 @@ public:
             }
             put(Action::Roster,{W-787,41,180,51});
             put(Action::Studio,{W-787,101,180,51});
+            put(Action::Watch,{W-787,161,180,51});
             put(Action::Configure,{W-232,41,176,51});
             if (play.HasSavedCup()) put(Action::ResumeCup,{W-588,106,532,56});
             put(Action::Lighting,{x,y+133,492,43});

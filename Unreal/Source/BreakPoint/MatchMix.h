@@ -45,8 +45,10 @@ struct MatchMix
             const int volume=play.Options[crowd?Preferences::Crowd:Preferences::Effects];
             if (volume>0) emit(Cue{sound,gain*volume*.1f,pitch,pan,variant,events.BounceForce});
         };
+        const bool navigating=play.Lobby || play.Paused || play.Options.Shown || play.Stats ||
+            (play.Viewing.Active() && !play.Viewing.Trying()) || play.History.Active();
         if (keys.Accept || keys.Restart) add(Effect::Start,.17f);
-        else if (keys.Row || keys.Adjust || keys.Camera || keys.Sound || keys.Lighting ||
+        else if ((navigating && (keys.Row || keys.Adjust)) || keys.Camera || keys.Sound || keys.Lighting ||
                  keys.Configure || keys.Defaults || keys.Help || keys.Review || keys.NextHit || keys.Pause || keys.Back || keys.Stats)
             add(Effect::Choose,.13f);
         roomTime-=dt;
@@ -86,6 +88,8 @@ struct MatchMix
             const auto& p=g.Players[1-g.Receiver];
             float strength=std::clamp(events.Speed/164.f,.14f,1.f);
             court(Strike(g,events.Speed),.48f+.46f*strength,.92f+.1f*strength,p.X,p.Z);
+            if (events.Surprise>0 && !events.Point && !g.InPractice())
+                add(Effect::Hush,.042f+.061f*events.Surprise,1.14f-.078f*events.Surprise);
         }
         constexpr Effect move[]={Effect::Step,Effect::ClayStep,Effect::GrassStep};
         constexpr Effect stop[]={Effect::Brake,Effect::ClaySlide,Effect::GrassSlide};
@@ -105,13 +109,15 @@ struct MatchMix
             {
                 const float reach=p.Motion==0 ? 1.08f : (.48f+.52f*p.Preparation);
                 const float effort=p.Swing==Stroke::Drop ? .33f : p.Slice ? .71f : 1.f;
-                court(Effect::Air,.091f*reach*effort,.944f+.072f*reach,p.X,p.Z);
+                court(Effect::Air,(.091f+.025f*p.Steps.Load)*reach*effort,.944f+.072f*reach,p.X,p.Z);
             }
             if (events.Slide[i])
             {
                 float load=std::clamp((speed-3.8f)*.28f,0.f,1.f);
                 court(stop[surface],(surface?.14f:.066f)+.068f*load,(.92f+.115f*load)/p.Scale(),p.X,p.Z);
             }
+            else if (events.Split[i])
+                court(move[surface],.056f+.012f*g.Pulse.Attention,1.114f/p.Scale(),p.X,p.Z);
             else if (events.StepOn[i])
                 court(move[surface],.044f+speed*.0085f,(p.Stride>.5f?.97f:1.04f)/p.Scale(),p.X,p.Z);
         }
@@ -119,9 +125,9 @@ struct MatchMix
         {
             if (g.State==Phase::Finished) add(Effect::Ovation,.51f);
             else if (g.InPractice()) add(g.LastWinner==0 ? Effect::Start : Effect::Choose,.145f);
-            else if (g.Hits>=10) add(Effect::Ovation,.42f);
             else if (g.DoubleFault || (g.Fault && g.Hits<4)) add(Effect::Hush,.18f);
-            else add(Effect::Crowd,.21f+.016f*g.Hits);
+            else if (g.Pulse.Response>.641f) add(Effect::Ovation,.24f+.226f*g.Pulse.Response);
+            else add(Effect::Crowd,.196f+.224f*g.Pulse.Response);
         }
         else if (events.Fault) add(Effect::Hush,.106f);
     }

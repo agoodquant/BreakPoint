@@ -9,6 +9,7 @@ namespace Harbour
 struct CompactStroke
 {
     float Net{},Block{},Weight{},Side{},Open{},Finish{},Press{},Turn{};
+    float StepIn{},Stride{},Rear{},Dip{},Closing{};
     explicit CompactStroke(const Player& p,float phase)
     {
         if (p.Motion<=0) return;
@@ -24,6 +25,16 @@ struct CompactStroke
         Press=Ease(-.79f,-.05f,phase)*(1-Ease(.24f,.92f,phase));
         const float rotation=(roll?.96f:.727f)*Net+.36f*Block*(1-Net);
         Turn=Side*rotation*(Open-.82f*Finish);
+        if (Net<=0) return;
+        const float t=SwingArc::Seconds(p);
+        // The foot opposite the racket is still travelling at contact.
+        // Let the heel of the supporting leg come up as the toes arrive.
+        const float reach=Ease(-.129f,.082f,t);
+        Stride=reach*(1-Ease(.097f,.338f,t))*Open;
+        StepIn=4*reach*(1-reach)*Open;
+        Rear=Ease(-.04f,.12f,t)*(1-Ease(.128f,.343f,t))*Open;
+        Dip=(1-Ease(.36f,1.14f,p.HitHeight))*Open;
+        Closing=p.Steps.Forward;
     }
 
     void Step(Vec (&j)[18],float& hips,float& chest) const
@@ -34,12 +45,16 @@ struct CompactStroke
         const int lead=Side>0?6:9;
         const int trail=15-lead;
         const float strength=Press*Weight;
-        const float step=(.28f*Net+.095f*(1-Net))*strength;
-        j[lead].z+=step;
-        j[lead].y+=.053f*strength*(1-Press);
-        j[trail].z-=step*.33f;
+        const float step=(.317f+.061f*Closing)*Stride*Net+.095f*(1-Net)*strength;
+        const float carry=Net*Open;
+        // Remove the ready pose's forehand bias before stepping across.
+        j[lead].z+=step+(.018f-j[lead].z)*carry;
+        j[lead].y+=(.087f+.081f*StepIn-j[lead].y)*carry+.053f*strength*(1-Press)*(1-Net);
+        j[trail].z+=(-.086f-j[trail].z)*carry-step*.33f;
+        j[trail].y+=(.087f+(.069f+.088f*Closing)*Rear-j[trail].y)*carry;
         j[lead].x-=j[lead].x*.27f*strength;
-        const Vec shift{Side*.062f*strength,-.046f*strength,step*.39f};
+        const Vec shift{Side*(.062f*strength+.043f*carry),
+                        -.046f*strength-.063f*Dip*Net,step*.39f+.048f*carry};
         for (const int k:{0,1,2,3,10,12,13,15,16}) j[k]=j[k]+shift;
     }
 

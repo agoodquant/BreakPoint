@@ -12,6 +12,11 @@ bounce inspection and a shot map. Press **F3** for player selection or
 the viewer to trace the hand and strings, then **N** to freeze contact.
 Press **B** for two shots by the same athlete or **Tab** to compare
 the players in your lineup at the same instant in their swings.
+Press **F6** in setup to follow six complete points from five angles.
+Press **Enter** to play the finish yourself, then **R** to try another
+reply to the same ball. After making a return, press **B** on the result
+to see your shot alongside the original. The [movement guide](Unreal/MOVEMENT.md)
+includes the match and coaching references.
 
 In an extracted Windows build, open **BreakPoint.exe**. For the editor
 and source build see the [Unreal instructions](Unreal/README.md).

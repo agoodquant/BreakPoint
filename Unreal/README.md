@@ -25,6 +25,13 @@ on grass.
 Read the [control sheet](PLAY.txt) for spin, touch, local two-player controls,
 camera options, replay and the shot map.
 
+**F2** changes graphics and frame limits. On older laptops try
+**Performance**, **FXAA** and the 60 or 45 fps limit. Performance lowers
+the render resolution and uses simpler spectators in the first rows on
+wide camera shots. Close-ups keep the detailed crowd. New profiles start
+at 60 fps. The menus cap at 45 fps and an unfocused window at 15 fps.
+The ball and stroke simulation stays at 120 Hz.
+
 | Key | Rally | Serve |
 | --- | --- | --- |
 | H | Flatter drive | Flat |
@@ -38,6 +45,37 @@ Run in behind a deep ball for a volley. A high ball within reach becomes an
 overhead. Early preparation gives a fuller swing, while a late block can
 float short and invite a drive on the rise. A well-placed lob can beat an
 opponent committed to moving forward.
+
+## Watch points
+
+Click **Watch Points** or press **F6** in setup. The game plays six rallies
+with the usual ball physics and controllers. Switch with **W/S**. Press
+**C** for a different court view or to follow either player. In a follow
+view, drag to orbit, scroll to zoom and press **Home** to reset.
+
+Press **N** for the next contact, **Space** to resume and **V** to change
+speed. Drag the timeline or use **Left / Right** to step through a split
+step or a change of direction. Hold **Shift** to move six ticks at a time.
+**F5** hides the display. **Esc** or **F6** restores your original setup.
+
+### Play the finish
+
+Press **Enter** during any of the six points. The game rewinds or advances
+to a key shot, freezes on the opponent's strings and gives you the near
+player. Move or swing to start. Complete the point against the CPU.
+**R** restores the original ball and both players' momentum. **P** pauses
+or resumes. **N** in pause or results advances to another challenge.
+**Esc** returns to the same moment in the original recording. Wins count
+once per challenge until you close Watch Points. They do not affect cup
+or career records.
+
+The [movement guide](MOVEMENT.md) pairs moments from the matches and
+coaching sessions with things you can try in the game.
+
+After a return, press **B** on the result to see your first shot beside
+the original. Both freeze at contact. Step back to compare footwork or
+press **T** for hand and string paths. **R** goes straight back to the
+same incoming ball. **Esc** closes the comparison.
 
 ## Inspect a stroke
 
@@ -193,6 +231,17 @@ directory. The test runs have their own profiles.
 - `Tests/Movement.cmd` measures locomotion. `Tests/Spacing.cmd` checks input
   spacing. `Tests/Scout.cmd -profiles 2` compares tactics in seeded tiebreaks.
   `Tests/Scout.cmd -drills` evaluates keyboard timing across athletes and levels.
+- Run `.\Tools\BenchmarkWindows.ps1 -GameDirectory $game` on a current
+  Windows build to time a full rally after 60 warm-up frames. Results
+  include mean fps, the reciprocal of the mean time of the slowest 1% of
+  frames, frame time percentiles and a CSV in `Saved/Benchmarks`. The
+  default is 1920 by 1080 with Balanced and Temporal and a 60 fps cap.
+  Compare with `-Quality Performance -Smoothing FXAA -Limit 45`.
+  `-Limit 0` runs uncapped. Use `-Clip 32`, `36` or `39` for hard, clay
+  or grass. Each rendered frame runs two 120 Hz simulation steps. The
+  benchmark checks the actual viewport, preset and lower-tier geometry.
+  These offscreen timings exclude audio, screenshot writes and display
+  synchronisation. The screenshot suite uses its own 30 fps cap.
 - `Tools/CaptureWindows.ps1` and `Tools/assemble_film.py` capture and assemble
   footage from the packaged game. They use the match simulation and a
   separate recording directory. The default range of 0 to 15 includes
@@ -200,8 +249,13 @@ directory. The test runs have their own profiles.
   from the interactive viewer. Clips 16 to 19 cover the two forehands
   and both backhands. Clips 20 to 23 cover the serve, slice, volley and
   overhead. Use `-First 24 -Last 27` for synchronized comparison shots.
-  These pause at contact for a closer look. The audio uses the game's
-  sound effects and the same recording clock as the video.
+  Clips 28 to 31 pair moving shots with their ordinary equivalents.
+  Both sets of comparisons pause at impact. Clips 32 to 41 alternate
+  full points with slow replays of reaching shots, attacks and volleys.
+  The sound effects follow the same simulation clock as the video.
+  Use `-FrameFormat bmp` for uncompressed capture on fast storage. Allow
+  up to 8.3 MB per 1080p frame. PNG is the default. Both work with
+  `Tools/assemble_film.py` and use the same 44.1 kHz stereo track.
 
 ## Source map
 
@@ -213,10 +267,12 @@ directory. The test runs have their own profiles.
 | Human and CPU controllers | Tactics.h (`IPlayer`), Roster.h, NetPosition.h, ReceivingPosition.h |
 | Shot selection, timing and launch | Tactics.h, ShotIdentity.h, BallStrike.h, ContactAngle.h, ServePath.h, ServeReturn.h |
 | Ball, line calls and net | Flight.h, ImpactPrint.h, LineReview.h, CourtMotion.h |
-| Movement and contact | Rally.h, DepthKey.h, Interception.h, StrikeZone.h |
+| Movement and contact | Rally.h, DepthKey.h, Interception.h, StrikeZone.h, CourtCoverage.h |
+| Split step, running shots and recovery | ReadyStep.h, RunningStroke.h, FootworkState.h, TorsoGuide.h, RecoveryPose.h |
 | Animation | StrokePose.h, StrokeTiming.h, SwingArc.h, DeliveryPose.h, ServiceSwing.h, ServeAction.h, Locomotion.h |
 | Stroke techniques | ForehandDrive.h, BackhandDrive.h, ArmPath.h, FootPlant.h, StrikeZone.h |
-| Stroke viewer | StrokeStudio.h, StrokeViewer.cpp, ViewerDiagnostics.cpp |
+| Stroke viewer | StrokeStudio.h, StudioRun.h, StrokeViewer.cpp, ViewerDiagnostics.cpp |
+| Point viewer, playable finishes and atmosphere | WatchPoints.h, PointView.h, PlayFinish.h, ReplyStudy.h, MatchFootage.h, RallyPulse.h, MatchMix.h |
 | Swing measurements and replay | RacketTrack.h, ReplayStroke.h, StrokeReview.cpp |
 | Character presentation | HarbourFace.cpp, HarbourExpression.cpp, FittedStrands.cpp, CourtBody.h, MatchKit.h |
 | Venues and crowd | Stadium.cpp, VenueDesign.cpp, Grandstand.cpp, StandCast.cpp |

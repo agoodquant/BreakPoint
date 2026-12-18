@@ -136,10 +136,11 @@ struct Locomotion
                       Vec{0,.084f-.112f*swing,0},counter);
     }
 
-    Frame Shoe(int side,float angle,float pitch=0) const
+    Frame Shoe(int side,float angle,float pitch=0,float settle=0) const
     {
         const Step& foot=side<0?Left:Right;
-        return Frame::Torso(angle+(foot.Angle-angle)*Weight,pitch+(foot.Pitch-pitch)*Weight);
+        const float stride=Weight*(1-settle);
+        return Frame::Torso(angle+(foot.Angle-angle)*stride,pitch+(foot.Pitch-pitch)*stride);
     }
     Vec Knee(int side) const
     {

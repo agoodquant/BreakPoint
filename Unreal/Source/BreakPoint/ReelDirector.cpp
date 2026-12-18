@@ -16,11 +16,28 @@
 struct FHarbourReel
 {
     int32 Clip=0,Through=0,Stride=1,StudyFrames=0;
+    bool Bitmap=false,Timing=false;
+    // Only the benchmark samples wall time. Match steps stay deterministic
+    // and disk writes happen after the final sample.
+    TArray<int32> FrameMicros;
+    double PreviousTime=0,Duration=0;
+    void SampleFrame()
+    {
+        const double Now=FPlatformTime::Seconds();
+        if (Frame>0)
+        {
+            const double Elapsed=Now-PreviousTime;
+            FrameMicros.Add(FMath::RoundToInt(Elapsed*1000000.));
+            Duration+=Elapsed;
+        }
+        PreviousTime=Now;
+    }
     static constexpr int32 MatchCount=UE_ARRAY_COUNT(Harbour::FilmCuts);
-    static constexpr int32 LastCut=MatchCount+UE_ARRAY_COUNT(Harbour::StudyCuts)-1;
+    static constexpr int32 LiveStart=MatchCount+UE_ARRAY_COUNT(Harbour::StudyCuts);
+    static constexpr int32 LastCut=LiveStart+UE_ARRAY_COUNT(Harbour::PressureCuts)-1;
     static constexpr int32 FreezeTicks=48;
     int32 FreezeFrom=-1;
-    bool IsStudy() const {return Clip>=MatchCount;}
+    bool IsStudy() const {return Clip>=MatchCount && Clip<LiveStart;}
     void BeginStudy(Harbour::Session& Match)
     {
         const auto& Cut=Harbour::StudyCuts[Clip-MatchCount];
@@ -57,7 +74,10 @@ struct FHarbourReel
     FString Folder;
     Harbour::AudioTrack Sound;
     Harbour::MatchCut::Range Window;
-    const Harbour::MatchCut& Shot() const {return Harbour::FilmCuts[Clip];}
+    const Harbour::MatchCut& Shot() const
+    {
+        return Clip<MatchCount ? Harbour::FilmCuts[Clip] : Harbour::PressureCuts[Clip-LiveStart];
+    }
 
     Harbour::Cues Advance(Harbour::Session& Match,Harbour::Controls& Keys)
     {
@@ -79,6 +99,14 @@ struct FHarbourReel
 
     bool Save() const
     {
+        if (Timing)
+        {
+            if (FrameMicros.Num()!=Frame || Duration<=0 || SimTick>=4800) return false;
+            FString CSV=TEXT("frame,microseconds\n");
+            for (int32 I=0;I<Frame;++I)
+                CSV.Appendf(TEXT("%d,%d\n"),I+1,FrameMicros[I]);
+            return FFileHelper::SaveStringToFile(CSV,*(Folder/TEXT("FrameTimes.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+        }
         const int32 Count=(Frame+Stride-1)/Stride;
         const auto Wave=Sound.Wave(Count*Stride*2);
         const auto Bytes=MakeArrayView(Wave.data(),int32(Wave.size()));
@@ -112,10 +140,13 @@ void AHarbourGameMode::StartReel()
     }
     Reel=MakeShared<FHarbourReel>();
     auto& R=*Reel;
-    LoadMatchStands(R.Sound);
+    R.Timing=FParse::Param(FCommandLine::Get(),TEXT("BPFrameTimes"));
+    if (R.Timing) R.FrameMicros.Reserve(2400);
+    else LoadMatchStands(R.Sound);
     R.Clip=Id;
     R.Through=FMath::Clamp(Through,Id,Last);
     R.Stride=Stride;
+    R.Bitmap=FParse::Param(FCommandLine::Get(),TEXT("BPFilmBmp"));
     R.Folder=FPaths::ProjectSavedDir()/TEXT("Film")/FString::Printf(TEXT("%02d-%02d"),Id,60/Stride);
     IFileManager::Get().MakeDirectory(*R.Folder,true);
     if (R.IsStudy())
@@ -177,10 +208,20 @@ void AHarbourGameMode::StartReel()
 void AHarbourGameMode::RunReel()
 {
     auto& R=*Reel;
-    if (R.Warm++<16) {Present(0);return;}
+    if (R.Warm++<(R.Timing ? 60 : 16)) {Present(0);return;}
+    if (R.Timing) R.SampleFrame();
     if (R.Finished() || R.SimTick>=4800)
     {
         const bool Passed=R.Save();
+        if (Passed && R.Timing)
+        {
+            MeasuredFPS=R.Frame/R.Duration;
+            const int32 Saved=View->WideRows ? View->SavedTriangles : 0;
+            const auto Report=FString::Printf(TEXT("%d %d %d %d %d %d\n"),ViewportSize.X,ViewportSize.Y,
+                Tennis.Options[Harbour::Preferences::Quality],Tennis.Options[Harbour::Preferences::Smoothing],
+                AppliedLimit,Saved);
+            FFileHelper::SaveStringToFile(Report,*(R.Folder/TEXT("Display.txt")));
+        }
         UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_FILM %d %s / %d frames / %d hits / %d cues"),
             R.Clip,Passed ? TEXT("PASS"):TEXT("FAIL"),R.Frame,Tennis.Game.Hits,R.Sound.CuesRecorded());
         if (Passed && R.Clip<R.Through) StartReel();
@@ -215,12 +256,12 @@ void AHarbourGameMode::RunReel()
             if (Events.Point) R.After=0;
             else if (R.After>=0) ++R.After;
         }
-        R.Sound.Tick(Tick,Tennis,Keys,Events);
+        if (!R.Timing) R.Sound.Tick(Tick,Tennis,Keys,Events);
     }
     Present(1.f/(60*Rate));
-    if (R.Frame%R.Stride==0)
+    if (!R.Timing && R.Frame%R.Stride==0)
     {
-        const auto Filename=FString::Printf(TEXT("BP%06d.png"),R.Frame/R.Stride);
+        const auto Filename=FString::Printf(TEXT("BP%06d.%s"),R.Frame/R.Stride,R.Bitmap ? TEXT("bmp") : TEXT("png"));
         FScreenshotRequest::RequestScreenshot(R.Folder/Filename,true,false);
     }
     ++R.Frame;

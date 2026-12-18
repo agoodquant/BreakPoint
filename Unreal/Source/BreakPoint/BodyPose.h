@@ -132,6 +132,8 @@ struct BodyPose
         pose.Sample(rig,player,true);
         const BodyPose body(pose,player,true);
         FootPlant::Record(player,pose.joint);
+        player.Trunk=player.Motion>0 ? TorsoGuide{pose.joint[0],pose.joint[1],pose.bone[1].up,
+            pose.bone[1].right,pose.bone[0].right} : TorsoGuide{};
         for (int side:{0,1}) player.Arms[side]=body.Guides[side];
     }
 };

@@ -193,6 +193,7 @@ def supporters():
         Phase=phase,
         MatchTime=uniform('StandsTime',735),
         Cheer=uniform('Applause',931),
+        Tension=uniform('Attention',1028),
         TrackX=uniform('TrackLength',1129),
         TrackY=uniform('TrackWidth',1327),
         DeltaXY=graph.node(ue.MaterialExpressionTextureCoordinate,-1600,1614,coordinate_index=0),
@@ -217,15 +218,17 @@ float look=dot(side,float2(TrackX,TrackY));
 float bow=dot(fw,float2(TrackX,TrackY));
 float active=smoothstep(.03+.17*Phase,.85,Cheer)*(1.-smoothstep(.92,1.,Phase));
 float clap=abs(sin(t*(8.6+3.8*Phase)));
-float sway=sin(t*(1.3+Phase*.62));
+// The upper rows follow a beat later. Nobody claps on a live ball.
+float lean=smoothstep(.054+.31*Phase,.86+.12*Phase,Tension);
+float sway=sin(t*(1.3+Phase*.62))*(1.-.51*lean);
 float pitch=0.82*sin(t*(2.03+.87*Phase));
 float eyes=look*(.56+.17*Phase)+sway*.083;
 float2 gaze=float2(-HeadOffset.y, HeadOffset.x)*sin(eyes)+HeadOffset*(cos(eyes)-1.);
 float2 shift=DeltaXY+float2(-1.55*abs(DeltaZ.y)*clap,DeltaZ.y*(6.32*clap));
 shift*=active;
-shift+=gaze+float2(pitch*1.9-bow*2.81,sway*2.38+look*3.)*Lift;
+shift+=gaze+float2(pitch*1.9-bow*2.81+lean*(6.5+2.4*Phase),sway*2.38+look*3.)*Lift;
 float dz=active*(DeltaZ.x+Lift*(4.3+1.89*clap+4.*Phase)+1.21*abs(DeltaZ.y)*pitch);
-return float3(shift.x*fw+shift.y*side,Lift*pitch*1.6+dz);
+return float3(shift.x*fw+shift.y*side,Lift*(pitch*1.6-1.63*lean)+dz);
 """)
     for name,node in parameters.items():
         graph.link(node,move,name,'A' if name=='Lift' else '')
@@ -352,5 +355,6 @@ if '-OnlyThreads' not in cmd and '-StandOnly' not in cmd:
     load('Garden')
     load('ClayGrain',normal=True)
     load('GrassBlade',normal=True)
-tape()
-net()
+if '-StandOnly' not in cmd:
+    tape()
+    net()

@@ -7,6 +7,8 @@ param(
     [ValidateSet('Match','Roster','Studio','Venues','Tour','Practice','Broadcast','Viewer')][string]$Check='Match',
     [ValidateRange(640,4096)][int]$Width=1280,
     [ValidateRange(360,2160)][int]$Height=720,
+    [ValidateRange(15,120)][int]$FrameCap=30,
+    [switch]$Performance,
     [switch]$Bootstrap
 )
 $ErrorActionPreference='Stop'
@@ -25,6 +27,8 @@ if ($Bootstrap) { $Program=$Launcher }
 $Flags=@('-BreakPointVerify','-RenderOffscreen','-ForceRes','-windowed',"-ResX=$Width","-ResY=$Height",
     '-d3d11','-unattended','-nosplash','-NoAnalytics','-NoSteam','-NoScreenMessages',
     ('-UserDir="'+$ResultFolder+'"'),('-AbsLog="'+$ResultFolder+'\Run.log"'))
+$Flags+="-BPFrameCap=$FrameCap"
+if ($Performance) { $Flags+='-BPQuality=0' }
 if ($Check -ne 'Match') { $Flags+="-BreakPoint$Check" }
 $Started=[DateTime]::UtcNow
 $Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
@@ -52,7 +56,7 @@ if ($Check -eq 'Match') {
         }
     }
 }
-$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=13;Viewer=216}[$Check]
+$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=61;Viewer=312}[$Check]
 if (@($Gallery).Count -lt $Minimum) { throw "Missing captures. Expected at least $Minimum." }
 if ($Check -eq 'Viewer') {
     . (Join-Path $PSScriptRoot 'ViewerImage.ps1')

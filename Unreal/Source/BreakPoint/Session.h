@@ -3,6 +3,7 @@
 #include "PlayerSelection.h"
 #include "PointHighlight.h"
 #include "StrokeStudio.h"
+#include "PointView.h"
 #include "ReplayStroke.h"
 #include "Preferences.h"
 #include "BodyPose.h"
@@ -45,7 +46,7 @@ struct Controls : ShotButtons
     int FrameStep{};
     bool Configure{},Defaults{},Draw{},ResumeCup{},ShotMap{};
     int OptionIndex=-1,Tile=-1,Slot=-1;
-    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{};
+    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{};
 };
 
 struct Cues
@@ -53,7 +54,8 @@ struct Cues
     bool Contact{}, Rebound{}, Point{}, Squeak{}, Net{}, Fault{};
     bool ReplayHit{}, ReplayBounce{};
     float Speed{},BounceForce{},BounceX{},BounceZ{};
-    bool CaughtNet{},StepOn[2]{},Slide[2]{},Sweep[2]{};
+    bool CaughtNet{},StepOn[2]{},Slide[2]{},Sweep[2]{},Split[2]{};
+    float Surprise{};
 };
 
 enum class CupPage { Hidden, New, Resume, Overview };
@@ -103,6 +105,7 @@ public:
     Settings Setup;
     PlayerSelection Selection;
     StrokeStudio Studio,Partner;
+    PointView Viewing;
     enum class Comparison { Solo, Players, Shots };
     bool Comparing() const {return Studio.Active() && Partner.Active();}
     Comparison Mode() const
@@ -219,6 +222,7 @@ public:
     PointHighlight Highlight;
     int CameraPlayer() const
     {
+        if (Viewing.Active()) return Viewing.Subject();
         if (History.LineView()) return -1;
         if (Highlight.Active()) return Highlight.Subject;
         if (History.Active() && Analysis.Active() && Courtside) return Analysis.Hitter;
@@ -227,6 +231,7 @@ public:
     float DisplaySpeed() const
     {
         if (Studio.Active()) return Studio.Paused ? 0.f : Studio.Rate();
+        if (Viewing.Active()) return Viewing.DisplaySpeed();
         if (History.Frozen()) return 0;
         if (Highlight.Active()) return Highlight.Rate();
         return History.Active()?History.Rate():1.f;
@@ -239,7 +244,7 @@ public:
         if (Studio.Active()) return Studio.Picture();
         if (History.Active()) return History.Read(Game);
         const Moment now(Game);
-        if (!previousMoment || Lobby || Introducing() || Game.State==Phase::Ready) return now;
+        if (Viewing.Active() || !previousMoment || Lobby || Introducing() || Game.State==Phase::Ready) return now;
         // Present impact immediately, including the exact ball position.
         if (previousMoment->Hits!=Game.Hits || now.Response.Landing.Age==0) return now;
         return Moment::Blend(*previousMoment,now,accumulator/Step);
@@ -256,7 +261,10 @@ public:
             StrokeStudio::Alternative(index) : StrokeStudio::Wrap(index);
         Studio.Prepare(first,second,Game.Surface,index,MotionRig,companion);
         if (companion>=0)
+        {
             Partner.Prepare(variants?first:second,variants?second:first,Game.Surface,companion,MotionRig,Studio.Index);
+            Studio.Align(Partner);
+        }
         else Partner.Close();
         ReplaySeek=true;
     }
@@ -579,6 +587,7 @@ public:
             {
                 cues.Contact=true;
                 cues.Speed=Game.LastSpeed;
+                cues.Surprise=Game.Pulse.Surprise;
             }
             if (Game.bounces>bounces && falling>.38f && (previous==Phase::InPlay ||
                 previous==Phase::Retry || previous==Phase::Point || previous==Phase::Finished))
@@ -610,7 +619,11 @@ public:
                 }
                 // The first and second half-strides start at the same
                 // ankle plant events used by the animation solver.
-                if (speed>1.35f && int(2*p.Stride)!=int(2*stride[side])) cues.StepOn[side]=true;
+                const bool waiting=p.Motion<0 && p.Alert>.55f && !p.ServingStance;
+                if (waiting && p.SplitClock>=.083f && p.SplitClock<.083f+Step)
+                    cues.Split[side]=true;
+                const bool light=waiting && p.SplitClock>-.068f && p.SplitClock<.092f;
+                if (!light && speed>1.35f && int(2*p.Stride)!=int(2*stride[side])) cues.StepOn[side]=true;
                 if (approach[side]>4.5f && speed<approach[side]-.08f && lastSlide[side]<0)
                 {
                     lastSlide[side]=.44f;

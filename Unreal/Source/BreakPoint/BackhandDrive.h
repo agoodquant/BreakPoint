@@ -23,7 +23,9 @@ struct BackhandDrive
         Load=full*Ease(-1.f,-.54f,phase)*(1-Ease(.705f,.996f,phase));
         Step=Ease(-.91f,-.229f,phase);
         Transfer=Ease(-.47f,.206f,phase);
-        Turn=Ease(-.302f,Single?.442f:.324f,phase);
+        // Keep the hitting shoulder forward and the chest side-on
+        // through a slice. The guide arm opens in the opposite direction.
+        Turn=Cut ? Ease(-.196f,.576f,phase) : Ease(-.302f,Single?.442f:.324f,phase);
         Rise=Ease(-.267f,.242f,phase);
         Trail=Ease(Single?.132f:.052f,Single?.621f:.572f,phase);
         Reach=(shortBall?0.f:1.f)*full*Ease(.014f,Single?.282f:.251f,phase)*

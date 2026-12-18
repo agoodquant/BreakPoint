@@ -386,6 +386,23 @@ struct FMember : FVenueModel
         }
     }
 
+    // The front rows have no seat in front to hide the legs. Keep the
+    // seated silhouette under the balcony model at broadcast distance.
+    void SeatedLegs()
+    {
+        const FVector Hip(-.7,0.,7.);
+        Ellipse(Hip,{13.,17.6,9.3},Lower,6);
+        for (int D:{-1,1})
+        {
+            const double Open=Style%3==0 ? 16.34 : 10.52;
+            const FVector Knee(36.5,D*Open,7.9+D*1.3);
+            const FVector Ankle(35.+D*(Style%3==0 ? 6. : 2.),D*(Open+1.),-34.);
+            Limb(Hip+FVector(0.,8.*D,0.),Knee,10.2,7.4,Lower,5);
+            Limb(Knee,Ankle,7.4,4.6,Lower*.86f,5);
+            Ellipse(Ankle+FVector(6.,0.,-2.),{13.,5.2,5.5},Trim*.74f,5);
+        }
+    }
+
     FMember(int32 Design,ERole Type,bool Distant=false,const FStandFace* FaceData=nullptr)
         : Portrait(FaceData)
     {
@@ -435,6 +452,9 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
     if (auto* Detail=LoadObject<UTexture2D>(nullptr,TEXT("/Game/HarbourPlayers/Tour02_Skin.Tour02_Skin"),nullptr,LOAD_NoWarn))
         Instance->SetTextureParameterValue(TEXT("Complexion"),Detail);
     Stands.Reset();
+    LowerRows.Reset();
+    SavedTriangles=0;
+    WideRows=false;
     Stands.Add(Instance);
     FStandFace Profiles[FStandFace::Count];
     for (int32 Index=0;Index<FStandFace::Count;++Index)
@@ -482,7 +502,22 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
     {
         const FStandFace* Profile=Select((5*I+11)%FStandFace::Count);
         FMember Model(I,ERole::Spectator,I>=Front,Profile);
-        if (Model.Place(Arena,Material(Profile),Sections[I])) ++Batches;
+        auto* Full=Model.Place(Arena,Material(Profile),Sections[I]);
+        if (!Full) continue;
+        ++Batches;
+        if (I>=Front) continue;
+        // Identical transforms, face profiles and shader clocks retain
+        // every spectator and their reaction when the camera changes.
+        FMember Light(I,ERole::Spectator,true,Profile);
+        Light.SeatedLegs();
+        if (auto* Wide=Light.Place(Arena,Material(Profile),Sections[I]))
+        {
+            Wide->SetVisibility(false);
+            auto& Pair=LowerRows.AddDefaulted_GetRef();
+            Pair.Full=Full;
+            Pair.Wide=Wide;
+            SavedTriangles+=Sections[I].Num()*((Model.Triangles.Num()-Light.Triangles.Num())/3);
+        }
     }
     auto Crew=[&](int32 Identity,int32 Design,ERole Job,FRotator Facing,FVector Where,double Scale)
     {
@@ -510,10 +545,21 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
         Spectators,Batches,Stands.Num()-1);
 }
 
-void FHarbourView::WatchPoint(bool Scored,int RallyLength,float Dt,bool Cut)
+void FHarbourView::SetWideRows(bool Wide)
+{
+    if (Wide==WideRows) return;
+    WideRows=Wide;
+    for (auto& Pair:LowerRows)
+    {
+        if (auto* Full=Pair.Full.Get()) Full->SetVisibility(!Wide);
+        if (auto* Far=Pair.Wide.Get()) Far->SetVisibility(Wide);
+    }
+}
+
+void FHarbourView::WatchPoint(bool Scored,int RallyLength,float Dt,bool Cut,float Attention,float Response)
 {
     if (Stands.IsEmpty()) return;
-    const float Goal=Scored ? FMath::Min(1.f,.65f+.07f*RallyLength) : 0.f;
+    const float Goal=Scored ? FMath::Min(1.f,.44f+.053f*RallyLength+.374f*Response) : 0.f;
     if (Cut) CrowdResponse=0;
     CrowdResponse=FMath::FInterpConstantTo(CrowdResponse,Goal,Dt,Scored ? 2.16f : 1.62f);
     const float Length=Tracking ? FMath::Clamp(BallPosition.z*.064f,-1.f,1.f) : 0.f;
@@ -526,6 +572,7 @@ void FHarbourView::WatchPoint(bool Scored,int RallyLength,float Dt,bool Cut)
         if (!Mat) continue;
         Mat->SetScalarParameterValue(TEXT("StandsTime"),Time);
         Mat->SetScalarParameterValue(TEXT("Applause"),CrowdResponse);
+        Mat->SetScalarParameterValue(TEXT("Attention"),Attention*(1.f-CrowdResponse));
         Mat->SetScalarParameterValue(TEXT("TrackLength"),TrackLength);
         Mat->SetScalarParameterValue(TEXT("TrackWidth"),TrackWidth);
     }

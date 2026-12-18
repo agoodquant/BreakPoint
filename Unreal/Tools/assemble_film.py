@@ -11,15 +11,33 @@ from pathlib import Path
 import bpy
 
 
+def image_size(path):
+    with path.open("rb") as image:
+        header = image.read(26)
+    if header[:8] == b"\x89PNG\r\n\x1a\n" and len(header) >= 24:
+        return struct.unpack_from(">II", header, 16)
+    if header[:2] == b"BM" and len(header) == 26:
+        width, height = struct.unpack_from("<ii", header, 18)
+        return width, abs(height)
+    raise ValueError(f"Unknown image format in {path}")
+
+
+def first_frame(folder):
+    files = [folder / f"BP000000.{ext}" for ext in ("png", "bmp")]
+    available = [file for file in files if file.is_file()]
+    if len(available) != 1:
+        raise ValueError(f"Expected one PNG or BMP sequence in {folder}")
+    return available[0]
+
+
 def add_clip(strips, folder, start, fps, dimensions):
     count, rate, ticks, cues = map(int, (folder / "Frames.txt").read_text().split())
     if rate != fps or count < 1 or ticks <= 0 or cues <= 0:
         raise ValueError(f"Invalid recording in {folder}")
-    frames = [folder / f"BP{i:06d}.png" for i in range(count)]
+    extension = first_frame(folder).suffix
+    frames = [folder / f"BP{i:06d}{extension}" for i in range(count)]
     for path in frames:
-        with path.open("rb") as image:
-            header = image.read(24)
-        if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack_from(">II", header, 16) != dimensions:
+        if image_size(path) != dimensions:
             raise ValueError(f"Invalid frame {path}")
     track = folder / "Match.wav"
     with wave.open(str(track), "rb") as source:
@@ -43,8 +61,7 @@ def render(root, result, fps, order):
     if not order or result.suffix.lower() != ".mp4":
         raise ValueError("Specify the mp4 path, fps and one or more clips")
     folders = [root / f"{i:02d}-{fps:02d}" for i in order]
-    with (folders[0] / "BP000000.png").open("rb") as image:
-        dimensions = struct.unpack_from(">II", image.read(24), 16)
+    dimensions = image_size(first_frame(folders[0]))
 
     scene = bpy.context.scene
     scene.view_settings.view_transform = "Standard"

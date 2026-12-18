@@ -8,6 +8,7 @@
 #include "PracticeFeed.h"
 #include "ArmPath.h"
 #include "FootPlant.h"
+#include "RunningStroke.h"
 #include "ForehandDrive.h"
 #include "BackhandDrive.h"
 
@@ -123,6 +124,15 @@ struct Pose
         anticipation.Body(joint);
         const Locomotion runPose(p,t);
         runPose.Apply(joint,hips,chest,p);
+        anticipation.Landing(joint,hips,chest);
+        if (p.Steps.Lean!=0)
+        {
+            const float reach=p.Steps.Lean*(p.Motion<0 ? 1.f : 1-Ease(-.791f,-.092f,t));
+            const Vec load{reach*.137f,-.107f*std::abs(reach),0};
+            for (int k:{0,1,2,3,10,12,13,15,16}) joint[k]=joint[k]+load;
+        }
+        const RunningStroke running(p);
+        running.Apply(joint,hips,chest);
         const RecoveryPose rest(p);
         rest.Stand(joint,hips,chest,p);
         Vec prior=joint[13];
@@ -147,6 +157,12 @@ struct Pose
             joint[3]=joint[3]+tilt;
         }
         StrikeZone::SetBase(p,joint,bone[1]);
+        if (p.Motion>0)
+        {
+            const float tick=(p.Z>0 ? -1.f : 1.f)/(120.f*p.Scale());
+            const Vec step{tick*p.Hand*p.VelocityX,0,tick*p.VelocityZ};
+            p.Trunk.Carry(joint,bone[0],bone[1],step,p.Scale(),SwingArc::Seconds(p),advance);
+        }
         const Vec cervical=joint[1]+bone[1].up*.333f+bone[1].front*.014f;
         joint[2]=cervical;
         joint[3]=Mix(joint[3],cervical+Vec{0,.166f,.045f},.64f);
@@ -158,16 +174,18 @@ struct Pose
             joint[leg]=joint[0]+bone[0].right*(.095f*side);
             if (p.Motion>0)
             {
-                FootPlant::Place(p,side,joint[leg+2],advance);
+                FootPlant::Place(p,side,joint[leg+2],advance,running.Weight);
                 StrikeZone::Support(joint[leg],joint[leg+2]);
                 if (advance && FootPlant::Transition(p,side,joint[leg+2]))
                     StrikeZone::Support(joint[leg],joint[leg+2]);
             }
-            Limb(leg,.44f,backhand.Knee(side,forehand.Knee(side,runPose.Knee(side))));
-            const float toe=backhand.Toe(side,forehand.Toe(side,side*.24f));
-            const float heel=side>0 ? forehand.Load : backhand.Load;
-            const float pitch=heel*std::clamp((joint[leg+2].y-.087f)/.197f,0.f,.55f);
-            bone[leg+2]=delivery.Shoe(side,runPose.Shoe(side,toe,pitch));
+            const Vec knee=backhand.Knee(side,forehand.Knee(side,runPose.Knee(side)));
+            Limb(leg,.44f,running.Knee(side,knee));
+            const float toe=running.Toe(side,backhand.Toe(side,forehand.Toe(side,side*.24f)));
+            const float heel=std::max({side>0 ? forehand.Load : backhand.Load,running.Weight,compact.Net});
+            const float pitch=heel*std::clamp((joint[leg+2].y-.087f)/.211f,0.f,.55f);
+            const float settle=std::max({running.Weight,anticipation.Travel*.68f,compact.Net*compact.Press});
+            bone[leg+2]=delivery.Shoe(side,runPose.Shoe(side,toe,pitch,settle));
             joint[side<0?10:13]=joint[1]+bone[1].Apply({side*.205f,.25f,0});
         }
         if (p.Motion>0 && ground>0)
@@ -284,8 +302,14 @@ struct Pose
             const Vec desired=joint[15];
             const float travel=SwingArc::Seconds(p);
             const float braking=Ease(.012f,travel<0 ? .068f : .122f,std::abs(travel));
-            const Vec lead=ArmPath::Draw(p.Arms[1],joint[13],desired,awayFromBall);
-            joint[15]=ArmPath::Move(p.Arms[1],lead,.119f,braking,advance);
+            // On a jammed return the grip circle can change direction
+            // abruptly as the shoulder crosses the ball. Bound only the
+            // excess travel and preserve the exact solution on the ball.
+            const float guard=Ease(.009f,.027f,std::abs(travel));
+            const float room=Ease(.024f,.098f,std::abs(travel));
+            const Vec lead=ArmPath::Draw(p.Arms[1],joint[13],desired,room);
+            const float stride=.147f-.028f*braking;
+            joint[15]=ArmPath::Move(p.Arms[1],lead,stride,guard,advance);
             const Vec priorAxis=axis;
             if (advance || !p.Arms[1].Tracked()) ArmPath::ClearCourt(joint[15],axis,travel);
             if (p.TwoHands())
@@ -293,8 +317,9 @@ struct Pose
                 joint[12]=joint[12]+(joint[15]-desired+(axis-priorAxis)*.08f)*lock;
                 // Guide the upper hand onto the handle while opening
                 // the shoulders. Keep both knuckles locked at contact.
-                const float join=Ease(.004f,.039f,std::abs(travel));
-                joint[12]=ArmPath::Move(p.Arms[0],joint[12],.112f,join,advance);
+                const float join=Ease(.002f,.029f,std::abs(travel));
+                const Vec catchGrip=ArmPath::Draw(p.Arms[0],joint[10],joint[12],awayFromBall);
+                joint[12]=ArmPath::Move(p.Arms[0],catchGrip,.112f,join,advance);
             }
             else
             {

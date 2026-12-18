@@ -16,12 +16,13 @@ void AHarbourGameMode::RunViewerTest()
 {
     constexpr int32 Hold=7;
     constexpr int32 Steps[]={-28,-12,-5,0,5,13,24,35};
-    constexpr int32 Players[]={0,3,0,4,11,5,1,9,2,3,4,5,6};
+    constexpr int32 Players[]={0,3,0,4,11,5,1,9,2,3,4,5,6,3,0,9,1};
     static_assert(UE_ARRAY_COUNT(Players)==Harbour::StrokeStudio::Count);
     constexpr int32 Marks=UE_ARRAY_COUNT(Steps);
-    constexpr int32 Pairs[]={2,1,8,10,7,12};
-    constexpr int32 Others[]={1,0,0,3,7,1};
-    constexpr int32 Variations[]={0,2,4,5,6,8,10,12};
+    constexpr int32 Pairs[]={2,1,8,10,7,12,13,14,15,16};
+    constexpr int32 Others[]={1,0,0,3,7,1,0,3,0,3};
+    static_assert(UE_ARRAY_COUNT(Pairs)==UE_ARRAY_COUNT(Others));
+    constexpr int32 Variations[]={0,2,4,5,6,8,10,12,13,14,15,16};
     constexpr int32 Solo=Harbour::StrokeStudio::Count;
     constexpr int32 Dual=Solo+int32(UE_ARRAY_COUNT(Pairs));
     if (ViewerFrame==0 && FParse::Param(FCommandLine::Get(),TEXT("BPPairsOnly")))
@@ -44,6 +45,9 @@ void AHarbourGameMode::RunViewerTest()
         return;
     }
     const int32 Clip=ByShot ? Variations[Cycle-Dual] : Paired ? Pairs[Cycle-Solo] : Cycle;
+    // Include the start of a run. Opposite hands start closer in
+    // three-quarter and rear views than they are at impact.
+    const int32 OffsetTicks=Clip>=13 && Mark==0 ? (Clip==15 ? -37 : -63) : Steps[Mark];
     if (Phase==0)
     {
         if (Mark==0)
@@ -91,14 +95,14 @@ void AHarbourGameMode::RunViewerTest()
             Toggle.Panels=true;
             Tennis.Update(Toggle,0);
         }
-        if (Steps[Mark])
+        if (OffsetTicks)
         {
             Harbour::Controls Jog;
-            Jog.FrameStep=Steps[Mark];
+            Jog.FrameStep=OffsetTicks;
             Tennis.Update(Jog,0);
         }
         if (!Tennis.Studio.Paused || Tennis.Studio.Camera!=Angle ||
-            FMath::Abs(Tennis.Studio.Seconds()*120-Steps[Mark])>.001f)
+            FMath::Abs(Tennis.Studio.Seconds()*120-OffsetTicks)>.001f)
         {
             FinishDiagnostics(false,TEXT("VIEWER"));
             return;
@@ -108,7 +112,7 @@ void AHarbourGameMode::RunViewerTest()
     Present(1.f/60);
     // A valid simulation can still render the menu with a hidden ball.
     // Verify the live component, including its world-space contact point.
-    if (Steps[Mark]==0 && Phase==Hold-3)
+    if (OffsetTicks==0 && Phase==Hold-3)
     {
         const auto InPlace=[&](const Harbour::StrokeStudio& Feed,int32 Lane,
                                UStaticMeshComponent* Cover,UProceduralMeshComponent* Fine)

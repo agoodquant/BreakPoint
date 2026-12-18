@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <array>
 #include "ArmGuide.h"
+#include "FootworkState.h"
+#include "TorsoGuide.h"
 #include <cstdint>
 
 namespace Harbour
@@ -76,18 +78,28 @@ struct Player
     // An untracked demonstration clip uses its authored phase instead.
     float SwingTime=-10;
     float ServeBias{}; // signed release error shared by the grip and the ball
-    float RestTime{},Reaction{};
+    float RestTime{},Reaction{},Effort{};
     float HighPose{},VolleyPose{};
-    float Alert{},SplitClock=.5f,Pivot{},ReturnLoad{};
+    float Alert{},SplitClock=.5f,SplitAge=.5f,Pivot{},ReturnLoad{};
     Stroke Swing=Stroke::Drive;
     ArmGuide Arms[2]{};
     Vec Sole[2]{};
+    FootworkState Steps{};
+    TorsoGuide Trunk{};
     static Player Select(int id)
     {
         const auto& v=Profile(id);
         Player p{v.Serve,v.Power,v.Speed,v.Control,v.Net,v.Hand,v.Delivery,v.Footwork,v.Forehand,v.Backhand};
         p.Identity=std::clamp(id,0,TourSize-1);
         return p;
+    }
+    // A last-second change of target or spin cannot move the other hand
+    // half a metre. A late lob from a slice uses the existing open grip.
+    void PrepareGrip(Stroke requested)
+    {
+        if (HeldTime<=0 || SwingTime<-.142f)
+            Slice=requested==Stroke::Slice || requested==Stroke::Drop;
+        Swing=requested;
     }
     bool SingleDrive() const {return Motion==2 && !Backhand && !Slice && !Overhead && !Volley;}
     bool TwoHands() const {return Motion==2 && Backhand && !Slice && !Overhead && !Volley;}

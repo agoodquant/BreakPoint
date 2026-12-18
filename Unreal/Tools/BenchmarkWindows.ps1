@@ -1,0 +1,68 @@
+# Time a fixed point on the real renderer. Keep the frame sequence identical
+# across runs. No screenshots, file streaming to disk or video encoding.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$GameDirectory,
+    [string]$ResultFolder=(Join-Path $PSScriptRoot '..\Saved\Benchmarks'),
+    [ValidateSet(32,36,39)][int]$Clip=32,
+    [ValidateRange(640,4096)][int]$Width=1920,
+    [ValidateRange(360,2160)][int]$Height=1080,
+    [ValidateSet('Performance','Balanced','Native')][string]$Quality='Balanced',
+    [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
+    [ValidateSet(0,30,45,60,90,120)][int]$Limit=60
+)
+$ErrorActionPreference='Stop'
+$GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
+$Bin=Join-Path $GameDirectory 'BreakPoint\Binaries\Win64'
+$Program=Get-ChildItem -LiteralPath $Bin -Filter 'BreakPoint*.exe' |
+    Sort-Object Name | Select-Object -First 1 -ExpandProperty FullName
+if (!$Program) {throw 'Packaged game executable missing.'}
+$Preset=@{Performance=0; Balanced=1; Native=2}[$Quality]
+$AA=[int]($Smoothing -eq 'Temporal')
+$Name='{0:yyyyMMdd-HHmmss-fff}-{1}-{2}x{3}-{4}-{5}-{6}' -f [DateTime]::Now,$Clip,$Width,$Height,$Quality,$Smoothing,$Limit
+$Destination=(New-Item -Path (Join-Path $ResultFolder $Name) -ItemType Directory -Force).FullName
+$Root=Join-Path $Destination 'Saved'
+$Started=[DateTime]::UtcNow
+$Flags=@('-BreakPointVerify','-BreakPointFilm','-BPFrameTimes','-RenderOffscreen',
+    '-ForceRes','-windowed','-NoVSync',"-ResX=$Width","-ResY=$Height",
+    "-BPQuality=$Preset","-BPSmooth=$AA","-BPFrameCap=$Limit","-BPClip=$Clip","-BPThrough=$Clip",
+    '-d3d11','-unattended','-nosplash','-NoSound','-NoAnalytics','-NoSteam','-NoScreenMessages',
+    ('-UserDir="'+$Destination+'"'),('-AbsLog="'+$Destination+'\Benchmark.log"'))
+$Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
+$Process.WaitForExit()
+if ($Process.ExitCode) {throw "Benchmark exited with code $($Process.ExitCode)"}
+$Check=Get-Item -LiteralPath "$Root\BreakPointChecks.txt"
+$CSV=Get-Item -LiteralPath "$Root\Film\$Clip-60\FrameTimes.csv"
+if ($Check.LastWriteTimeUtc -lt $Started.AddSeconds(-1) -or $CSV.LastWriteTimeUtc -lt $Started.AddSeconds(-1) -or
+    (Get-Content -LiteralPath $Check.FullName -Raw) -notmatch '^FILM PASS .* \| ([1-9]\d*\.\d+) fps') {
+    throw 'The game did not finish the benchmark.'
+}
+$Reported=[double]$Matches[1]
+$Display=(Get-Content -LiteralPath "$Root\Film\$Clip-60\Display.txt" -Raw).Trim() -split '\s+'
+if ($Display.Count -ne 6 -or ($Display[0..4] -join ' ') -ne "$Width $Height $Preset $AA $Limit") {
+    throw "Renderer did not apply the requested settings. Received $Display"
+}
+$Saved=[int]$Display[5]
+if (($Preset -eq 0 -and $Saved -le 0) -or ($Preset -ne 0 -and $Saved -ne 0)) {
+    throw "Unexpected crowd geometry for $Quality"
+}
+$Frame=0
+$Us=@(Import-Csv -LiteralPath $CSV.FullName | ForEach-Object {
+    ++$Frame
+    if ([int]$_.frame -ne $Frame -or [int]$_.microseconds -le 0) {throw "Invalid sample $Frame"}
+    [int]$_.microseconds
+} | Sort-Object)
+$Count=$Us.Count
+if ($Count -lt 360) {throw 'Point ended too early to benchmark.'}
+$Rate=1e6/($Us | Measure-Object -Average).Average
+if ([math]::Abs($Reported-$Rate) -gt .1) {throw 'Frame timing disagrees with game report.'}
+$Tail=($Us | Select-Object -Last ([int][math]::Ceiling($Count*.01)) | Measure-Object -Average).Average
+[pscustomobject]@{
+    Clip=$Clip; Display="$Width x $Height"; Quality=$Quality; Smoothing=$Smoothing; Frames=$Count
+    Limit=$Limit; FewerCrowdTriangles=$Saved
+    AverageFPS=[math]::Round($Rate,1); OnePercentLowFPS=[math]::Round(1e6/$Tail,1)
+    MedianMS=[math]::Round($Us[[int][math]::Ceiling($Count*.50)-1]/1000,2)
+    P95MS=[math]::Round($Us[[int][math]::Ceiling($Count*.95)-1]/1000,2)
+    P99MS=[math]::Round($Us[[int][math]::Ceiling($Count*.99)-1]/1000,2)
+    FrameTimes=$CSV.FullName
+}

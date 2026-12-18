@@ -41,47 +41,58 @@ struct StrikeZone
         const Vec socket{.205f,.25f,0};
         Vec line=target-(j[1]+spine.Apply(socket));
         // Load a knee on a low bounce, even on a ball close to the body.
-        float squat=.166f*(1-Ease(.21f,.94f,target.y))*weight;
+        const float squat=.166f*(1-Ease(.21f,.94f,target.y));
         float stretch=Ease(.9f,1.7f,line.Length());
         Vec ground=Vec{line.x,0,line.z}.Unit();
         // Rotate the thorax about a horizontal hinge through the pelvis.
         // A lower ball takes more side bend than a high running forehand.
-        float bend=weight*stretch*(.544f-.306f*Ease(.68f,1.93f,target.y));
+        const float full=stretch*(.544f-.306f*Ease(.68f,1.93f,target.y));
+        const float bend=weight*full;
         Vec hinge{ground.z,0,-ground.x};
         const float c=std::cos(bend),s=std::sin(bend);
         auto tilt=[&](Vec v){return v*c+hinge.Cross(v)*s+hinge*(hinge.Dot(v)*(1-c));};
-        for(int i:{1,2,3,10,12,13,15,16})
-            j[i]=j[0]+tilt(j[i]-j[0])-Vec{0,squat,0};
-        j[0].y-=squat;
-        spine={tilt(spine.right),tilt(spine.up),tilt(spine.front)};
-        line=target-(j[1]+spine.Apply(socket));
+        // Work out the displacement for the *finished* lean. Evaluating
+        // an unfinished lean makes the pelvis do the missing work again,
+        // especially for a low two-handed pickup out on the sideline.
+        auto reachFrom=[&](float side)
+        {
+            const Vec arm=j[1]+spine.Apply({side,.25f,0})-j[0];
+            const Vec shoulder=j[0]+arm*std::cos(full)+hinge.Cross(arm)*std::sin(full)+
+                hinge*(hinge.Dot(arm)*(1-std::cos(full)));
+            return target-shoulder+Vec{0,squat,0};
+        };
+        line=reachFrom(.205f);
         // Move the supporting leg and pelvis for the remaining distance.
         // Never enlarge the racket or lengthen the forearm to reach a ball.
         const float limit=p.TwoHands() ? 1.018f : 1.076f;
-        Vec offset=line.Unit()*(std::max(0.f,line.Length()-limit)*weight);
+        Vec offset=line.Unit()*std::max(0.f,line.Length()-limit);
         if (p.TwoHands())
         {
             // Give the support elbow room to unfold on a waist-high drive.
             // Estimate the second knuckle position on the natural shaft,
             // then settle the feet and hips a little behind a jammed ball.
-            const Vec support=j[1]+spine.Apply({-.205f,.25f,0})+offset;
-            const Vec natural=target-Vec{-1.f,-.12f,.26f}.Unit()*.38f;
-            const float crowd=1-Ease(.166f,.447f,(natural-support).Length());
-            offset.z-=.113f*weight*crowd;
+            const Vec other=reachFrom(-.205f);
+            const Vec upper=other-offset-Vec{-1.f,-.12f,.26f}.Unit()*.38f;
+            const float crowd=1-Ease(.166f,.447f,upper.Length());
+            offset.z-=.113f*crowd;
 
             // A ball crossing the hips may be nearer the dominant
             // shoulder. Both shoulders still have to reach the grip.
             // Allow for the upper hand sitting 8 cm higher on the
             // handle, then settle the body to fit both reach spheres.
-            const Vec other=target-(j[1]+spine.Apply({-.205f,.25f,0}));
             const Vec reach=other-offset;
             const float span=reach.Length();
             if (span>.992f)
             {
                 const float excess=span-.992f;
-                offset=offset+reach*(weight*excess/span);
+                offset=offset+reach*(excess/span);
             }
         }
+        offset=offset*weight;
+        for (int i:{1,2,3,10,12,13,15,16})
+            j[i]=j[0]+tilt(j[i]-j[0])-Vec{0,squat*weight,0};
+        j[0].y-=squat*weight;
+        spine={tilt(spine.right),tilt(spine.up),tilt(spine.front)};
         offset.y=std::max(offset.y,.462f-j[0].y);
         for (int i:{0,1,2,3,10,12,13,15,16}) j[i]=j[i]+offset;
         for (int side:{-1,1})

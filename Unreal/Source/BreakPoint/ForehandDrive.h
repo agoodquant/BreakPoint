@@ -9,7 +9,7 @@ namespace Harbour
 // relative to impact for events that must stay with the ball.
 struct ForehandDrive
 {
-    float Weight{},Load{},Open{},Rise{},Follow{},Settle{},Wrap{},Lift{},Compact{},Push{};
+    float Weight{},Load{},Open{},Rise{},Follow{},Settle{},Wrap{},Lift{},Compact{},Push{},Running{};
     explicit ForehandDrive(const Player& p,float phase,float block)
     {
         if (p.Motion!=1 || p.Slice) return;
@@ -27,6 +27,8 @@ struct ForehandDrive
         Follow=Ease(.015f,.517f,phase);
         Settle=Ease(.11f,.64f,phase);
         Wrap=Ease(.003f,.23f,phase)*(1-Ease(.532f,.989f,phase))*Weight;
+        if (p.Swing==Stroke::Topspin || p.Swing==Stroke::Lob)
+            Running=p.Steps.Load*Ease(.069f,.317f,phase);
     }
 
     void Body(Vec (&j)[18],float& hips,float& chest) const
@@ -90,8 +92,12 @@ struct ForehandDrive
         const Vec fold=Mix(high,end,Settle);
         const Vec travel=Mix({-.795f,.483f,.322f},{-.68f,.041f,-.728f},Settle);
         const Vec top=Mix({-.44f,.867f,.173f},{-.93f,.22f,-.26f},Settle);
-        grip=Mix(grip,shoulder+fold,Wrap);
-        shaft=SwingArc::Between(shaft,Mix(travel,top,Lift).Unit(),Wrap);
+        // A stretched lift can finish over the hitting shoulder while
+        // the feet are already returning. Keep the hoop above the head.
+        const Vec up=Mix({.163f,.384f,.31f},{.115f,.488f,.136f},Settle);
+        const Vec loop=Mix({.132f,.93f,.14f},{-.73f,.65f,-.163f},Settle);
+        grip=Mix(grip,shoulder+Mix(fold,up,Running),Wrap);
+        shaft=SwingArc::Between(shaft,Mix(Mix(travel,top,Lift),loop,Running).Unit(),Wrap);
     }
 };
 }

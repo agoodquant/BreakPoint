@@ -53,8 +53,8 @@ constexpr MatchCut FilmCuts[]={
     {2,159,false,3,76,69,3},          // Left-handed topspin forehand
     {2,122,false,3,66,54,3},          // Two-handed backhand
     {0,184,true,8,88,76,2},           // Overhead
-    {1,35,false,0,0,0,1,0,true},      // Last line call
-    {1,35,false},                     // Reid v Salas, the point leading to it
+    {1,67,false,0,0,0,1,0,true},      // Last line call
+    {1,67,false},                     // Rios v Costa, the point leading to it
     {2,122,false,6,87,63,3},          // Step into a short ball
     {2,158,false,0,0,0,1,1},          // Kern v Reid, low end camera
     {2,158,false,7,192,68,2},         // Run down a lob
@@ -83,6 +83,25 @@ constexpr TechniqueCut StudyCuts[]={
     {0,0,0,1,1,false,true,-1,true}, // Vale, flatter drive and topspin
     {0,2,2,0,1,false,true,1},       // One-handed and two-handed backhands
     {2,1,8,2,1,false,true,-1,true}, // Flat and kick serves
-    {0,0,2,3,1,true,true,-1,true}   // Drive and slice
+    {0,0,2,3,1,true,true,-1,true},  // Drive and slice
+    {3,0,13,0,1,true,true,-1,true},  // Running and planted topspin
+    {0,1,14,0,1,false,true,-1,true}, // Wide and stepping backhand
+    {9,2,15,1,1,false,true,-1,true}, // Low and high volley
+    {1,0,16,0,1,true,true,-1,true}   // Return and full drive
+};
+
+// Live points with close views from the same input sequence. Keep the
+// earlier film and study numbers stable for existing capture scripts.
+constexpr MatchCut PressureCuts[]={
+    {0,82,true},                      // Lind and Salas, under lights
+    {0,82,true,7,94,79,3},            // Braking on the backhand
+    {0,82,true,9,93,66,3},            // Late pickup
+    {0,82,true,10,115,93,2},          // Step inside for the rising ball
+    {1,231,false,0,0,0,1,1},          // Berni and Costa on clay
+    {1,231,false,4,91,74,3},          // Sliding forehand slice
+    {1,231,false,5,71,64,3},          // Moving volley
+    {2,407,false},                    // Reid and Aoki at Westmere
+    {2,407,false,7,74,81,3},          // Intercept the attacking drive
+    {2,130,false,4,100,91,3}          // One-handed backhand
 };
 }

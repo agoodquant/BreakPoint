@@ -4,7 +4,7 @@
 
 namespace
 {
-const TCHAR* const Stages[]={TEXT("QUARTERFINAL"),TEXT("SEMIFINAL"),TEXT("FINAL"),TEXT("CHAMPION")};
+const TCHAR* const CupStageLabels[]={TEXT("QUARTERFINAL"),TEXT("SEMIFINAL"),TEXT("FINAL"),TEXT("CHAMPION")};
 
 FString CupScore(const Harbour::Scoreboard& Board)
 {
@@ -38,7 +38,7 @@ void FMatchCanvas::CupDraw()
          Formats[Set.Options[Option::Format]]+TEXT("     /     ")+Levels[Set.Options[Option::Level]],
          X+97,Y+77,11,Cool);
 
-    FString Tag=Stages[Stage];
+    FString Tag=CupStageLabels[Stage];
     if (Play.Resuming()) Tag=TEXT("SAVED     /     ")+Tag;
     if (Winner!=INDEX_NONE) Tag=Winner==Home ? TEXT("TITLE WON") : TEXT("DRAW COMPLETE");
     Type(Tag,X+946,Y+44,14,Mint,true);
@@ -50,7 +50,7 @@ void FMatchCanvas::CupDraw()
         const float Left=X+39+Step*Round;
         const int32 Count=4>>Round;
         const float Spacing=108.f*(1<<Round);
-        Type(Stages[Round],Left,Y+126,11,Round==Stage ? Mint : Cool);
+        Type(CupStageLabels[Round],Left,Y+126,11,Round==Stage ? Mint : Cool);
         for (int32 Pair=0;Pair<Count;++Pair)
         {
             const float Mid=Center+(Pair-(Count-1)*.5f)*Spacing;

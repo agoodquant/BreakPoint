@@ -44,6 +44,8 @@ struct FMatchCanvas
     void Configure();
     void BounceGuide();
     void Match();
+    void Spectate();
+    void PlayFinish();
     void Score();
     void PlayControls();
     void Replay();

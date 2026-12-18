@@ -18,10 +18,28 @@ StrokeCue Coach(const Harbour::StrokeStudio& Lab)
     const bool Volley=Shot.Wing==3 || Shot.Wing==4;
     const bool Slice=Shot.Kind==Harbour::Stroke::Slice;
     const bool OneHand=Shot.Wing==2 && !Harbour::Profile(Lab.Identity()).Backhand;
+    if (Shot.Path==Harbour::Route::Receive && Time<-.26f)
+    {
+        if (Time<-.379f) return {TEXT("SPLIT STEP"),TEXT("Get light as the server hits.")};
+        return {TEXT("FIRST STEP"),TEXT("Open toward the ball.")};
+    }
+    if (Shot.Path==Harbour::Route::Receive && Time<-.028f)
+        return {TEXT("BLOCK"),TEXT("Keep the take-back compact.")};
+    if (Shot.Path==Harbour::Route::Close && FMath::Abs(Time)<.028f)
+        return {TEXT("CONTACT"),TEXT("Meet the ball mid-stride.")};
     if (FMath::Abs(Time)<.028f)
         return {TEXT("CONTACT"),Shot.Wing==0 || Shot.Wing==5 ?
             TEXT("Reach up through the ball.") : Volley ?
             TEXT("Keep the racket in front.") : TEXT("Keep the head steady.")};
+    if (Shot.Path==Harbour::Route::Wide)
+    {
+        if (Time<-.242f) return {TEXT("CHASE"),TEXT("Turn on the run.")};
+        if (Time<0) return {TEXT("BRAKE"),TEXT("Load the outside leg.")};
+        if (Time<.14f) return {TEXT("PUSH"),TEXT("Drive off the outside foot.")};
+        return {TEXT("RECOVER"),TEXT("Push back toward centre.")};
+    }
+    if (Shot.Path==Harbour::Route::Close && Time<0)
+        return {TEXT("CLOSE IN"),TEXT("Get low with the knees.")};
     if (Time>.37f) return {TEXT("RECOVER"),TEXT("Regain a balanced base.")};
     if (Time>0)
     {
@@ -74,6 +92,7 @@ void FMatchCanvas::Strokes()
     const FLinearColor Ink(.0021f,.0053f,.011f,.91f);
 
     const bool Paired=Play.Comparing();
+    const bool Replies=Play.Viewing.Active();
     const int32 Now=FMath::RoundToInt(Lab.Position());
     const FLinearColor Amber(1.f,.42f,.08f);
     if (Lab.Trace && Lab.Measured())
@@ -101,8 +120,16 @@ void FMatchCanvas::Strokes()
     Button(Action::Back,TEXT("ESC    BACK"),11);
     Button(Action::ResetView,TEXT("HOME   RESET"),11);
     const bool Variants=Play.Mode()==Harbour::Session::Comparison::Shots;
-    Button(Action::Compare,TEXT("TAB    TWO PLAYERS"),11,Paired && !Variants);
-    Button(Action::CompareShot,TEXT("B    TWO SHOTS"),11,Variants);
+    if (Replies)
+    {
+        Button(Action::Restart,TEXT("R    TRY AGAIN"),11);
+        Button(Action::Audio,Play.Muted ? TEXT("M    SOUND OFF") : TEXT("M    SOUND ON"),11);
+    }
+    else
+    {
+        Button(Action::Compare,TEXT("TAB    TWO PLAYERS"),11,Paired && !Variants);
+        Button(Action::CompareShot,TEXT("B    TWO SHOTS"),11,Variants);
+    }
     if (!Paired)
     {
         Rect(Left,Top+69,323,103,Ink);
@@ -147,13 +174,25 @@ void FMatchCanvas::Strokes()
             const bool Data=Lab.Trace && Feed.Measured();
             const bool Hit=Lab.Seconds()>=-.001f;
             const float Base=Top+57;
-            const float BoxHeight=73.f+(Data?83.f:0.f)+(Hit?28.f:0.f);
+            const float BoxHeight=73.f+(Data?83.f:0.f)+(Hit?28.f:0.f)+(Replies?28.f:0.f);
             Rect(X,Base,249,BoxHeight,Ink);
             Rect(X,Base,4,BoxHeight,Color);
             const FString Person=FString(UTF8_TO_TCHAR(Profile.Name)).ToUpper();
-            const FString Title=Variants ? FString(UTF8_TO_TCHAR(Feed.Shot().Name)).ToUpper() : Person;
+            const FString Stroke=FString(UTF8_TO_TCHAR(Feed.Shot().Name)).ToUpper();
+            const FString Title=Replies ? FString(&Feed==&Lab ? TEXT("YOUR SHOT") : TEXT("ORIGINAL")) :
+                Variants ? Stroke : Person;
             Type(Title,X+16,Base+10,Variants?15:17,White,false,true);
-            Type(Variants ? Person : FString(Detail),X+17,Base+42,11,Color);
+            if (Replies)
+            {
+                const auto& Mark=Feed.Reply();
+                const auto& P=Mark.Players[0];
+                const FString Wing=P.Overhead ? TEXT("") : P.Motion==2 ? TEXT("BACKHAND   /   ") : TEXT("FOREHAND   /   ");
+                Type(Wing+Stroke,X+17,Base+42,11,Color);
+                Type(FString::Printf(TEXT("Turn    %d ms     /     %d ms goal"),
+                     FMath::RoundToInt(Mark.Note.Lead*1000),FMath::RoundToInt(Harbour::NetGame::TakeTime(P)*1000)),
+                     X+17,Base+67+(Data?83:0)+(Hit?28:0),11,Cool);
+            }
+            else Type(Variants ? Person : FString(Detail),X+17,Base+42,11,Color);
             if (Data)
             {
                 Type(TEXT("Racket"),X+17,Base+68,11,Cool);
@@ -184,16 +223,26 @@ void FMatchCanvas::Strokes()
     Rect(Touch-2,Y-7,4,20,Mint);
     Rect(When-5,Y-8,10,22,Hot(Action::Timeline)?White:Mint);
 
-    Button(Action::PriorShot,TEXT("<"),19);
-    Button(Action::FollowingShot,TEXT(">"),19);
-    const auto& First=Layout[Action::PriorShot];
-    Rect(First.X+63,First.Y,257,First.H,Navy);
-    Type(FString(UTF8_TO_TCHAR(Shot.Name)).ToUpper(),First.X+191,First.Y+8,13,White,true);
-    const bool After=Lab.Seconds()>=-.001f;
-    const auto Values=Paired ? FString(TEXT("W    S       CHANGE STROKE")) : After ?
-        FString::Printf(TEXT("%d km/h      /      %d rpm"),FMath::RoundToInt(Lab.Speed),FMath::RoundToInt(Lab.Rotation)) :
-        FString(TEXT("W    S       CHANGE STROKE"));
-    Type(Values,First.X+191,First.Y+30,10,After && !Paired ? Mint : Cool,true);
+    if (Replies)
+    {
+        const auto& First=Layout[Action::FrameBack];
+        Rect(Left,First.Y,383,First.H,Navy);
+        Type(FString(UTF8_TO_TCHAR(Play.Viewing.Name)).ToUpper(),Left+191,First.Y+7,13,White,true);
+        Type(TEXT("FIRST SHOT    /    ALIGNED AT CONTACT"),Left+191,First.Y+30,10,Cool,true);
+    }
+    else
+    {
+        Button(Action::PriorShot,TEXT("<"),19);
+        Button(Action::FollowingShot,TEXT(">"),19);
+        const auto& First=Layout[Action::PriorShot];
+        Rect(First.X+63,First.Y,257,First.H,Navy);
+        Type(FString(UTF8_TO_TCHAR(Shot.Name)).ToUpper(),First.X+191,First.Y+8,13,White,true);
+        const bool After=Lab.Seconds()>=-.001f;
+        const auto Values=Paired ? FString(TEXT("W    S       CHANGE STROKE")) : After ?
+            FString::Printf(TEXT("%d km/h      /      %d rpm"),FMath::RoundToInt(Lab.Speed),FMath::RoundToInt(Lab.Rotation)) :
+            FString(TEXT("W    S       CHANGE STROKE"));
+        Type(Values,First.X+191,First.Y+30,10,After && !Paired ? Mint : Cool,true);
+    }
     Button(Action::FrameBack,TEXT("-1"),13);
     Button(Action::FrameForward,TEXT("+1"),13);
     Button(Action::Pause,Lab.Paused ? TEXT("PLAY") : TEXT("PAUSE"),13,true);

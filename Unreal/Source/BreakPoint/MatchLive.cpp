@@ -255,7 +255,7 @@ void FMatchCanvas::PlayControls()
     Button(Action::Pause,TEXT("P    Pause"),10);
     if (G.State==Phase::Retry)
     {
-        Banner(G.Let ? TEXT("LET     /     SERVE AGAIN") : TEXT("FAULT     /     SECOND SERVE"));
+        if (G.Clock<2.1f) Banner(G.Let ? TEXT("LET     /     SERVE AGAIN") : TEXT("FAULT     /     SECOND SERVE"));
     }
     else if (G.State==Phase::Point)
     {

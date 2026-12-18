@@ -12,6 +12,18 @@ bounce inspection and a shot map. Press **F3** for player selection or
 the viewer to trace the hand and strings, then **N** to freeze contact.
 Press **B** for two shots by the same athlete or **Tab** to compare
 the players in your lineup at the same instant in their swings.
+
+For a live exhibition, press **F7** at setup. Choose **F7** during a
+rally to play the next point. **Space** skips the walk back to the line.
+To play every point with the same uninterrupted view, open **F2**, set
+**Match Pace** to **Continuous** and **Auto Replays** to **Off**, then
+start a regular match with **Enter**. A server who moves in after the
+toss returns to the original spot for a second serve.
+
+For a 30 Hz display, try **F2** then **F8**. The 30 fps preset uses FXAA
+and a 720p court while keeping the menus at display resolution. Press
+**F8** again in Settings to undo it during the same session.
+
 Press **F6** in setup to follow seven complete points from six angles.
 Tap **W** once to watch a 24-shot clay rally in **Go the distance**.
 Use **Q** for a moving camera behind the near baseline and **F5** to hide

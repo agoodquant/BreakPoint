@@ -640,6 +640,7 @@ void CheckMotion()
     CheckTVWalk(rig);
     CheckTVSkip();
     CheckLivePace(rig);
+    CheckRetryPace();
     CheckTVTiming();
     CheckPostPointHands(rig);
     CheckFieldAudio();

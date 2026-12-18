@@ -39,8 +39,13 @@ watch his eyes follow the racket up before his free hand reaches the
 strings. The players start walking towards the next service position
 as they recover. To follow them all the way back, choose **F2**,
 **Match Pace**, **Continuous**. To stay wide, turn off **Auto Replays**.
-A low, high or tracking
-camera skips reactions but still allows automatic replays.
+A low, high or tracking camera skips reactions but still allows automatic
+replays.
+
+Try serving from near the sideline and running forward immediately.
+If the first serve misses, watch the server slow, turn and return to the
+same spot. A let also keeps the service attempt. **Space** skips the walk
+and leaves the ball in the server's hand.
 
 ## Take the next return
 

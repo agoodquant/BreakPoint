@@ -16,6 +16,7 @@
 #include "RallyPulse.h"
 #include "CourtCoverage.h"
 #include "WalkBack.h"
+#include <optional>
 
 namespace Harbour
 {
@@ -28,12 +29,14 @@ struct Rally : Scoreboard, PracticeSession
     ShotPlan OpponentShot{};
     CourtCoverage Coverage[2];
     float ServeAim{},ServeSpeed{},ReturnShade{};
+    std::optional<float> ServedFrom;
     Phase State=Phase::Ready;
     Stroke LastStroke{}, ServeChoice{}, SecondShot{};
     bool Local{}, Fault{}, LateReturn{}, RisingDrive{}, LastVolley{}, LastSmash{};
     bool AutoNear{};
     WalkBack ReturnWalk;
     bool Computer(int player) const { return player==0 ? AutoNear : !Local; }
+    bool BetweenServes() const { return State==Phase::Point || State==Phase::Retry; }
     ReturnPlan Incoming;
     bool Playable() const
     {
@@ -115,6 +118,7 @@ struct Rally : Scoreboard, PracticeSession
     void ResetPoint()
     {
         ReturnWalk={};
+        ServedFrom.reset();
         Server=InPractice() ? int(Practice!=Exercise::Serve) : ServerForPoint();
         Approached[0]=Approached[1]=SecondServe=DoubleFault=Cord=Let=false;
         Closing[0]=Closing[1]=false;
@@ -298,7 +302,14 @@ struct Rally : Scoreboard, PracticeSession
         // the body and Rushed reduces the quality of the resulting block.
         p.ServingStance = false;
         p.Motion = serve ? 0 : p.StrokeSide > 0 ? 1 : 2;
-        if (serve) p.Slice=false;
+        if (serve)
+        {
+            // The server can run several metres before a fault is called.
+            // Remember the lateral position after the last adjustment to
+            // the toss, before the follow-through and first recovery step.
+            ServedFrom=p.X;
+            p.Slice=false;
+        }
         else if (p.HeldTime<=0 || stroke!=p.Swing) p.Slice=stroke==Stroke::Slice || stroke==Stroke::Drop;
         const bool airborne=!serve && !service && !bounces;
         LastSmash=p.Overhead=airborne && ball.Y>1.89f;
@@ -605,9 +616,10 @@ struct Rally : Scoreboard, PracticeSession
             p.Reaction=retry || InPractice() ? 0.f : i==LastWinner ? response : -disappointed;
             // Carry momentum through the call. The server keeps the chosen
             // baseline position across first and second serves.
-            if (ReturnWalk.Enabled && State==Phase::Point && Clock>.57f)
+            if (ReturnWalk.Enabled && Clock>.57f)
             {
-                const Position mark=ServiceMark(i,ServerForPoint(),ServiceHalf());
+                Position mark=ServiceMark(i,ServerForPoint(),ServiceHalf());
+                if (retry && i==Server && ServedFrom) mark.X=*ServedFrom;
                 ReturnWalk.Advance(p,i,mark.X-p.X,mark.Z-p.Z,Clock,dt);
                 continue;
             }
@@ -683,33 +695,29 @@ struct Rally : Scoreboard, PracticeSession
             }
         }
 
-        if (State==Phase::Finished || State==Phase::Point || State==Phase::Retry)
-            Recover(dt);
+        if (State==Phase::Finished || BetweenServes()) Recover(dt);
         if (State==Phase::Finished) return;
-        if (State==Phase::Retry)
+        if (BetweenServes())
         {
-            if (Clock>1.37f)
-            {
-                const bool second=SecondServe;
-                const float serverX=Players[Server].X;
-                ResetPoint();
-                SecondServe=second;
-                Players[Server].X=serverX;
-            }
-            return;
-        }
-
-        if (State == Phase::Point)
-        {
-            if (ReturnWalk.Enabled)
+            const bool walking=ReturnWalk.Enabled;
+            const bool retry=State==Phase::Retry;
+            if (walking)
             {
                 if (!ReturnWalk.AtLine(Players,ServerForPoint(),Clock,dt)) return;
-                ResetPoint();
-                // Both players are set. Retire the old ball and show
-                // the new one in the server's hand on this same tick.
-                PrepareBall();
             }
-            else if (Clock > (InPractice()?1.29f:2.1f)) ResetPoint();
+            else if (Clock<=(retry ? 1.37f : InPractice() ? 1.29f : 2.1f)) return;
+
+            const bool second=SecondServe;
+            const float start=ServedFrom.value_or(Players[Server].X);
+            ResetPoint();
+            if (retry)
+            {
+                SecondServe=second;
+                Players[Server].X=start;
+            }
+            // Show the new ball in the server's hand after they have
+            // walked into position, including a let or second serve.
+            if (walking) PrepareBall();
             return;
         }
 

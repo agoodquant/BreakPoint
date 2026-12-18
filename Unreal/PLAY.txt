@@ -17,8 +17,10 @@ BETWEEN POINTS
   position before the next serve. For one unbroken view, turn Auto
   Replays off too. Space or Next serve skips a walk. During a replay
   Space skips the replay first. Quick is the default for normal matches.
-  A change takes effect when the next point ends. Practice timing stays
-  the same. Match TV always follows the players back to the line.
+  Changes apply at the next point, fault or let call. Practice timing
+  stays the same. Match TV always follows the players back to the line.
+  After a fault or let, start from your last serving spot. You can still
+  move with A and D before tossing. A let repeats the same attempt.
 
 CHOOSING PLAYERS
   Click a player name or press F3. Select a portrait to preview strengths

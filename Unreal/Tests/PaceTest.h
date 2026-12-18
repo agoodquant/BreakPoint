@@ -104,3 +104,78 @@ void CheckLivePace(const Rig& rig)
     }
     std::printf("Point pace %d extra ticks, %d mouse skips, exhibition, cup, local and practice passed\n",steps,skips);
 }
+
+// Launch a real serve on both sides of the centre line. Supply only
+// the final bounce so each stance sees the same three line decisions.
+// In particular, run across the court before the fault is called.
+void CheckRetryPace()
+{
+    constexpr float dt=Session::Step;
+    int returns=0,skips=0;
+    float largest=0;
+    for (int server:{0,1})
+    for (int half:{0,1})
+    for (int kind:{0,1,2}) // first fault, first let, second let
+    for (int pace:{0,1,2}) // quick, continuous, skip
+    for (int player=0;player<TourSize;++player)
+    {
+        Session s;
+        s.Openings=s.AutoReplays=false;
+        s.Setup.Options={player,(player+5)%TourSize,player%3,1,2,int(Event::Local)};
+        s.Options.Values[Preferences::Pace]=int(pace>0);
+        s.Load(9927+player);
+        Controls k;
+        k.Accept=true;
+        s.Update(k,0);
+        auto& g=s.Game;
+        g.FirstServer=server;
+        g.Score[0]=half;
+        g.ResetPoint();
+        g.SecondServe=kind==2;
+        const int direction=server ? -1 : 1;
+        const int side=g.side;
+        const auto& p=g.Players[server];
+        k={};
+        auto& buttons=server ? k.Second : static_cast<ShotButtons&>(k);
+        buttons.Horizontal=float(direction*side);
+        for (int n=0;n<58;++n) s.Update(k,dt);
+        buttons.Flat=true;
+        s.Update(k,dt);
+        for (int n=0;n<200 && g.State==Phase::Toss;++n)
+        {
+            buttons.Flat=g.Toss()<g.IdealRelease();
+            s.Update(k,dt);
+        }
+        const float start=p.X;
+        Check(g.State==Phase::InPlay && g.service && std::abs(start)>2.44f,"serve from a wide mark");
+        buttons.Flat=false;
+        buttons.Forward=1;
+        buttons.Horizontal=-buttons.Horizontal;
+        for (int n=0;n<31;++n) s.Update(k,dt);
+        Check(g.State==Phase::InPlay && std::abs(p.X-start)>.14f,"move before service decision");
+        g.Cord=kind!=0;
+        g.ball={-1.1f*direction*side,.041f,(kind?5.01f:7.02f)*direction,0,-5.f,8.f*direction};
+        k={};
+        const auto events=s.Update(k,dt);
+        Check(events.Fault && !events.Point && g.State==Phase::Retry && g.Let==(kind!=0) &&
+              s.Walking()==(pace>0) && !g.Points[0] && !g.Points[1],"serve decision keeps the point live");
+        int ticks=0;
+        while (g.State==Phase::Retry)
+        {
+            Check(++ticks<=1200,"retry returns to the line");
+            k.Accept=pace==2 && ticks==98;
+            const float x=p.X,z=p.Z;
+            s.Update(k,dt);
+            if (pace==1 && g.State==Phase::Ready)
+                largest=std::max(largest,std::hypot(x-p.X,z-p.Z));
+        }
+        Check(g.State==Phase::Ready && g.Server==server && g.side==side && p.X==start &&
+              g.SecondServe==(kind!=1) && g.FirstAttempts[server]==int(kind==0) &&
+              !g.Doubles[server] && s.ReplaySeek==(pace!=1),"retry at original mark with correct attempt");
+        Check(pace==2 ? ticks==98 : pace==1 ? ticks>300 : ticks==165,"retry duration and skip");
+        if (pace==2) ++skips;
+        ++returns;
+    }
+    Check(largest<.001f,"continuous retry has no jump");
+    std::printf("Service mark %d retries, %d skips, largest continuous reset %.3f mm\n",returns,skips,1000*largest);
+}

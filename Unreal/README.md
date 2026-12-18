@@ -84,8 +84,13 @@ If a replay is playing, **Space** skips the replay first.
 
 The default **Quick** setting starts the next point after about two
 seconds. Choose either pace in Exhibition, Harbour Cup or local play.
-Changes apply from the next point call. Practice keeps its short gaps.
-Match TV always shows the walk.
+Changes apply at the next point, fault or let call. Practice keeps its
+short gaps. Match TV always shows the walk.
+
+On a fault or let, the server returns to the spot they served from,
+even after a run forward. A let repeats the same attempt. Use **A**
+and **D** to move again before tossing. To skip the walk without serving
+by mistake, release your shot key and press it again when you are ready.
 
 ## Match TV
 

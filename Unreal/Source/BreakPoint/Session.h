@@ -113,7 +113,7 @@ public:
     Settings Setup;
     MatchTV TV;
     bool CanBroadcast() const {return Setup.ModeSelected()==Event::Exhibition;}
-    bool Walking() const {return Game.ReturnWalk.Enabled && Game.State==Phase::Point && !History.Active();}
+    bool Walking() const {return Game.ReturnWalk.Enabled && Game.BetweenServes() && !History.Active();}
     PlayerSelection Selection;
     StrokeStudio Studio,Partner;
     PointView Viewing;
@@ -631,13 +631,13 @@ public:
                 Game.SecondPressed=keys.Second.Held(Game,1) && !waitForRelease[1];
             }
             const bool cord=Game.Cord;
-            const bool walking=previous==Phase::Point && Game.ReturnWalk.Enabled;
+            const bool walking=Game.BetweenServes() && Game.ReturnWalk.Enabled;
             const bool continuous=walking && !Game.ReturnWalk.Skip;
             Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !waitForRelease[0],keys.Select(Game));
             TV.Step(Game,previous);
             // Decide once at the call. Changing a preference during a
             // walk or replay must never stop a player mid-stride.
-            if (previous!=Phase::Point && Game.State==Phase::Point)
+            if (previous!=Game.State && Game.BetweenServes())
                 Game.ReturnWalk.Enabled=!Game.InPractice() && (TV.Active() || Options[Preferences::Pace]);
             // A held shot at the end of a walk cannot start the next
             // toss. The serving player still chooses when to go.

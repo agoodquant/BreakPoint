@@ -1,6 +1,5 @@
 #include "HarbourGameMode.h"
 #include "BaselineLens.h"
-#include "CourtsideLens.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #endif
@@ -87,7 +86,11 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     K.Pause=Tap(EKeys::P) || Tap(EKeys::Gamepad_Special_Right);
     K.Review=Tap(EKeys::R) || Tap(EKeys::Gamepad_Special_Left);
     K.NextHit=Tap(EKeys::N) || (Play.History.Active() && Tap(EKeys::Gamepad_RightShoulder));
-    K.Camera=Tap(EKeys::C) || Tap(EKeys::Gamepad_LeftShoulder);
+    K.Track=Tap(EKeys::Q) && !Play.Studio.Active() && !Play.History.Active() && !Play.Lobby;
+    if (!Menu) K.Panels=Tap(EKeys::F5) || Tap(EKeys::Gamepad_LeftThumbstick);
+    K.Camera=K.Track || Tap(EKeys::C) || Tap(EKeys::Gamepad_LeftShoulder);
+    if (!Menu && Play.Game.State==Harbour::Phase::Ready)
+        K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_RightThumbstick);
     if (Play.History.Active() || Play.Studio.Active())
     {
         K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_FaceButton_Top);
@@ -112,6 +115,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     if (Play.Viewing.Active())
     {
         K.Pause|=Tap(EKeys::SpaceBar);
+        if (!Play.Viewing.Trying()) K.Review|=Tap(EKeys::Z);
         if (Play.Viewing.Stage==Harbour::PointView::Finish::Ready)
             K.Flat=Down(EKeys::H) || Tap(EKeys::Gamepad_FaceButton_Bottom);
         K.NextHit|=Menu && Tap(EKeys::Gamepad_RightShoulder);
@@ -412,9 +416,9 @@ void AHarbourGameMode::Equip(int32 I,int32 Identity)
         Head->DestroyComponent();
         return;
     }
-    Expression.HairSection=PlayerLook::Groom(Head,Expression.SkinSection,Identity,KitMaterial);
+    Expression.AttachHair(Head,PlayerLook::Groom(Head,Expression.SkinSection,Identity,KitMaterial));
     if (Harbour::Profile(Identity).Hair==Harbour::Haircut::Cap)
-        HarbourFace::AddCap(Head,Fabric ? Fabric.Get() : Paint.Get());
+        HarbourFace::AddCap(Head,Fabric ? Fabric.Get() : Paint.Get(),Expression.SkinSection,Identity);
     Head->RegisterComponent();
     Heads[I]=Head;
 }
@@ -518,7 +522,8 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     auto Cues=Watching ? Exhibition.Update(Tennis,Keys,DeltaSeconds,bNight) : Tennis.Update(Keys,DeltaSeconds);
     if (bNight!=PriorLight) LightArena();
     if (Watching && (Keys.Watch || Keys.Pause || Keys.Camera || Keys.Panels || Keys.Accept || Keys.Back ||
-                     (!Tennis.Viewing.Trying() && (Keys.Row || Keys.PlaybackRate || Keys.NextHit || Keys.FrameStep || Keys.Scrub>=0))))
+                     (!Tennis.Viewing.Trying() && (Keys.Row || Keys.PlaybackRate || Keys.NextHit || Keys.FrameStep ||
+                                                   Keys.Scrub>=0 || Keys.Review))))
     {
         BarTime=2.4f;
         Tennis.PointerBar=true;
@@ -536,11 +541,11 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     Present(DeltaSeconds);
 }
 
-void AHarbourGameMode::Present(float DeltaSeconds)
+void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposure)
 {
     const bool Studio=Tennis.Studio.Active();
     const bool Lobby=Tennis.Lobby && !Studio;
-    auto M=Tennis.Picture();
+    auto M=Exposure ? *Exposure : Tennis.Picture();
     const bool Paired=Tennis.Comparing();
     View->Paired=Paired;
     TOptional<Harbour::Moment> Companion;
@@ -565,9 +570,13 @@ void AHarbourGameMode::Present(float DeltaSeconds)
     if (Lobby)
     {
         auto& Player=M.Players[Featured];
-        Player.ServingStance=true;
-        Player.Motion=-1;
-        Player.Run=0;
+        if (!CourtPreview)
+        {
+            const auto X=Player.X,Z=Player.Z;
+            Player=Harbour::Player::Select(Player.Identity);
+            Player.X=X;
+            Player.Z=Z;
+        }
     }
     const int32 IntroShot=Tennis.IntroShot();
     const int32 Subject=IntroShot>0 ? IntroShot-1 : StudioFrame!=INDEX_NONE || Studio ? 0 :
@@ -592,19 +601,28 @@ void AHarbourGameMode::Present(float DeltaSeconds)
     const bool Watching=Match && (State==Harbour::Phase::InPlay || Tennis.History.Active());
     const bool React=Match && !Tennis.History.Active() &&
         (State==Harbour::Phase::Point || State==Harbour::Phase::Finished) && Tennis.Game.Clock<2.7f;
-    View->SetWideRows(Tennis.Options[Harbour::Preferences::Quality]==0 && Subject==INDEX_NONE &&
-                      !Lobby && !Tennis.History.LineView());
+    const bool Baseline=!Lobby && Subject==INDEX_NONE && !Tennis.Introducing() && !Tennis.History.LineView();
+    const bool Track=Baseline && Tennis.Camera==Harbour::BaselineLens::Tracking;
+    const int32 Quality=Tennis.Options[Harbour::Preferences::Quality];
+    // Looking down the court from behind the runner, the front row is
+    // at the far fence. Keep every spectator and their animation, using
+    // the simpler seated mesh for distant figures on Balanced too.
+    View->SetWideRows((Quality==0 && Subject==INDEX_NONE && !Lobby && !Tennis.History.LineView()) ||
+                      (Quality==1 && Track));
     View->WatchPoint(React,M.Hits,MotionDelta,Cut,Watching ? M.Attention : 0.f,Tennis.Game.Pulse.Response);
     View->FlexNet(Arena,M.Response.Net);
     View->Delta=MotionDelta;
     View->Portrait=Lobby && !CourtPreview && Heads[Featured]!=nullptr;
     Ground->SetVisibility(!Lobby);
+    // The rail sees the back of the head. Reserve individual eyelashes
+    // and full facial uploads for cameras that can actually resolve them.
+    View->NearKit=Track;
     View->ClosePlayer=View->Portrait ? Featured : Subject;
     if (PortraitLight)
     {
         PortraitLight->SetVisibility(View->Portrait || Subject!=INDEX_NONE);
         if (Cut) PortraitLight->SetOuterConeAngle(Paired ? 51.f : 26.f);
-        if (View->Portrait) PortraitLight->SetIntensity(1.612f);
+        if (View->Portrait) PortraitLight->SetIntensity(bNight ? 1.63f : 1.36f);
     }
     View->SetSurface(Arena,Tennis.Game.Surface);
     View->Skyline.Select(Tennis.Game.Surface,bNight);
@@ -664,7 +682,7 @@ void AHarbourGameMode::Present(float DeltaSeconds)
         {
             const double D=Featured ? -1. : 1.;
             const FVector Head=Heads[Featured]->GetComponentLocation();
-            const FVector Key=Head+FVector(128*D,-71*D,40);
+            const FVector Key=Head+FVector(95*D,-114*D,73);
             if (PortraitLight) PortraitLight->SetWorldLocationAndRotation(Key,(Head-Key).Rotation());
             Origin=Head+FVector(143*D,(-81+Pan*10)*D,6);
             Focus=Head+FVector(-6*D,43*D,Tennis.Selection.Open() ? -17.9 : -10.);
@@ -705,10 +723,10 @@ void AHarbourGameMode::Present(float DeltaSeconds)
         // reads consistently across cuts. Allow more height for the toss.
         const auto& P=M.Players[Subject];
         const double End=Subject==0 ? 1. : -1.;
-        const bool Serving=M.Hits==0 || (M.Hits==1 && Subject==M.Server);
+        const bool Serving=Subject==M.Server && M.Hits<=1;
         const FVector CourtOrigin=Paired ? Pivot : FVector(P.Z*100.,P.X*100.,0.);
         const float High=bFeaturedSmash ? 1.f : P.HighPose*(1-Harbour::Ease(.6f,1.f,P.MotionTime));
-        const auto Shot=Harbour::CourtsideLens::Follow(P,Subject,Serving,High);
+        const auto Shot=CloseRig.Update(P,Subject,Serving,High,MotionDelta,Cut || DeltaSeconds<=0);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
         Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
         Fov=Shot.Fov;
@@ -750,9 +768,9 @@ void AHarbourGameMode::Present(float DeltaSeconds)
             {
                 // Leave a clear strip under the landing step for the
                 // replay timeline. Manual zoom still works from here.
-                const float Room=Serving ? 1.16f : 1.218f;
+                const float Room=1.218f-.058f*CloseRig.ServiceFrame();
                 Fov=2.f*FMath::RadiansToDegrees(FMath::Atan(Room*FMath::Tan(FMath::DegreesToRadians(.5f*Fov))));
-                Focus.Z-=Serving ? 5. : 7.;
+                Focus.Z-=7.-2.*CloseRig.ServiceFrame();
             }
             Origin=Focus+Orbit.Vector()*(Origin-Focus).Size();
             Fov=FMath::Clamp(Fov/Optic.Zoom,11.f,75.f);
@@ -780,13 +798,20 @@ void AHarbourGameMode::Present(float DeltaSeconds)
     }
     else
     {
-        const auto Shot=Harbour::BaselineLens::Follow(Tennis.Camera,M.Players[0],B.X);
+        const float PanTime=Tennis.Paused || Tennis.Help || Tennis.Stats || Tennis.Options.Shown ||
+            Tennis.ConfirmExit ? 0.f : MotionDelta;
+        const bool Reset=Cut || DeltaSeconds<=0.f;
+        const auto Shot=Track ?
+            TrackingRig.Update(M.Players[0],M.Visible ? Harbour::Vec{B.X,B.Y,B.Z} : Harbour::Vec{M.Players[0].X,0,0},
+                               PanTime,Reset) :
+            TrackingRig.Broadcast(Tennis.Camera,M.Players[0],{B.X,B.Y,B.Z},PanTime,Reset);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
         Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
         Fov=Shot.Fov;
     }
-    const float PanRate=(Tennis.History.Active() || Studio)?18.f:Subject==INDEX_NONE ? 4.2f : 10.f;
-    FVector Eye=(DeltaSeconds>0 && !Cut) ?
+    const bool Follow=Subject!=INDEX_NONE && !Studio && !Tennis.Introducing();
+    const float PanRate=(Tennis.History.Active() || Studio) ? 18.f : Subject==INDEX_NONE ? 4.2f : 10.f;
+    FVector Eye=(DeltaSeconds>0 && !Cut && !Baseline && !Follow) ?
         FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
     if (!Lobby) View->Disturbance(Ground,M.Response,Eye,bNight);
     if (Paired) View->Disturbance(Ground,Companion->Response,Eye,bNight,true);

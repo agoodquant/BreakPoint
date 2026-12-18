@@ -1,6 +1,7 @@
 #pragma once
 #include "Roster.h"
 #include "TennisRig.h"
+#include "CameraSpring.h"
 
 namespace Harbour
 {
@@ -41,19 +42,51 @@ struct CourtsideLens
 
     static CourtsideLens Follow(const Player& p,int subject,bool serving,float overhead)
     {
+        return Compose({p.X,0,p.Z},p.Scale(),subject,serving ? 1.f : 0.f,overhead);
+    }
+
+    static CourtsideLens Compose(Vec position,float scale,int subject,float serve,float overhead)
+    {
         const float end=subject==0 ? 1.f : -1.f;
-        const float net=1-Ease(3.1f,9.65f,std::abs(p.Z));
+        const float net=1-Ease(3.1f,9.65f,std::abs(position.z));
         const float lateral=5.12f+.61f*net;
-        const float margin=4.62f+.94f*Ease(8.6f,11.7f,std::abs(p.Z));
-        const float across=std::min(lateral,margin-p.X);
+        const float margin=4.62f+.94f*Ease(8.6f,11.7f,std::abs(position.z))-position.x;
+        // Round the turn onto the sideline arc before reaching the camera
+        // well. Clamping at the end stops the background in a single tick.
+        const float bend=std::max(0.f,.72f-std::abs(lateral-margin));
+        const float across=std::min(lateral,margin)-bend*bend/(4*.72f);
         const float length=std::sqrt(7.65f*7.65f-across*across);
-        const float aim=serving?1.54f:1.124f+.242f*overhead;
+        const float aim=1.124f+.416f*serve+.242f*overhead*(1-serve);
         const float gap=net*(1.81f-.46f*overhead);
-        const float width=serving?45.5f:34.f+5.6f*overhead;
-        const float depth=p.Z+.24f*end;
-        const float scale=p.Scale();
-        return {{p.X+across,1.395f+gap,depth+length*end},
-                {p.X,aim*scale,depth},width+(scale-1)*29.f};
+        const float width=34.f+11.5f*serve+5.6f*overhead*(1-serve);
+        const float depth=position.z+.24f*end;
+        return {{position.x+across,1.395f+gap,depth+length*end},
+                {position.x,aim*scale,depth},width+(scale-1)*29.f};
+    }
+};
+
+// Move the viewing arc and its pivot together. Following just the camera
+// with an interpolator changes the apparent size of the runner on every
+// reversal. The framing stays wide through the service landing, then
+// eases back in as the return crosses the net.
+class CourtsideRig
+{
+    CameraSpring<Vec> Centre;
+    CameraSpring<float> Toss,Lift;
+    int Last=-1;
+public:
+    float ServiceFrame() const {return Toss.Position;}
+
+    CourtsideLens Update(const Player& p,int subject,bool serving,float high,float dt,bool cut)
+    {
+        cut|=Last!=subject;
+        Last=subject;
+        dt=std::clamp(dt,0.f,.125f);
+        const float lead=cut ? 0.f : std::max(0.f,.057f-.5f*dt);
+        Centre.Update({p.X+lead*p.VelocityX,0,p.Z+lead*p.VelocityZ},29.f,dt,cut);
+        Toss.Update(serving ? 1.f : 0.f,9.2f,dt,cut);
+        Lift.Update(std::clamp(high,0.f,1.f),23.f,dt,cut);
+        return CourtsideLens::Compose(Centre.Position,p.Scale(),subject,Toss.Position,Lift.Position);
     }
 };
 }

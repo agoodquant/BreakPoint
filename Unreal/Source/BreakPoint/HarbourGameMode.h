@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "Menu.h"
 #include "WatchPoints.h"
+#include "CourtsideLens.h"
 #include "HarbourGameMode.generated.h"
 
 class ACameraActor;
@@ -31,7 +32,7 @@ public:
     bool CleanFrame() const
     {
         const bool portrait=RosterFrame!=INDEX_NONE && Tennis.Lobby && !Tennis.Selection.Open();
-        return StudioFrame!=INDEX_NONE || bVenueCloseup || FeaturedPlayer!=INDEX_NONE || portrait;
+        return StudioFrame!=INDEX_NONE || bVenueCloseup || FeaturedPlayer!=INDEX_NONE || portrait || Tennis.Unobstructed();
     }
     bool HasCourt() const {return View.IsValid();}
 
@@ -54,6 +55,7 @@ private:
     UPROPERTY() TObjectPtr<class USpotLightComponent> PortraitLight;
     bool bNight=true,bSaveRecords=false;
     int32 PreviousQuality=INDEX_NONE,AppliedLimit=INDEX_NONE,DiagnosticLimit=0;
+    int32 TemporalAction=INDEX_NONE;
     FIntPoint ViewportSize{0,0};
     float PlayingFPS=0,BarTime=0;
     FVector2D PreviousMouse{-1,-1};
@@ -116,11 +118,13 @@ private:
     float GrabX=0,GrabY=0;
     void DragReplay(APlayerController* PC,const Harbour::MenuLayout& Layout,float X,float Y,Harbour::Controls& Keys);
     int32 PreviousSubject=INDEX_NONE;
+    Harbour::BaselineRig TrackingRig;
+    Harbour::CourtsideRig CloseRig;
     int32 TestFrame=INDEX_NONE;
     int32 ReplayContacts=0;
     double SampleStart=0,SamplePose=0;
     void RunCourtTest(APlayerController* PC);
-    void Present(float DeltaSeconds);
+    void Present(float DeltaSeconds,const Harbour::Moment* Exposure=nullptr);
 };
 
 UCLASS()

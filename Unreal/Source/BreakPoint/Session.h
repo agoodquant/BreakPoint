@@ -7,6 +7,8 @@
 #include "ReplayStroke.h"
 #include "Preferences.h"
 #include "BodyPose.h"
+#include "Footfall.h"
+#include "MatchClock.h"
 #include <array>
 #include <vector>
 #include <optional>
@@ -40,7 +42,7 @@ struct Controls : ShotButtons
     ShotButtons Second;
     int Row{},Adjust{};
     bool Lighting{},Fullscreen{},Quit{},Stats{},Restart{};
-    bool Accept{},Pause{},Review{},NextHit{},Camera{},Back{},Help{},Sound{};
+    bool Accept{},Pause{},Review{},NextHit{},Camera{},Back{},Help{},Sound{},Track{};
     bool PlaybackRate{},NextBounce{},ResetLens{};
     float Scrub=-1.f,Orbit{},Tilt{},Zoom{};
     int FrameStep{};
@@ -62,9 +64,10 @@ enum class CupPage { Hidden, New, Resume, Overview };
 
 class Session
 {
-    float accumulator=0;
+    MatchClock clock;
     std::optional<Moment> previousMoment;
-    float lastSlide[2]{},lastSweep[2]{};
+    Footfall shoes[2]{};
+    float lastSweep[2]{};
     bool swallowStroke=false;
     int seed=391;
     void Reset(bool advance=false)
@@ -75,12 +78,14 @@ class Session
         Bracket=CupPage::Hidden;
         ReplaceCup=false;
         Stats=false;
+        CourtOnly=false;
         Mapping=false;
         Filter=ShotFilter::All;
         ConfirmExit=false;
-        accumulator=0;
+        clock.Reset();
         previousMoment.reset();
-        lastSlide[0]=lastSlide[1]=lastSweep[0]=lastSweep[1]=0;
+        shoes[0]=shoes[1]={};
+        lastSweep[0]=lastSweep[1]=0;
         History.Clear();
         Analysis.Close();
         Highlight={};
@@ -92,7 +97,7 @@ public:
     // The optional rig is owned by the court. Headless rules simulations
     // need no visual data. Replays carry the resulting directions by value.
     const Rig* MotionRig=nullptr;
-    static constexpr float Step=1.f/120;
+    static constexpr float Step=MatchClock::Step;
     static constexpr float VenueSeconds=2.34f,PlayerSeconds=1.42f;
     static constexpr float IntroSeconds=VenueSeconds+2*PlayerSeconds;
     float Intro=-1;
@@ -115,6 +120,13 @@ public:
     }
     Preferences Options;
     bool PointerBar=true;
+    bool CourtOnly=false;
+    bool Unobstructed() const
+    {
+        return CourtOnly && !Lobby && !Paused && !Help && !Stats && !ConfirmExit &&
+            !Options.Shown && !ShowingDraw() && !Introducing() && !History.Active() &&
+            !Viewing.Active() && !Highlight.Active() && Game.State!=Phase::Finished;
+    }
     bool PlayBar() const
     {
         return Options[Preferences::Details]==1 || (Options[Preferences::Details]==0 &&
@@ -217,6 +229,9 @@ public:
     }
     Rally Game;
     ReviewBuffer History;
+    // A point recorder already keeps the entire rally, including audio.
+    // Do not build a second manual replay inside that simulation.
+    bool KeepReplay=true;
     ReplayStroke Analysis;
     bool AutoReplays=false;
     PointHighlight Highlight;
@@ -239,15 +254,19 @@ public:
     bool Lobby=true, Paused=false, Help=false, Muted=false;
     bool HasCourtside=false, Courtside=true, ReplaySeek=false;
     int Camera=0;
+    void SwitchMount(const Controls& keys)
+    {
+        Camera=keys.Track ? (Camera==BaselineLens::Tracking ? 0 : BaselineLens::Tracking)
+                          : (Camera+1)%BaselineLens::Count;
+        ReplaySeek=true;
+    }
     Moment Picture() const
     {
         if (Studio.Active()) return Studio.Picture();
         if (History.Active()) return History.Read(Game);
         const Moment now(Game);
-        if (Viewing.Active() || !previousMoment || Lobby || Introducing() || Game.State==Phase::Ready) return now;
-        // Present impact immediately, including the exact ball position.
-        if (previousMoment->Hits!=Game.Hits || now.Response.Landing.Age==0) return now;
-        return Moment::Blend(*previousMoment,now,accumulator/Step);
+        if (Viewing.Active() || !previousMoment || Lobby || Introducing() || clock.Blend()>=1) return now;
+        return Moment::Blend(*previousMoment,now,clock.Blend());
     }
 
     // Keep the draft roster intact, including which side of the
@@ -441,11 +460,7 @@ public:
                 History.ResetView();
                 ReplaySeek=true;
             }
-            else
-            {
-                Camera=(Camera+1)%3;
-                ReplaySeek=true; // Cut between mounts. Only pan within one view.
-            }
+            else SwitchMount(keys);
         }
         if (keys.Help) Help=!Help;
         if (keys.Back && Help) { Help=false; return cues; }
@@ -550,11 +565,13 @@ public:
         }
         else if ((keys.Pause || keys.Back) && Game.State!=Phase::Finished) Paused=!Paused;
         if (Paused) return cues;
+        if (keys.Panels && Game.State!=Phase::Finished) CourtOnly=!CourtOnly;
         if (!keys.Any() && !keys.Second.Any()) swallowStroke=false;
-        accumulator+=std::min(.125f,std::max(0.f,delta));
-        while (accumulator>=Step)
+        if (keys.NextBounce && (Game.Server==0 || Game.Local) && !keys.Any() && !keys.Second.Any())
+            Game.SettleServe();
+        clock.Advance(delta);
+        while (clock.TakeStep())
         {
-            accumulator-=Step;
             previousMoment.emplace(Game);
             Phase previous=Game.State;
             int hits=Game.Hits,bounces=Game.bounces;
@@ -563,7 +580,6 @@ public:
                 return std::sqrt(p.VelocityX*p.VelocityX+p.VelocityZ*p.VelocityZ);
             };
             const float approach[2]={pace(Game.Players[0]),pace(Game.Players[1])};
-            const float stride[2]={Game.Players[0].Stride,Game.Players[1].Stride};
             const float before[2]={Game.Players[0].SwingTime,Game.Players[1].SwingTime};
             const float falling=std::max(0.f,-Game.ball.Vy);
             if (Game.Local)
@@ -583,6 +599,13 @@ public:
             if (previous!=Phase::Finished && Game.State==Phase::Finished) RecordFinish();
             if (Setup.IsCup() && previous!=Phase::Point && Game.State==Phase::Point) WriteCheckpoint();
             if (previous==Phase::Ready && Game.State==Phase::Toss) History.Clear();
+            if (previous==Phase::Ready && Game.Players[Game.Server].Routine.Impact>0)
+            {
+                cues.Rebound=true;
+                cues.BounceForce=Game.Players[Game.Server].Routine.Impact;
+                cues.BounceX=Game.ball.X;
+                cues.BounceZ=Game.ball.Z;
+            }
             if (Game.Hits>hits)
             {
                 cues.Contact=true;
@@ -604,7 +627,6 @@ public:
             }
             for (int side=0;side<2;++side)
             {
-                lastSlide[side]-=Step;
                 const auto& p=Game.Players[side];
                 const float speed=pace(p);
                 // The leading edge of the frame displaces air before the
@@ -617,37 +639,38 @@ public:
                     cues.Sweep[side]=true;
                     lastSweep[side]=.31f;
                 }
-                // The first and second half-strides start at the same
-                // ankle plant events used by the animation solver.
+                // A split step gets a separate, lighter sound.
                 const bool waiting=p.Motion<0 && p.Alert>.55f && !p.ServingStance;
                 if (waiting && p.SplitClock>=.083f && p.SplitClock<.083f+Step)
                     cues.Split[side]=true;
                 const bool light=waiting && p.SplitClock>-.068f && p.SplitClock<.092f;
-                if (!light && speed>1.35f && int(2*p.Stride)!=int(2*stride[side])) cues.StepOn[side]=true;
-                if (approach[side]>4.5f && speed<approach[side]-.08f && lastSlide[side]<0)
+                auto& feet=shoes[side];
+                if (Game.State==Phase::Ready && previous!=Phase::Ready) feet={};
+                const auto impact=feet.Update(p,previousMoment->Players[side],approach[side],
+                                              speed,Step,MotionRig!=nullptr,light);
+                if (impact.Step) cues.StepOn[side]=true;
+                if (impact.Slide)
                 {
-                    lastSlide[side]=.44f;
                     cues.Slide[side]=true;
                     if (Game.State==Phase::InPlay && Game.Surface>0)
-                        Game.Response.Shoes[side].Start(p.X,p.Z,p.VelocityX,p.VelocityZ);
+                        feet.Print(Game.Response.Shoes[side],impact,p);
                     cues.Squeak=true;
                 }
             }
-            if (Game.State==Phase::InPlay || Game.State==Phase::Toss ||
-                ((Game.State==Phase::Point || Game.State==Phase::Retry || Game.State==Phase::Finished) && Game.Clock<.48f))
+            if (KeepReplay && (Game.State==Phase::InPlay || Game.State==Phase::Toss ||
+                ((Game.State==Phase::Point || Game.State==Phase::Retry || Game.State==Phase::Finished) && Game.Clock<.48f)))
                 History.Record(Game);
             if (AutoReplays)
             {
                 if (previous==Phase::InPlay && (Game.State==Phase::Point || Game.State==Phase::Finished))
                     Highlight.Schedule(Game,History,Options[Preferences::Highlights]);
                 if (!Options[Preferences::Highlights]) Highlight.Dismiss();
-                if (Highlight.Pending() && Highlight.Begin(Game,History))
-                {
-                    ReplaySeek=true;
-                    break;
-                }
             }
         }
+        // A cut may start between two ticks in the same refresh. Complete
+        // that refresh and park the clock at exactly the displayed time.
+        if (AutoReplays && Highlight.Pending() && Highlight.Begin(Game,History))
+            ReplaySeek=true;
         return Muted ? Cues{} : cues;
     }
 };

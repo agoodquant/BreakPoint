@@ -24,6 +24,7 @@ struct MotionQuality
         int motion=-1,side{},clip{};
         float tick{},phase{},running{},held{},width{},height{},depth{},preparation{},clock{};
         Vec sweet{},normal{},ankle[2]{},neck{},hand{},hip{},shaft{};
+        float gap[2]{};
 
         static State Capture(const Rig& rig,const Player& p,int dir,ArmProbe& audit)
         {
@@ -49,6 +50,7 @@ struct MotionQuality
             out.shaft=pose.bone[16].up;
             out.ankle[0]=world(pose.joint[6]);
             out.ankle[1]=world(pose.joint[9]);
+            for (int foot:{0,1}) out.gap[foot]=p.Steps.Shoe[foot].Gap*p.Scale();
             out.neck=world(pose.joint[2]);
             out.hand=world(pose.joint[15]);
             out.hip=world(pose.joint[0]);

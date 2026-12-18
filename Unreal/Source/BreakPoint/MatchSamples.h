@@ -81,6 +81,7 @@ public:
             if (!live.empty()) return live;
         }
         const auto& Pcm=(*this)[Cue];
+        if (Cue.Source) return Cue.Source->Stereo(Pcm,Cue.Type);
         const int Count=int(Pcm.size());
         std::vector<int16_t> Stereo(size_t(Count)*2);
         const float Left=std::sqrt(1.f-Cue.Balance);

@@ -1,0 +1,422 @@
+{
+  "1": {
+    "name": "Go the distance",
+    "player": "Vale v Rios",
+    "guide": "Clay   ·   24 shots",
+    "intro": "Follow Vale from the serve through 24 shots. Watch Rios recognise the shorter ball and move in.",
+    "slow": 1,
+    "phases": [
+      "Serve",
+      "Backhand",
+      "Pressure",
+      "Block",
+      "Winner"
+    ],
+    "notes": [
+      "Vale serves on clay. Follow the returner’s first step and the distance each player leaves behind the baseline.",
+      "Vale steps across for a one-handed backhand. After each hit, follow the player recovering as the ball crosses the net.",
+      "Rios hits shot 22. Watch the time Vale has left to turn. This is where Play the Finish hands you the near baseline.",
+      "Vale turns for {23[lead]} ms and blocks at {23[speed]} km/h. Rios has time to come forward.",
+      "Rios meets the rising ball {24[metres]:.2f} m from the net and sends the winner away at {24[speed]} km/h."
+    ]
+  },
+  "3": {
+    "name": "Service motion",
+    "player": "Teo Costa",
+    "guide": "First serve   ·   1/2 speed",
+    "intro": "Follow the tossing hand up, then watch where the front shoe lands.",
+    "slow": 2,
+    "phases": [
+      "Toss",
+      "Load",
+      "Drop",
+      "Contact",
+      "Land"
+    ],
+    "notes": [
+      "Focus on the ball as it leaves Costa’s fingertips. Follow the tossing arm as it rises.",
+      "Compare the height of the two shoulders while Costa loads his legs.",
+      "Watch the racket drop behind his back before the final drive up.",
+      "Costa meets the ball {1[elevation]:.2f} metres above the court. The serve leaves the strings at {1[speed]} km/h.",
+      "The front foot reaches into court as the back leg counters the forward momentum."
+    ],
+    "offsets": [
+      -99,
+      -38,
+      -14,
+      0,
+      21
+    ]
+  },
+  "4": {
+    "name": "Stepping across",
+    "player": "Nico Vale",
+    "guide": "Clay   ·   1/3 speed",
+    "intro": "The right foot steps out first. Watch the other foot follow as the arm opens.",
+    "slow": 3,
+    "phases": [
+      "Slide",
+      "Plant",
+      "Contact",
+      "Finish",
+      "Recover"
+    ],
+    "notes": [
+      "Watch the clay lift under Vale’s shoes as he slows down and starts to turn.",
+      "The right foot steps across. Vale lowers his hips so he can meet the low bounce in front.",
+      "The right arm drives through contact {3[height]} cm above the clay. The free hand has let go.",
+      "The free arm opens back for balance as the racket rises above shoulder height.",
+      "The left foot comes forward alongside the right. Watch the next push back toward the middle."
+    ],
+    "offsets": [
+      -40,
+      -12,
+      0,
+      41,
+      82
+    ]
+  },
+  "6": {
+    "name": "The left-handed forehand",
+    "player": "Luca Berni",
+    "guide": "Grass   ·   1/3 speed",
+    "intro": "Watch the left hand come up through the ball and across the body.",
+    "slow": 3,
+    "phases": [
+      "Track",
+      "Turn",
+      "Contact",
+      "Finish",
+      "Recover"
+    ],
+    "notes": [
+      "Watch Berni check the run before he starts to swing.",
+      "The left shoulder turns behind the right. Follow the hand on the throat of the racket.",
+      "He drives up through the ball {3[height]} cm above the grass and produces {3[spin]:,} rpm.",
+      "The hitting elbow rises as the shoulders turn back toward the net.",
+      "Berni gathers his feet as he brings the racket back to the middle."
+    ],
+    "offsets": [
+      -86,
+      -43,
+      0,
+      40,
+      84
+    ]
+  },
+  "32": {
+    "name": "Chase and counter",
+    "player": "Lind v Salas",
+    "guide": "Hard   ·   Match speed",
+    "intro": "Follow the defender through two changes of direction, then watch where Salas meets the last ball.",
+    "slow": 1,
+    "phases": [
+      "Serve",
+      "Chase",
+      "Reverse",
+      "Save",
+      "Attack"
+    ],
+    "notes": [
+      "The slice serve takes Salas out wide. His first step out of the split goes straight towards the return.",
+      "Lind chases a fast forehand. He gets low and lifts this reply with topspin.",
+      "Seven shots in, Lind has to travel the width of the baseline for a backhand.",
+      "At full stretch, Lind blocks this low ball at {9[speed]} km/h. Press Z to slow down that last step.",
+      "Salas steps in and hits a {10[speed]} km/h backhand on the rise. His contact is {10[metres]:.2f} metres from the net."
+    ]
+  },
+  "33": {
+    "name": "Braking at full stretch",
+    "player": "Felix Lind",
+    "guide": "Two hands   ·   1/3 speed",
+    "intro": "Watch Lind lower his hips before the backhand and check his run under the follow-through.",
+    "slow": 3,
+    "phases": [
+      "Run",
+      "Brake",
+      "Contact",
+      "Finish",
+      "Recover"
+    ],
+    "notes": [
+      "The feet are still covering ground while the upper body turns.",
+      "The outside leg moves away from the hips to catch the sideways motion.",
+      "Lind takes the ball {7[height]} cm above the court. Both hands stay on the handle.",
+      "The arms rise as the legs begin to undo the turn.",
+      "The base narrows as he starts back into court."
+    ],
+    "offsets": [
+      -116,
+      -47,
+      0,
+      40,
+      96
+    ]
+  },
+  "34": {
+    "name": "Keeping the point alive",
+    "player": "Felix Lind",
+    "guide": "Forehand   ·   1/3 speed",
+    "intro": "Watch the defender's last step. Reaching the ball without a stable base limits the pace he can put on the reply.",
+    "slow": 3,
+    "phases": [
+      "Chase",
+      "Reach",
+      "Block",
+      "Lift",
+      "Recover"
+    ],
+    "notes": [
+      "A fast drive pulls Lind back across the baseline.",
+      "The racket moves out to meet the ball as the legs are still braking.",
+      "The low contact leaves little room for a full swing.",
+      "The block gives the ball height. It also gives Salas time to get inside the court.",
+      "Lind has to push back into court as the opponent moves up."
+    ],
+    "offsets": [
+      -110,
+      -40,
+      0,
+      42,
+      85
+    ]
+  },
+  "35": {
+    "name": "Taking time away",
+    "player": "Ivo Salas",
+    "guide": "Two hands   ·   1/2 speed",
+    "intro": "The last shot of the point. Compare the space behind Salas with Lind's position on the previous hit.",
+    "slow": 2,
+    "phases": [
+      "Move up",
+      "Turn",
+      "Contact",
+      "Release",
+      "Finish"
+    ],
+    "notes": [
+      "Salas can cross the baseline while the short ball is still coming.",
+      "The feet slow down and the shoulders have time to coil.",
+      "Salas catches the ball on the rise at {10[height]} cm, accelerating through the turn.",
+      "The hips and chest turn through as the hands travel together.",
+      "The rear foot comes through to catch the rotation."
+    ],
+    "offsets": [
+      -100,
+      -36,
+      0,
+      30,
+      76
+    ]
+  },
+  "36": {
+    "name": "Changing the angle",
+    "player": "Berni v Costa",
+    "guide": "Clay   ·   Match speed",
+    "intro": "Watch both players come off the baseline. Look at the space Costa has left to cover on the last volley.",
+    "slow": 1,
+    "phases": [
+      "Serve",
+      "Drive",
+      "Slice",
+      "Close",
+      "Reply"
+    ],
+    "notes": [
+      "Berni starts with a flat serve. Costa replies off the one-handed backhand.",
+      "Berni drives from behind the baseline and starts the run forward.",
+      "Costa cuts under the wide ball, keeping the next exchange low.",
+      "Berni intercepts the ball {5[metres]:.2f} metres from the net. Watch his weight carry him forward.",
+        "Costa gets under the ball just {6[height]} cm above the clay. Watch Berni turn to chase the lob volley."
+    ]
+  },
+  "37": {
+    "name": "Sliding into a slice",
+    "player": "Teo Costa",
+    "guide": "Clay   ·   1/3 speed",
+    "intro": "Keep your eye on the outside shoe. The slide and the reach overlap.",
+    "slow": 3,
+    "phases": [
+      "Sprint",
+      "Load",
+      "Contact",
+      "Cut",
+      "Recover"
+    ],
+    "notes": [
+      "Costa is racing to cover a forehand.",
+      "He widens the base and lowers the hips to keep the head over the shot.",
+      "The open racket face gives the ball underspin.",
+      "His free arm balances the hitting side as the strings cut across the ball.",
+      "The wide foot brakes the slide as the inside foot comes back underneath."
+    ],
+    "offsets": [
+      -118,
+      -51,
+      0,
+      47,
+      92
+    ]
+  },
+  "38": {
+    "name": "Meet it on the move",
+    "player": "Luca Berni",
+    "guide": "Backhand volley   ·   1/3 speed",
+    "intro": "The volley is an interception during a stride. Watch the foot opposite the racket hand.",
+    "slow": 3,
+    "phases": [
+      "Approach",
+      "Set",
+      "Contact",
+      "Punch",
+      "Recover"
+    ],
+    "notes": [
+      "Berni closes in behind his drive, from the baseline to inside the service box.",
+      "The hands come in front as he adjusts his last stride.",
+      "The racket meets this low ball {5[height]} cm above the clay. Berni is still moving forward.",
+      "The hands stay close to the line of the incoming ball.",
+      "The trail leg helps him regain balance before Costa's reply."
+    ],
+    "offsets": [
+      -87,
+      -41,
+      0,
+      37,
+      80
+    ]
+  },
+  "39": {
+    "name": "Twice at the net",
+    "player": "Reid v Aoki",
+    "guide": "Grass   ·   Match speed",
+    "intro": "Reid has only a fraction of a second to cover the pass. Watch his first step after the backhand volley.",
+    "slow": 1,
+    "phases": [
+      "Serve",
+      "Approach",
+      "Block",
+      "Pass",
+      "Volley"
+    ],
+    "notes": [
+      "Reid starts with a flat serve on grass.",
+      "A topspin forehand gives Reid time to come forward.",
+        "Reid catches the backhand volley {5[height]} cm above the grass. It floats back at {5[speed]} km/h and Aoki can step in.",
+      "Aoki drives a forehand on the rise. He is already near the service line.",
+      "Reid covers the other side and punches the last volley past Aoki. The two hits are {7[gap]:.2f} seconds apart."
+    ]
+  },
+  "40": {
+    "name": "The second volley",
+    "player": "Aron Reid",
+    "guide": "Grass   ·   1/3 speed",
+    "intro": "Reid must change direction before the pass reaches him. Watch the feet in the short gap between contacts.",
+    "slow": 3,
+    "phases": [
+      "Pass",
+      "Reach",
+      "Volley",
+      "Finish",
+      "Balance"
+    ],
+    "notes": [
+      "Aoki’s pass leaves the strings at {6[speed]} km/h. Watch Reid land.",
+      "The feet spread and the racket stays in front.",
+      "Reid has a fraction of a second to punch a {7[speed]} km/h volley. The racket barely needs to go back.",
+      "The short punch leaves the strings out in front.",
+      "Reid catches his weight on the next step."
+    ],
+    "offsets": [
+      -64,
+      -33,
+      0,
+      55,
+      108
+    ]
+  },
+  "41": {
+    "name": "One hand on the run",
+    "player": "Teo Costa",
+    "guide": "Grass   ·   1/3 speed",
+    "intro": "A different grass-court point. Follow Costa's shoulder turn and the separation of his hands.",
+    "slow": 3,
+    "phases": [
+      "Run",
+      "Separate",
+      "Contact",
+      "Extend",
+      "Recover"
+    ],
+    "notes": [
+      "Costa covers the backhand corner behind the baseline.",
+      "The free hand releases the racket as the hitting arm comes through.",
+      "He meets a low ball in front with one arm extended.",
+      "The arms work in opposite directions to balance the torso.",
+      "Watch the trail leg come underneath as the shoulders release."
+    ],
+    "offsets": [
+      -124,
+      -45,
+      0,
+      39,
+      103
+    ]
+  },
+  "42": {
+    "name": "Caught late",
+    "player": "Nico Vale",
+    "guide": "Forehand   ·   1/3 speed",
+    "intro": "The 23rd shot of a clay rally. Vale has time for a block and very little else.",
+    "slow": 3,
+    "phases": [
+      "Read",
+      "Set",
+      "Block",
+      "Lift",
+      "Recover"
+    ],
+    "notes": [
+      "Vale has stopped running. Watch the knees bend and the hands come up in front of the body.",
+      "The shoulders are still square. Watch the strings move towards the ball before Vale commits to the swing.",
+      "Vale has {23[lead]} ms to prepare. His forehand leaves the strings at {23[speed]} km/h.",
+      "The block goes high and short. Compare the height of the racket with the ball.",
+      "The free hand returns as Vale pushes back towards the centre. Rios has time to step in."
+    ],
+    "offsets": [
+      -110,
+      -23,
+      0,
+      32,
+      90
+    ]
+  },
+  "43": {
+    "name": "The last forehand",
+    "player": "Pau Rios",
+    "guide": "On the rise   ·   1/2 speed",
+    "intro": "The last hit of a 24-shot point. Watch how early Rios starts to move forward.",
+    "slow": 2,
+    "phases": [
+      "Advance",
+      "Load",
+      "Contact",
+      "Finish",
+      "Land"
+    ],
+    "notes": [
+      "The ball is still coming down as Rios moves forward.",
+      "He has time to turn and load the legs while the ball bounces.",
+      "He takes it on the rise at {24[speed]} km/h, {24[height]} cm above the clay.",
+      "The hips and chest open into the court as the hand follows through.",
+      "Watch the next step carry him forward after contact."
+    ],
+    "offsets": [
+      -94,
+      -44,
+      0,
+      22,
+      64
+    ]
+  }
+}

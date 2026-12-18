@@ -32,7 +32,11 @@ struct Moment
     // decision on their recorded frame. Never modify the simulation.
     static Moment Blend(const Moment& a,const Moment& b,float t)
     {
-        if (t>=1 || a.Server!=b.Server || a.Visible!=b.Visible || a.Hits>b.Hits) return b;
+        if (t>=1 || a.Server!=b.Server || a.Hits>b.Hits) return b;
+        // Start and end a ball routine without skipping the intervening
+        // receiver pose. A point reset still cuts to the next server.
+        if (a.Visible!=b.Visible && !(a.Players[a.Server].ServingStance &&
+            b.Players[b.Server].ServingStance && !a.Hits && !b.Hits)) return b;
         if (t<=0) return a;
         auto mix=[t](float from,float to){return from+(to-from)*t;};
         Moment out=a;
@@ -45,7 +49,7 @@ struct Moment
             for (int side:{0,1})
             {
                 p.Arms[side]=ArmGuide::Blend(p.Arms[side],next.Arms[side],t);
-                if (p.Motion>0 && next.Motion==p.Motion && p.Sole[side].y>0 && next.Sole[side].y>0)
+                if (p.Sole[side].y>0 && next.Sole[side].y>0)
                     p.Sole[side]=Mix(p.Sole[side],next.Sole[side],t);
             }
             p.X=mix(p.X,next.X);
@@ -57,6 +61,9 @@ struct Moment
             p.Pivot=mix(p.Pivot,next.Pivot);
             p.Steps.Blend(next.Steps,t);
             p.Trunk=TorsoGuide::Blend(p.Trunk,next.Trunk,t);
+            p.Cloth=ClothMotion::Blend(p.Cloth,next.Cloth,t);
+            if (p.Routine.Active() && next.Routine.Active())
+                p.Routine.Clock=mix(p.Routine.Clock,next.Routine.Clock);
             if (p.SplitClock<next.SplitClock) p.SplitClock=mix(p.SplitClock,next.SplitClock);
             if (p.SplitAge<next.SplitAge) p.SplitAge=mix(p.SplitAge,next.SplitAge);
             p.HighPose=mix(p.HighPose,next.HighPose);
@@ -71,6 +78,7 @@ struct Moment
                 p.MotionTime=mix(p.MotionTime,next.MotionTime);
                 p.HitHeight=mix(p.HitHeight,next.HitHeight);
                 p.HitWidth=mix(p.HitWidth,next.HitWidth);
+                p.Shortfall=mix(p.Shortfall,next.Shortfall);
                 p.HitDepth=mix(p.HitDepth,next.HitDepth);
             }
         }
@@ -82,7 +90,36 @@ struct Moment
         auto& q=response.Rotation;
         // Integrate a fractional turn, retaining the spin direction even
         // if the ball turns more than half a revolution per recorded frame.
-        q.Roll(a.Ball,t/120.f);
+        const auto& mark=b.Response.Landing;
+        if (mark.Age==0 && a.Response.Landing.Age>0 && mark.Print.Dwell>0)
+        {
+            // A single straight segment from above the ground to above
+            // the ground makes the ball float over a bounce. Preserve the
+            // precise time and location solved inside the physics tick.
+            const float u=mark.Fraction;
+            const bool rising=t>=u;
+            const float part=rising ? (t-u)/std::max(.000001f,1-u) : t/std::max(.000001f,u);
+            auto flight=[&](float from,float hit,float to)
+            {
+                return rising ? hit+part*(to-hit) : from+part*(hit-from);
+            };
+            ball.X=flight(a.Ball.X,mark.X,b.Ball.X);
+            ball.Y=flight(a.Ball.Y,BallMotion::Radius,b.Ball.Y);
+            ball.Z=flight(a.Ball.Z,mark.Z,b.Ball.Z);
+            q.Roll(a.Ball,std::min(t,u)/120.f);
+            if (rising)
+            {
+                response.Landing=mark;
+                if (a.Hits==b.Hits)
+                {
+                    ball.Vx=b.Ball.Vx;ball.Vy=b.Ball.Vy;ball.Vz=b.Ball.Vz;
+                    ball.Wx=b.Ball.Wx;ball.Wy=b.Ball.Wy;ball.Wz=b.Ball.Wz;
+                    ball.Rolling=b.Ball.Rolling;
+                }
+                q.Roll(b.Ball,(t-u)/120.f);
+            }
+        }
+        else q.Roll(a.Ball,t/120.f);
         for (int i=0;i<2;++i)
             if (response.Shoes[i].Age<=b.Response.Shoes[i].Age)
                 response.Shoes[i].Age=mix(response.Shoes[i].Age,b.Response.Shoes[i].Age);
@@ -144,6 +181,9 @@ public:
     void Clear() {frames.clear();next=0;cursor=-1;held=call=false;Lens={};}
     void Record(const Rally& g)
     {
+        // Allocate once when the first point begins. Geometric growth
+        // copied several megabytes of poses during a long exchange.
+        if (frames.capacity()<Capacity) frames.reserve(Capacity);
         const bool struck=Count()>0 && g.Hits>Frame(Count()-1).Hits &&
                           !(g.Hits==1 && g.FromPartner());
         if (Count()<Capacity) frames.emplace_back(g);

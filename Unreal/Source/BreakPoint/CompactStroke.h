@@ -10,6 +10,7 @@ struct CompactStroke
 {
     float Net{},Block{},Weight{},Side{},Open{},Finish{},Press{},Turn{};
     float StepIn{},Stride{},Rear{},Dip{},Closing{};
+    float Brace{},Gather{},Release{},Travel{},Approach{};
     explicit CompactStroke(const Player& p,float phase)
     {
         if (p.Motion<=0) return;
@@ -29,12 +30,24 @@ struct CompactStroke
         const float t=SwingArc::Seconds(p);
         // The foot opposite the racket is still travelling at contact.
         // Let the heel of the supporting leg come up as the toes arrive.
-        const float reach=Ease(-.129f,.082f,t);
+        // Start the stride before the punch. The moving foot is still
+        // swinging when the strings meet the ball, on either wing.
+        const float reach=Ease(-.157f,.076f,t);
         Stride=reach*(1-Ease(.097f,.338f,t))*Open;
         StepIn=4*reach*(1-reach)*Open;
-        Rear=Ease(-.04f,.12f,t)*(1-Ease(.128f,.343f,t))*Open;
+        Rear=Ease(-.051f,.109f,t)*(1-Ease(.128f,.343f,t))*Open;
         Dip=(1-Ease(.36f,1.14f,p.HitHeight))*Open;
         Closing=p.Steps.Forward;
+        const float plant=Ease(-.972f,-.427f,phase);
+        const float returnStep=Ease(.431f,.964f,phase);
+        Brace=4*plant*(1-plant);
+        Gather=4*returnStep*(1-returnStep);
+        Release=Ease(-.139f,-.021f,t);
+        // Put the back foot in front of the moving body. Its location
+        // relative to the hip retreats as the player comes over it.
+        const float pace=(p.Z>0?-1.f:1.f)*p.VelocityZ/p.Scale();
+        Travel=Ease(1.1f,3.16f,pace);
+        Approach=Travel*std::min(.277f,std::max(0.f,-t-.015f)*pace*.85f)*Ease(-.295f,-.155f,t);
     }
 
     void Step(Vec (&j)[18],float& hips,float& chest) const
@@ -45,14 +58,16 @@ struct CompactStroke
         const int lead=Side>0?6:9;
         const int trail=15-lead;
         const float strength=Press*Weight;
-        const float step=(.317f+.061f*Closing)*Stride*Net+.095f*(1-Net)*strength;
+        const float step=(.353f+.052f*Closing)*Stride*Net+.095f*(1-Net)*strength;
         const float carry=Net*Open;
         // Remove the ready pose's forehand bias before stepping across.
-        j[lead].z+=step+(.018f-j[lead].z)*carry;
+        j[lead].z+=step+(.018f-j[lead].z)*carry*Release;
         j[lead].y+=(.087f+.081f*StepIn-j[lead].y)*carry+.053f*strength*(1-Press)*(1-Net);
-        j[trail].z+=(-.086f-j[trail].z)*carry-step*.33f;
+        j[lead].y+=.065f*Gather*Net;
+        j[trail].z+=(-.086f+Approach-j[trail].z)*carry-step*.33f;
         j[trail].y+=(.087f+(.069f+.088f*Closing)*Rear-j[trail].y)*carry;
-        j[lead].x-=j[lead].x*.27f*strength;
+        j[trail].y+=.048f*Brace*Net;
+        j[lead].x-=j[lead].x*.27f*strength*(1-Net+Net*Release);
         const Vec shift{Side*(.062f*strength+.043f*carry),
                         -.046f*strength-.063f*Dip*Net,step*.39f+.048f*carry};
         for (const int k:{0,1,2,3,10,12,13,15,16}) j[k]=j[k]+shift;

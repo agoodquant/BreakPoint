@@ -12,16 +12,20 @@ struct Locomotion
     struct Step
     {
         Vec Ankle{};
-        float Angle{},Pitch{},Ground{};
+        float Angle{},Pitch{};
     };
     Step Left,Right;
-    float Weight{},Heading{},Run{},Speed{},Sprint{},HipYaw{},ChestYaw{};
+    float Weight{},Heading{},Run{},Speed{},Sprint{},HipYaw{},ChestYaw{},Support{};
     Vec Direction{},Lateral{};
 
     Locomotion(const Player& p,float motion)
     {
         float end=p.Z>0 ? -1.f : 1.f;
         Vec velocity{p.VelocityX*end*p.Hand,0,p.VelocityZ*end};
+        // Turn the shoes and knees along the mean course of the step.
+        // At shuffle speed tiny alternating corrections can otherwise
+        // switch the knee from crossover to backpedal every 8 ms.
+        if (p.Steps.HasStep) velocity=Mix(p.Steps.BeforeStep,velocity,.5f);
         Speed=velocity.Length();
         if (Speed<.02f) return;
         Direction=velocity.Unit();
@@ -62,9 +66,13 @@ struct Locomotion
         // In the transition between a side shuffle and a crossover run,
         // lift the trailing foot earlier. A full plant plus the wide ready
         // stance would pull the pelvis down between two straight knees.
-        const float lateralStep=p.ServingStance ? 0.f :
+        const float lateralStep=p.ServingStance ? .69f :
             std::abs(Direction.x)*Ease(.65f,2.9f,Speed)*(1-Ease(4.f,7.25f,Speed));
         const float stance=.56f-Sprint*.312f-.034f*Ease(.6f,2.5f,Speed)-.105f*lateralStep;
+        // Weight transfer begins before the other shoe touches down.
+        // Taking the difference of the two contact flags drives the hip
+        // sideways and back up in a single tick on a crossover.
+        Support=std::cos(2*Pi*(p.Stride-stance*.5f+.023f));
         const float separation=.244f-.134f*Sprint-.05f*lateralStep;
         auto foot=[&](int side)
         {
@@ -92,7 +100,7 @@ struct Locomotion
             // outsole clear of the surface, including a slightly raised toe.
             centre.y=.085f+std::max(lift,std::max(.198f*pitch,-.074f*pitch));
             float toe=Heading+side*(.221f-.165f*Sprint);
-            return Step{centre,toe,pitch,1-Ease(.002f,.071f,lift)};
+            return Step{centre,toe,pitch};
         };
         Left=foot(-1);
         Right=foot(1);
@@ -104,21 +112,22 @@ struct Locomotion
         joint[6]=Mix(joint[6],Left.Ankle,Weight);
         joint[9]=Mix(joint[9],Right.Ankle,Weight);
         const float swing=std::sin(2*Pi*(p.Stride-.09f));
-        const float support=Right.Ground-Left.Ground;
-        Vec hips=Lateral*(support*.059f);
-        hips.y=.853f+.046f*Sprint-.042f*std::abs(support)-.032f*float(p.Footwork==1);
+        Vec hips=Lateral*(Support*(.038f-.012f*Sprint));
+        hips.y=.867f+.033f*Sprint-(.034f+.021f*Sprint)*Support*Support-.021f*float(p.Footwork==1);
         // Lower the pelvis until the longer of the two planted legs fits.
         for (int side:{-1,1})
         {
             Vec d=(side<0?Left:Right).Ankle-Frame::Torso(HipYaw).right*(side*.095f)-hips;
             float dy=std::sqrt(std::max(.22f,.865f*.865f-d.x*d.x-d.z*d.z));
-            hips.y=std::min(hips.y,(side<0?Left:Right).Ankle.y+dy);
+            const float cap=(side<0?Left:Right).Ankle.y+dy;
+            const float corner=std::max(0.f,.051f-std::abs(hips.y-cap));
+            hips.y=std::min(hips.y,cap)-corner*corner/(4*.051f);
         }
         float upper=p.Motion<0 ? Weight : Weight*(1-Ease(-.95f,-.54f+.39f*(1-Ease(.25f,.73f,p.Preparation)),p.MotionTime));
         if (p.Motion>=0 && p.MotionTime>0) upper=Weight*Ease(.43f,.92f,p.MotionTime);
         hip+=(HipYaw-hip)*Weight;
         chest+=(ChestYaw-chest)*upper;
-        Vec travel=Direction*(.035f+.084f*Sprint);
+        Vec travel=Direction*(p.ServingStance ? .009f : .035f+.084f*Sprint);
         Vec delta=(hips-joint[0])*Weight;
         for (int j:{0,1,2,3,10,12,13,15,16}) joint[j]=joint[j]+delta;
         joint[1]=joint[1]+travel*(upper*.69f);
@@ -129,11 +138,11 @@ struct Locomotion
         float counter=upper*(.56f+.44f*Sprint);
         // Independent hand paths keep the racket head clear of the torso.
         Vec lead=Frame::Torso(ChestYaw).front;
-        Vec palm=joint[1]+Lateral*.298f+lead*.275f+Direction*(swing*.235f)+Vec{0,.073f+.119f*swing,0};
+        Vec palm=joint[1]+Lateral*.281f+lead*.308f+Direction*(swing*.174f)+Vec{0,-.077f+.093f*swing,0};
         joint[15]=Mix(joint[15],palm,counter);
-        joint[16]=Mix(joint[16],palm+Lateral*.167f+lead*.191f+Vec{0,.342f+.08f*swing,0},counter);
-        joint[12]=Mix(joint[12],joint[1]-Lateral*.265f+lead*.301f-Direction*(swing*.207f)+
-                      Vec{0,.084f-.112f*swing,0},counter);
+        joint[16]=Mix(joint[16],palm+Lateral*.059f+lead*.401f+Vec{0,.134f+.141f*swing,0},counter);
+        joint[12]=Mix(joint[12],joint[1]-Lateral*.273f+lead*.254f-Direction*(swing*.236f)+
+                      Vec{0,-.056f-.139f*swing,0},counter);
     }
 
     Frame Shoe(int side,float angle,float pitch=0,float settle=0) const

@@ -9,6 +9,7 @@ namespace Harbour
 struct RunningStroke
 {
     float Weight{},Side{},Drive{},Return{},Spring{},Skid{},Outside{},Inside{};
+    float Reach{},Gather{},Crossover{},Landing{},CheckStep{},Rebound{},CatchUp{},Time{};
     bool Across{};
     explicit RunningStroke(const Player& p)
     {
@@ -17,13 +18,31 @@ struct RunningStroke
         const float in=Ease(-.294f,-.078f,t)*Ease(-1.f,-.374f,p.MotionTime);
         const float out=(1-Ease(.221f,.446f,t))*(1-Ease(.481f,.933f,p.MotionTime));
         Weight=p.Steps.Load*(1-p.HighPose)*(1-p.VolleyPose)*in*out;
-        if (Weight<=0) return;
+        Time=t;
         Side=p.Motion==1 ? 1.f : -1.f;
         Across=p.Motion==2 && (!p.Backhand || p.Slice);
         Skid=p.Steps.Surface==1 ? 1.f : 0.f;
         Spring=p.Steps.Surface==0 ? 1.f : Skid ? .14f : .65f;
         Drive=Ease(-.087f,.108f+.031f*Skid,t);
         Return=Ease(.064f,.267f+.021f*Skid,t);
+        const float pace=std::max(0.f,Side*p.VelocityX*p.Hand*(p.Z>0?-1.f:1.f))/p.Scale();
+        // Place the braking foot ahead of the centre of mass. During
+        // the last fraction of a second its sole stays at the landing
+        // point while the hips finish covering the remaining distance.
+        const float arrive=Ease(-.196f,-.088f,t);
+        Reach=arrive*std::min(.154f,std::max(0.f,.034f-t)*pace*.51f)*(1-.46f*Skid);
+        const float cross=Ease(-.308f,-.082f,t);
+        const float chase=Ease(.212f,.397f,t);
+        const float load=p.Steps.Load*(1-p.HighPose)*(1-p.VolleyPose)*Ease(-1.f,-.69f,p.MotionTime)
+             *(1-Ease(.84f,.993f,p.MotionTime));
+        const float inward=-Side*p.VelocityX*p.Hand*(p.Z>0?-1.f:1.f);
+        const float pushOff=load*Ease(.71f,2.46f,inward);
+        Gather=4*cross*(1-cross)*load;
+        Crossover=4*chase*(1-chase)*pushOff;
+        CheckStep=load*Ease(-.344f,-.243f,t)*(1-Ease(-.162f,-.067f,t))*Ease(1.2f,3.05f,pace);
+        Landing=load*Ease(-.132f,-.063f,t)*(1-Ease(.042f,.099f,t));
+        Rebound=pushOff*Ease(.177f,.222f,t)*(1-Ease(.301f,.366f,t));
+        CatchUp=pushOff*Ease(.342f,.406f,t)*(1-Ease(.461f,.537f,t));
         const float clear=Ease(.067f,.218f,t);
         const float push=Ease(.054f,.269f,t);
         Inside=4*clear*(1-clear);
@@ -40,7 +59,7 @@ struct RunningStroke
         const float split=.446f+.042f*Skid;
         const float step=Across ? .196f : .077f;
         const float release=.014f+.075f*Spring;
-        const Vec plant{Side*(split-.158f*Return),
+        const Vec plant{Side*(split+Reach-.158f*Return),
                         .087f+Outside*release,-.043f+.136f*Return};
         const Vec trail{-Side*(.386f-.109f*Inside+.054f*Skid),
                         .087f+.026f*(1-Drive)+(.033f+.093f*Spring)*Inside,
@@ -61,11 +80,31 @@ struct RunningStroke
         if (!Across) chest-=Side*.14f*Weight*(1-Drive);
     }
 
+    // Couple the last inside step and the first step back to the actual
+    // run. A blend between two flat stances would sweep a planted foot
+    // across the court at the runner's full speed.
+    void Steps(Vec (&j)[18]) const
+    {
+        if (Side==0) return;
+        const int outer=Side>0 ? 9 : 6;
+        const int inner=15-outer;
+        const float support=std::clamp(-.118f-4.44f*(Time+.193f),-.441f,.182f);
+        j[inner]=Mix(j[inner],{Side*support,.086f,Across?.172f:.085f},CheckStep);
+        j[outer].y=std::max(j[outer].y,.085f+std::max(.105f*Gather,.109f*Crossover));
+        j[outer].y+=(.087f-j[outer].y)*Landing;
+        const float gather=std::clamp(-.458f+3.54f*(Time-.21f),-.48f,-.089f);
+        j[inner]=Mix(j[inner],{Side*gather,.086f,-.039f},Rebound);
+        const float base=std::clamp(.146f+3.16f*(Time-.398f),.034f,.393f);
+        j[outer]=Mix(j[outer],{Side*base,.086f,.089f},CatchUp);
+    }
+
     float Toe(int side,float angle) const
     {
         const float yaw=side==Side ? .873f-.477f*Drive-.486f*Return :
                                     (Across?.383f:-.231f)-.444f*Return;
-        return angle+(Side*yaw-angle)*Weight;
+        float prior=angle+(Side*yaw-angle)*Weight;
+        if (side==Side) return prior+(-Side*.075f-prior)*CatchUp;
+        return prior+(Side*.63f-prior)*CheckStep+(-Side*.677f-prior)*Rebound;
     }
 
     Vec Knee(int side,Vec pole) const

@@ -63,6 +63,7 @@ struct NetStrike
 struct CourtContact
 {
     float X{},Z{},Vx{},Vz{},Energy{},Age=2;
+    float Fraction=1.f;
     bool Judged=false;
     float Margin{},EdgeX{},EdgeZ{};
     ImpactPrint Print;
@@ -73,6 +74,7 @@ struct CourtContact
     void Set(float x,float z,const BallMotion& ball)
     {
         X=x; Z=z; Vx=ball.Vx; Vz=ball.Vz;
+        Fraction=1.f;
         Print={};
         Court={};
         Seam={};
@@ -114,6 +116,7 @@ struct CourtMotion
     void Rebound(const BallMotion& incident,const BallMotion& leaving,BallRotation start,float instant,float dt)
     {
         Landing.Set(incident.X,incident.Z,incident);
+        Landing.Fraction=dt>0 ? std::clamp(instant/dt,0.f,1.f) : 1.f;
         Landing.Print=ImpactPrint::From(incident,leaving);
         start.Roll(incident,instant);
         Rotation=start;

@@ -32,19 +32,37 @@ struct SwingArc
     // An elbow-height guide determines the side of a large turn.
     // If the axes are almost antipodal, a shortest-path blend alone
     // can change its direction between two neighbouring samples.
-    static Vec Connect(Vec base,Vec shaft,float weight,const Player& p)
+    static Vec Connect(Vec base,Vec shaft,float weight,const Player& p,bool block=false)
     {
         if (weight<=0) return base;
         if (weight>=1) return shaft;
-        const float split=1-Ease(-.83f,-.16f,base.Dot(shaft));
+        const float split=1-(block ? Ease(-.98f,-.82f,base.Dot(shaft)) :
+                                       Ease(-.83f,-.16f,base.Dot(shaft)));
         if (split<=0 || p.Motion==0) return Between(base,shaft,weight);
         const float side=p.Motion==1?1.f:-1.f;
-        Vec guide=Vec{side*.29f,.34f,.78f}.Unit();
+        Vec guide=block ? Vec{side,.43f,0}.Unit() : Vec{side*.29f,.34f,.78f}.Unit();
         if (p.Overhead) guide={0,1,0};
         Vec mid=Mix((base+shaft)*.5f,guide,split).Unit();
         Vec early=Between(base,mid,weight);
         Vec late=Between(mid,shaft,weight);
         return Between(early,late,weight);
+    }
+
+    void Join(const Player& p,Vec& hand,Vec& shaft) const
+    {
+        hand=Mix(hand,Wrist,Blend);
+        shaft=Connect(shaft,Shaft,Blend,p);
+        if (p.Motion<=0 || p.MotionTime>=0 || p.BlockGrip.Set<=0 || p.Preparation>=.43f) return;
+        const auto& start=p.BlockGrip;
+        const float reflex=StrikeZone::LateBlock(p,StrikeZone::Center(p))*
+            Ease(.38f,.94f,start.Set)*(1-Ease(.27f,.43f,p.Preparation));
+        if (reflex<=0) return;
+        // On a ball beside the hip the strings have further to travel
+        // than the hand. Start turning them first and keep the wrist
+        // in front until the open face is on its way around the body.
+        const float palm=Blend-.265f*Blend*(1-Blend);
+        hand=Mix(hand,Mix(start.Grip,Wrist,palm),reflex);
+        shaft=Between(shaft,Connect(start.Shaft,Shaft,Blend,p,true),reflex);
     }
 
     static Vec OverheadAxis(float t)
@@ -159,7 +177,21 @@ struct SwingArc
         }
         else
         {
-            Vec intended=Vec{side,p.Volley?.342f:-.12f,p.Volley?.11f:.26f}.Unit();
+            // A late block reaches the racket behind the grasp. Holding
+            // the normal drive angle would require the hand to pass
+            // through the waist while the ball is beside the hip.
+            const float block=StrikeZone::LateBlock(p,target);
+            const float rear=Ease(.196f,-.297f,target.z);
+            const Vec defence{side*(.812f-.306f*rear),-.424f+.168f*rear,-.564f-.297f*rear};
+            Vec intended=Mix({side,p.Volley?.342f:-.12f,p.Volley?.11f:.26f},defence,block).Unit();
+            if (fore && !p.Slice && !p.Volley)
+            {
+                // For a low return straight at the body, drop the head
+                // under the hand. A horizontal shaft here would send
+                // the knuckles across the waist and out the far side.
+                const float dip=jam*Ease(.116f,.368f,target.z)*(1-Ease(.925f,1.274f,target.y));
+                intended=Mix(intended,{.405f,-.886f,-.221f},dip).Unit();
+            }
             Vec ideal=target-intended*RacketGeometry::Centre;
             Vec prefer=ideal-shoulder;
             float length=prefer.Length();
@@ -253,7 +285,10 @@ struct SwingArc
     static Frame GripFrame(Vec shaft,const SwingArc& arc,const Player& p)
     {
         const float high=p.Motion==0 || p.ServingStance ? 1.f : p.HighPose;
-        const float over=high*(1-Ease(.413f,.516f,Seconds(p)));
+        // The idle clock still reads the end of the previous swing.
+        // Use the service grip throughout the set and the ball bounces,
+        // so beginning the toss cannot flip the string bed in the hand.
+        const float over=p.ServingStance ? 1.f : high*(1-Ease(.413f,.516f,Seconds(p)));
         // Start the service grip on the striking face of the strings.
         // Both the ready and trophy poses transport this same normal.
         Vec pole=Vec{over,1-.66f*over,.135f-.238f*over}.Unit();

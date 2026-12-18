@@ -18,23 +18,30 @@ struct MatchCut
         bool Overhead=false;
     };
 
-    bool Locate(Range& out) const
+    bool Locate(Range& out,bool routine=false) const
     {
         out={};
         if (!Contact) return true;
         Session preview;
         preview.Openings=false;
+        preview.KeepReplay=false;
         MatchPilot::Select(preview,Surface,Variation);
         Controls input;
         input.Accept=true;
         preview.Update(input,0);
+        if (routine) preview.Game.SettleServe();
         for (int t=1,n=0;t<=4800;++t)
         {
             input=MatchPilot::Play(preview.Game,Variation);
             const auto event=preview.Update(input,Session::Step);
             if (event.Contact && ++n==Contact)
             {
-                out={1-preview.Game.Receiver,std::max(t-Before,0),t+After,preview.Game.LastSmash};
+                int first=std::max(t-Before,0);
+                // The recorder exposes a frame after each pair of 120 Hz
+                // ticks. Preserve the actual contact pose on a complete
+                // frame even at one-third speed. Shift only the lead-in.
+                if ((t-first)*Slow%2 && (first>0 || t>1)) first+=first>0 ? -1 : 1;
+                out={1-preview.Game.Receiver,first,t+After,preview.Game.LastSmash};
                 return true;
             }
             if (event.Point) break;
@@ -102,6 +109,8 @@ constexpr MatchCut PressureCuts[]={
     {1,231,false,5,71,64,3},          // Moving volley
     {2,407,false},                    // Reid and Aoki at Westmere
     {2,407,false,7,74,81,3},          // Intercept the attacking drive
-    {2,130,false,4,100,91,3}          // One-handed backhand
+    {2,130,false,4,100,91,3},         // One-handed backhand
+    {1,36,false,23,101,78,3},         // Late forehand at the end of the clay rally
+    {1,36,false,24,117,88,2}          // Attack the short block on the rise
 };
 }

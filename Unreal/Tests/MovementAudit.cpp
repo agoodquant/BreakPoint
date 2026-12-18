@@ -1,8 +1,11 @@
 // Verify serve landings, plant order, wrist angle and follow-through continuity
 // at the actual 120 Hz simulation rate, including poses between the authored keys.
 #include "StrokeTrace.h"
+#include "CameraTrace.h"
+#include "../Source/BreakPoint/MatchPilot.h"
 #include <fstream>
 #include <cstdio>
+#include <string_view>
 
 using namespace Harbour;
 constexpr float Delta=1.f/120;
@@ -31,10 +34,94 @@ float arc(Vec from,Vec to)
 {
     return std::acos(std::clamp(from.Unit().Dot(to.Unit()),-1.f,1.f))*180.f/Pi;
 }
+
+// Broader coverage than the frame-by-frame art checks. Run every
+// baseline camera against exactly the same shots and changes of direction.
+int CameraAudit()
+{
+    struct Result
+    {
+        HarbourTest::PanTrace trace;
+        HarbourTest::Distribution changes;
+        int feet{},lost{},outside{};
+    };
+    Result views[BaselineLens::Count];
+    constexpr float step=Session::Step;
+    int points=0,longest=0;
+    for (int surface=0;surface<3;++surface)
+    for (int variation=0;variation<100;++variation)
+    {
+        Session game;
+        game.Openings=false;
+        MatchPilot::Select(game,surface,variation);
+        Controls start;
+        start.Accept=true;
+        game.Update(start,0);
+        BaselineRig rig[BaselineLens::Count];
+        // Include the end of long defensive exchanges. The guard prevents
+        // a stuck driver from turning the audit into an infinite loop.
+        constexpr int twoMinutes=120*120;
+        for (int tick=0;tick<twoMinutes;++tick)
+        {
+            const auto events=game.Update(MatchPilot::Play(game.Game,variation),step);
+            const auto& p=game.Game.Players[0];
+            const auto& b=game.Game.ball;
+            const Vec ball{b.X,b.Y,b.Z};
+            if (tick%2==0)
+            for (int i=0;i<BaselineLens::Count;++i)
+            {
+                auto& v=views[i];
+                const auto lens=i==BaselineLens::Tracking ? rig[i].Update(p,ball,step*2,tick==0) :
+                    rig[i].Broadcast(i,p,ball,step*2,tick==0);
+                const HarbourTest::CourtProjection screen(lens);
+                const float change=v.trace.Measure(screen,tick);
+                if (tick>=4) v.changes.Put(change);
+                // Include room behind the player for the recovery step.
+                const Vec foot=screen({p.X,0,p.Z-.43f});
+                if (foot.z<=0 || foot.x<100.f/1920 || foot.x>1820.f/1920 || foot.y>1054.f/1080)
+                    ++v.feet;
+                if (ball.z<p.Z-.3f) continue;
+                const Vec spot=screen(ball);
+                if (spot.z>0 && spot.x>=10.f/1920 && spot.x<=1910.f/1920 &&
+                    spot.y>=10.f/1080 && spot.y<=1070.f/1080) continue;
+                // Do not ask the lens to whip into the crowd for a ball
+                // that has gone well outside the doubles alley.
+                if (std::abs(ball.x)<=5.49f) ++v.lost;
+                else ++v.outside;
+            }
+            if (events.Point)
+            {
+                longest=std::max(longest,game.Game.Hits);
+                ++points;
+                break;
+            }
+        }
+    }
+
+    bool pass=points==300;
+    constexpr const char* names[]={"Main","Low","High","Track"};
+    constexpr float steady[]={.4f,.55f,.31f,1.7f};
+    constexpr float peak[]={1.f,1.3f,.86f,4.2f};
+    static_assert(std::size(names)==BaselineLens::Count && std::size(steady)==std::size(names) &&
+                  std::size(peak)==std::size(names));
+    for (int i=0;i<BaselineLens::Count;++i)
+    {
+        auto& v=views[i];
+        const float p99=v.changes.P(.99f);
+        std::printf("%5s %zu samples at 1080p60, pan change p99 %.3f max %.3f px/frame, "
+                    "lost feet %d, lost ball %d, outside alley %d\n",
+                    names[i],v.changes.values.size(),p99,v.trace.Peak,v.feet,v.lost,v.outside);
+        pass=pass && v.changes.values.size()>100000 && p99<steady[i] &&
+            v.trace.Peak<peak[i] && !v.feet && !v.lost;
+    }
+    std::printf("%d complete points, longest %d shots: %s\n",points,longest,pass?"PASS":"FAILED");
+    return pass?0:1;
+}
 }
 
 int main(int argc,char** args)
 {
+    if (argc==2 && std::string_view(args[1])=="-camera") return CameraAudit();
     Rig rig{};
     std::ifstream data("Unreal/Content/Match/Player.bin",std::ios::binary);
     if(!data.seekg(4).read(reinterpret_cast<char*>(&rig),sizeof(rig))) return 2;

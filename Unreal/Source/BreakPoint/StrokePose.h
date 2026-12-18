@@ -9,6 +9,8 @@
 #include "ArmPath.h"
 #include "FootPlant.h"
 #include "RunningStroke.h"
+#include "DriveStep.h"
+#include "GripClearance.h"
 #include "ForehandDrive.h"
 #include "BackhandDrive.h"
 
@@ -31,7 +33,8 @@ struct Pose
     }
 
     // Two equal length segments with a preferred elbow or knee direction.
-    void Limb(int root,float length,Vec pole,const ArmGuide* guide=nullptr,bool advance=false,float serviceTime=1.f)
+    void Limb(int root,float length,Vec pole,const ArmGuide* guide=nullptr,bool advance=false,float serviceTime=1.f,
+              bool clearance=false)
     {
         Vec axis=joint[root+2]-joint[root];
         Vec dir=axis.Unit();
@@ -43,12 +46,24 @@ struct Pose
             const Vec neutral=(pole-base*base.Dot(pole)).Unit();
             bend=SwingArc::Transport(base,dir,neutral);
             if (serviceTime<0) bend=ServiceSwing::Elbow(dir,bend,serviceTime);
+            if (clearance)
+            {
+                const Vec middle=joint[root]+axis*.5f;
+                const float radius=std::sqrt(std::max(0.f,length*length-.25f*axis.Dot(axis)));
+                bend=GripClearance::Elbow(joint[1],bone[1],middle,dir,bend,radius,side);
+            }
             const Vec aim=dir.Cross(bend).Unit();
             const Vec pin=guide ? ArmPath::Elbow(*guide,dir,aim,advance) : aim;
             ElbowAxis[int(root==13)]=pin;
             bend=pin.Cross(dir);
         }
-        float height=std::sqrt(std::max(0.f,length*length-.25f*axis.Dot(axis)));
+        // At full extension a raw square root has infinite slope. Ease
+        // through the last few degrees of bend so a two-millimetre foot
+        // movement cannot pop the knee in and out of a locked position.
+        const float room=length*length-.25f*axis.Dot(axis);
+        const float soft=root<10 ? .0076f : .0022f;
+        const float residual=std::max(0.f,soft-std::abs(room));
+        const float height=std::sqrt(std::max(0.f,room)+residual*residual/(4*soft));
         joint[root+1]=joint[root]+axis*.5f+bend*height;
         for (int i=root;i<root+2;++i)
         {
@@ -86,7 +101,9 @@ struct Pose
         for (int j=0;j<18;++j)
         {
             Vec run=sample(float(187+13*p.Footwork)+p.Stride*12,j);
-            Vec ready=Mix(rig.clips[0][j],run,p.Run);
+            // The shuffle has its own foot path. Keep the upper body
+            // side-on instead of importing the forward tilt of a sprint.
+            Vec ready=p.ServingStance ? rig.clips[0][j] : Mix(rig.clips[0][j],run,p.Run);
             joint[j]=ready;
             if (p.Motion>=0)
             {
@@ -133,11 +150,15 @@ struct Pose
         }
         const RunningStroke running(p);
         running.Apply(joint,hips,chest);
+        const DriveStep driveStep(p);
+        driveStep.Apply(joint,hips,chest);
         const RecoveryPose rest(p);
         rest.Stand(joint,hips,chest,p);
         Vec prior=joint[13];
         DeliveryPose delivery;
-        if (p.Motion==0) delivery.Apply(p,t,SwingArc::Seconds(p),joint,hips,chest);
+        const bool serve=p.Motion==0 || p.ServingStance;
+        if (serve) delivery.Apply(p,p.Motion==0?t:-1.f,p.Motion==0 ? SwingArc::Seconds(p) :
+                                  -ServePath::Duration(p.Delivery),joint,hips,chest);
         bone[0]=Frame::Torso(hips);
         bone[1]=Frame::Torso(chest,joint[17].y);
         // Align the shoulders with the lateral bend already present in
@@ -146,7 +167,7 @@ struct Pose
         Vec back=bone[1].right.Cross(neck).Unit();
         if (back.Length()>.9f)
             bone[1]={neck.Cross(back),neck,back};
-        if (p.Motion==0)
+        if (serve)
         {
             Frame old=bone[1];
             float c=std::cos(delivery.ShoulderLift),s=std::sin(delivery.ShoulderLift);
@@ -157,35 +178,50 @@ struct Pose
             joint[3]=joint[3]+tilt;
         }
         StrikeZone::SetBase(p,joint,bone[1]);
-        if (p.Motion>0)
+        const float seconds=p.Motion<0 ? (serve ? -1.f : 1.f) : SwingArc::Seconds(p);
+        const PoseInertia mass(p.Motion<0 && !serve,serve,p.Feeding,seconds);
+        PoseInertia balance=mass;
+        // The feet can stop immediately at the end of a shuffle. Let
+        // the ribs settle while the tossing hand still cradles the ball.
+        // Release the torso before the ball leaves the fingers.
+        if (p.ServingStance) balance.Pole=.64f*(1-Ease(.014f,.171f,p.Motion==0 ? t+1 : 0.f));
+        if (p.Motion>0 || balance.Pole>0)
         {
             const float tick=(p.Z>0 ? -1.f : 1.f)/(120.f*p.Scale());
             const Vec step{tick*p.Hand*p.VelocityX,0,tick*p.VelocityZ};
-            p.Trunk.Carry(joint,bone[0],bone[1],step,p.Scale(),SwingArc::Seconds(p),advance);
+            p.Trunk.Carry(joint,bone[0],bone[1],step,p.Scale(),seconds,balance,advance);
         }
         const Vec cervical=joint[1]+bone[1].up*.333f+bone[1].front*.014f;
         joint[2]=cervical;
         joint[3]=Mix(joint[3],cervical+Vec{0,.166f,.045f},.64f);
         bone[2]=Frame::Torso(.4f*chest);
         bone[3]=Frame::Torso(.13f*chest);
+        running.Steps(joint);
         for (int side : {-1,1})
         {
             int leg=side<0 ? 4 : 7;
             joint[leg]=joint[0]+bone[0].right*(.095f*side);
-            if (p.Motion>0)
-            {
-                FootPlant::Place(p,side,joint[leg+2],advance,running.Weight);
-                StrikeZone::Support(joint[leg],joint[leg+2]);
-                if (advance && FootPlant::Transition(p,side,joint[leg+2]))
-                    StrikeZone::Support(joint[leg],joint[leg+2]);
-            }
-            const Vec knee=backhand.Knee(side,forehand.Knee(side,runPose.Knee(side)));
-            Limb(leg,.44f,running.Knee(side,knee));
+            FootPlant::Place(p,side,joint[leg+2],advance,running.Weight);
             const float toe=running.Toe(side,backhand.Toe(side,forehand.Toe(side,side*.24f)));
             const float heel=std::max({side>0 ? forehand.Load : backhand.Load,running.Weight,compact.Net});
             const float pitch=heel*std::clamp((joint[leg+2].y-.087f)/.211f,0.f,.55f);
             const float settle=std::max({running.Weight,anticipation.Travel*.68f,compact.Net*compact.Press});
             bone[leg+2]=delivery.Shoe(side,runPose.Shoe(side,toe,pitch,settle));
+            FootPlant::Roll(p,side,joint[leg+2],bone[leg+2],advance,running.Weight,driveStep.Free);
+            if (advance && FootPlant::Transition(p,side,joint[leg+2]))
+            {
+                const float angle=ShoeRoll::Pitch(bone[leg+2]);
+                joint[leg+2].y=std::max(joint[leg+2].y,ShoeRoll(angle).Support(bone[leg+2]));
+                FootPlant::Retract(p,joint[leg],joint[leg+2]);
+            }
+            StrikeZone::Support(joint[leg],joint[leg+2]);
+            Vec knee=backhand.Knee(side,forehand.Knee(side,runPose.Knee(side)));
+            if (serve)
+            {
+                const float face=side<0 ? delivery.LeftYaw : delivery.RightYaw;
+                knee=Mix(knee,Frame::Torso(face*.85f).front,delivery.Strength*.86f);
+            }
+            Limb(leg,.44f,running.Knee(side,knee));
             joint[side<0?10:13]=joint[1]+bone[1].Apply({side*.205f,.25f,0});
         }
         if (p.Motion>0 && ground>0)
@@ -237,18 +273,27 @@ struct Pose
         {
             // Park the tossing hand underneath the ball until it leaves the hand.
             float wind=p.Motion<0 ? 0.f : t+1.f;
-            float hold=1-Ease(.02f,.28f,wind);
             auto toss=ServePath::At(p.Delivery,std::min(wind,ServePath::Release));
             Vec hand{toss.x,toss.y-.049f,toss.z};
+            if (p.Routine.Active()) hand=p.Routine.Palm(hand,p.Scale());
             // Continue the arm extension after release, then fold it toward
             // the body as the opposite shoulder rolls over the contact.
             Vec reach=joint[10]+Vec{-.12f,.59f,.17f};
             hand=Mix(hand,reach,Ease(ServePath::Release,.47f,wind));
             joint[12]=Mix(hand,joint[12],Ease(.59f,.89f,wind));
-            joint[15]=Mix(joint[15],{.40f,.99f,.20f},hold);
-            axis=SwingArc::Between(axis,Vec{.85f,.27f,.26f}.Unit(),hold);
+            ServiceSwing::Separate(p,wind,joint[15],axis);
+            if (p.Routine.Active())
+            {
+                const float bounce=p.Routine.Load();
+                joint[15]=joint[15]+Vec{.114f,-.087f,-.074f}*bounce;
+                axis=Mix(axis,{.711f,.069f,.701f},bounce).Unit();
+            }
         }
-        if (p.Motion==0) ServiceSwing::Shape(p,SwingArc::Seconds(p),joint[13],joint[15],axis);
+        if (p.Motion==0)
+        {
+            joint[12]=ServiceSwing::Balance(seconds,joint[10],bone[1],joint[12]);
+            ServiceSwing::Shape(p,seconds,joint[13],joint[15],axis);
+        }
         anticipation.Hands(joint,axis);
         BackhandDrive::TakeBack(p,t,compact.Weight,joint[15],axis);
         forehand.Finish(joint[13],joint[15],axis);
@@ -267,9 +312,8 @@ struct Pose
         if (p.Motion>=0)
         {
             arc=SwingArc::Evaluate(p,joint[13],joint[10]);
-            axis=SwingArc::Connect(axis,arc.Shaft,arc.Blend,p);
-            joint[15]=Mix(joint[15],arc.Wrist,arc.Blend);
-            if (p.Motion>0 && !p.Feeding)
+            arc.Join(p,joint[15],axis);
+            if (p.Motion>0 && !p.Feeding && mass.Pole<=0)
                 axis=ArmPath::Shaft(p.Arms[1],axis,SwingArc::Seconds(p),advance);
             if (p.TwoHands())
             {
@@ -291,12 +335,43 @@ struct Pose
             joint[15]=joint[15]+Mix(main*folded,both,lock);
             joint[12]=joint[12]+Mix(free,both,lock);
         }
+        GripClearance::Apply(p,joint[1],bone[1],joint[15],joint[12]);
         if (p.Feeding)
         {
             const float grip=1-Ease(PracticeFeed::Release,.44f,t+1);
             joint[12]=Mix(joint[12],PracticeFeed::Start+Vec{0,-.041f,0},grip);
         }
         rest.Arms(joint,axis);
+        if (mass.Pole>0 && p.Arms[1].Tracked())
+        {
+            // Grip and racket have different inertia. Let the hoop trail
+            // the hand on recovery, with the free hand rejoining last.
+            const auto& hand=p.Arms[1];
+            const auto& freeHand=p.Arms[0];
+            if (advance)
+            {
+                const Vec offset=joint[12]-joint[15];
+                joint[15]=mass.Follow(hand.Grip,hand.Travel,joint[15],.157f,.96f);
+                axis=ArmPath::Shaft(hand,mass.Turn(hand.Index,hand.Sweep,axis),seconds,true);
+                const float pair=p.TwoHands() ? lock*ground*(1-p.VolleyPose) : 0.f;
+                const float support=anticipation.Support*anticipation.Ready;
+                const Vec steady=Mix(joint[15]+offset,joint[15]+axis*.08f,pair);
+                const Vec guided=mass.Follow(freeHand.Grip,freeHand.Travel,joint[12],.164f);
+                // After a one-handed finish the free arm can still be
+                // well behind the shoulder. Close the gap under its own
+                // momentum, then share the motion of the racket throat.
+                const float nearby=1-Ease(.037f,.133f,(guided-steady).Length());
+                joint[12]=Mix(guided,steady,std::max(pair,.57f*support*nearby));
+                if (p.Motion<0)
+                    joint[12]=ArmPath::Move(freeHand,joint[12],.076f,1.f,true);
+            }
+            else
+            {
+                joint[15]=hand.Grip;
+                joint[12]=freeHand.Grip;
+                axis=hand.Index;
+            }
+        }
         if (p.Motion>0 && !p.Feeding)
         {
             const Vec desired=joint[15];
@@ -306,7 +381,7 @@ struct Pose
             // abruptly as the shoulder crosses the ball. Bound only the
             // excess travel and preserve the exact solution on the ball.
             const float guard=Ease(.009f,.027f,std::abs(travel));
-            const float room=Ease(.024f,.098f,std::abs(travel));
+            const float room=Ease(.012f,.069f,std::abs(travel));
             const Vec lead=ArmPath::Draw(p.Arms[1],joint[13],desired,room);
             const float stride=.147f-.028f*braking;
             joint[15]=ArmPath::Move(p.Arms[1],lead,stride,guard,advance);
@@ -337,12 +412,13 @@ struct Pose
         }
         joint[16]=joint[15];
         Frame strings=SwingArc::GripFrame(axis,arc,p);
-        if (p.Motion>=0 && !p.Feeding) strings=ArmPath::Strings(p.Arms[1],strings,advance);
+        if (!p.Feeding && (p.Motion>=0 || mass.Pole>0)) strings=ArmPath::Strings(p.Arms[1],strings,advance);
         bone[16]=bone[15]=strings;
         const Vec elbow=Mix({.82f,-1,-.6f},{1,.39f,-.29f},forehand.Wrap);
+        const bool across=p.Motion>0 && !p.Overhead && !p.Volley && !p.Feeding && p.Preparation>.4f;
         Limb(13,.325f,bone[1].Apply(elbow),&p.Arms[1],advance,
-             p.Motion==0 ? SwingArc::Seconds(p) : 1.f);
-        Limb(10,.32f,bone[1].Apply({-.82f,-1,-.6f}),&p.Arms[0],advance);
+             p.Motion==0 ? SwingArc::Seconds(p) : 1.f,across);
+        Limb(10,.32f,bone[1].Apply({-.82f,-1,-.6f}),&p.Arms[0],advance,1.f,across && p.TwoHands());
         bone[12]=bone[11];
         if (p.ServingStance && (p.Motion<0 || t<-.84f))
             bone[12]=Frame::Along({0,-.28f,-1});

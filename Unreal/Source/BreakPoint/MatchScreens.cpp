@@ -77,9 +77,9 @@ void FMatchCanvas::Help()
         Type(Row.Instructions,X+425,Top+4,12,White,false,false,true);
     }
     Rect(X+40,Y+399,840,78,Tile);
-    Type(TEXT("Serve     Hold a shot, aim left or right and release inside the green zone."),X+56,Y+410,12,Mint);
+    Type(TEXT("Serve     B to bounce. Hold a shot, aim and release in the green zone."),X+56,Y+410,12,Mint);
     Type(TEXT("Rally     Run first. Hold to turn, then aim. Late contact produces a high, short ball."),X+56,Y+442,12,White);
-    Type(TEXT("C   Camera      R   Replay      P   Pause      N   Next hit in replay      Tab   Statistics"),X+40,Y+503,12,White);
+    Type(TEXT("C   Camera     Q   Track     R   Replay     P   Pause     N   Next hit     Tab   Statistics"),X+40,Y+503,12,White);
     Type(TEXT("X   Lighting      F11   Fullscreen      M   Sound      Esc   Back      Mouse   Click or scroll"),X+40,Y+546,12,Cool);
 }
 

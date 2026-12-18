@@ -2,9 +2,11 @@
 #include "HarbourCourt.h"
 #include "AudioTrack.h"
 #include "MatchFootage.h"
+#include "ShotPlayback.h"
 #include "MatchStands.h"
 #include "UnrealClient.h"
 #include "Misc/FileHelper.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/Paths.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
@@ -21,6 +23,34 @@ struct FHarbourReel
     // and disk writes happen after the final sample.
     TArray<int32> FrameMicros;
     double PreviousTime=0,Duration=0;
+    double LastCapture=0;
+    bool HeardStroke=false;
+    FString Contacts=TEXT("tick,hit,side,player,wing,stroke,kmh,rpm,height_cm,net_cm,prep_ms,goal_ms,blocked,rise,volley,smash\n");
+
+    void NoteStrike(int32 Tick,const Harbour::Rally& Game)
+    {
+        const int32 Side=1-Game.Receiver;
+        const auto& P=Game.Players[Side];
+        const auto& B=Game.ball;
+        const float Spin=Harbour::BallMotion::Length(B.Wx,B.Wy,B.Wz)/Harbour::BallMotion::Rpm;
+        Contacts.Appendf(TEXT("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n"),
+            Tick,Game.Hits,Side,P.Identity,P.Motion,int32(Game.LastStroke),FMath::RoundToInt(Game.LastSpeed),
+            FMath::RoundToInt(Spin),FMath::RoundToInt(B.Y*100),FMath::RoundToInt(FMath::Abs(B.Z)*100),
+            FMath::RoundToInt(Game.LastLead*1000),P.Motion==0 ? 0 : FMath::RoundToInt(Harbour::NetGame::TakeTime(P)*1000),
+            int32(Game.LateReturn),int32(Game.RisingDrive),int32(P.Volley),int32(P.Overhead));
+        if (Window.Player!=INDEX_NONE && Game.Hits==Shot().Contact && Sound.LastStrike()==Game.Hits)
+            HeardStroke=true;
+    }
+
+    void PaceCapture(int32 Limit)
+    {
+        // A fixed simulation time step can bypass the engine's real-time
+        // frame cap. Bound the cost of recording without changing playback.
+        if (Timing || Limit<=0) return;
+        const double Remaining=LastCapture+1./Limit-FPlatformTime::Seconds();
+        if (Remaining>0.) FPlatformProcess::SleepNoStats(float(Remaining));
+        LastCapture=FPlatformTime::Seconds();
+    }
     void SampleFrame()
     {
         const double Now=FPlatformTime::Seconds();
@@ -74,6 +104,7 @@ struct FHarbourReel
     FString Folder;
     Harbour::AudioTrack Sound;
     Harbour::MatchCut::Range Window;
+    Harbour::ShotPlayback Playback;
     const Harbour::MatchCut& Shot() const
     {
         return Clip<MatchCount ? Harbour::FilmCuts[Clip] : Harbour::PressureCuts[Clip-LiveStart];
@@ -94,7 +125,7 @@ struct FHarbourReel
     {
         if (IsStudy()) return Frame>=StudyFrames;
         if (Shot().Line) return Frame>=149;
-        return Window.Player==INDEX_NONE ? After>=210 : SimTick>=Window.LastTick;
+        return Window.Player==INDEX_NONE ? After>=210 : Playback.Finished(Shot(),Window);
     }
 
     bool Save() const
@@ -107,6 +138,9 @@ struct FHarbourReel
                 CSV.Appendf(TEXT("%d,%d\n"),I+1,FrameMicros[I]);
             return FFileHelper::SaveStringToFile(CSV,*(Folder/TEXT("FrameTimes.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
         }
+        if (Window.Player!=INDEX_NONE && !HeardStroke) return false;
+        if (!IsStudy() && !Shot().Line && !FFileHelper::SaveStringToFile(Contacts,
+            *(Folder/TEXT("Contacts.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
         const int32 Count=(Frame+Stride-1)/Stride;
         const auto Wave=Sound.Wave(Count*Stride*2);
         const auto Bytes=MakeArrayView(Wave.data(),int32(Wave.size()));
@@ -161,7 +195,8 @@ void AHarbourGameMode::StartReel()
     else
     {
         const auto& Shot=R.Shot();
-        if (!Shot.Locate(R.Window)) { FinishDiagnostics(false,TEXT("FILM")); return; }
+        const bool Routine=!Shot.Line && FParse::Param(FCommandLine::Get(),TEXT("BPRoutine"));
+        if (!Shot.Locate(R.Window,Routine)) { FinishDiagnostics(false,TEXT("FILM")); return; }
         FeaturedPlayer=R.Window.Player;
         bFeaturedSmash=R.Window.Overhead;
         bNight=Shot.Night;
@@ -169,12 +204,17 @@ void AHarbourGameMode::StartReel()
         Tennis.Lobby=true;
         Tennis.Openings=Id==0;
         Tennis.PointerBar=false;
-        Tennis.Camera=Shot.Camera;
+        Tennis.Camera=FParse::Param(FCommandLine::Get(),TEXT("BPTrack")) ?
+            Harbour::BaselineLens::Tracking : Shot.Camera;
         Tennis.Setup.Cursor=Harbour::Settings::Style;
         Harbour::MatchPilot::Select(Tennis,Shot.Surface,Shot.Variation);
         Harbour::Controls Accept;
         Accept.Accept=true;
         Tennis.Update(Accept,0);
+        Tennis.CourtOnly=FParse::Param(FCommandLine::Get(),TEXT("BPCourtOnly"));
+        // The close-up and its parent rally must share the lead-in so
+        // the incoming flight, pose and sound match at the cut.
+        if (Routine) Tennis.Game.SettleServe();
         while (R.SimTick<R.Window.FirstTick || (Shot.Line && R.After<66))
         {
             Harbour::Controls Keys;
@@ -208,6 +248,7 @@ void AHarbourGameMode::StartReel()
 void AHarbourGameMode::RunReel()
 {
     auto& R=*Reel;
+    R.PaceCapture(DiagnosticLimit);
     if (R.Warm++<(R.Timing ? 60 : 16)) {Present(0);return;}
     if (R.Timing) R.SampleFrame();
     if (R.Finished() || R.SimTick>=4800)
@@ -250,15 +291,28 @@ void AHarbourGameMode::RunReel()
             Optic.Zoom=1.f+.4f*T;
             Tennis.ReplaySeek=false;
         }
-        else if (Tick%Rate==0)
+        else if (R.Window.Player!=INDEX_NONE)
+        {
+            Events=R.Playback.Advance(Tennis,R.Shot(),R.Window,R.SimTick,Keys);
+        }
+        else
         {
             Events=R.Advance(Tennis,Keys);
             if (Events.Point) R.After=0;
             else if (R.After>=0) ++R.After;
         }
-        if (!R.Timing) R.Sound.Tick(Tick,Tennis,Keys,Events);
+        if (!R.Timing)
+        {
+            R.Sound.Tick(Tick,Tennis,Keys,Events);
+            if (Events.Contact) R.NoteStrike(Tick,Tennis.Game);
+        }
     }
-    Present(1.f/(60*Rate));
+    if (R.Window.Player!=INDEX_NONE)
+    {
+        const auto Exposure=R.Playback.Picture(Tennis,R.Shot());
+        Present(1.f/(60*Rate),&Exposure);
+    }
+    else Present(1.f/60);
     if (!R.Timing && R.Frame%R.Stride==0)
     {
         const auto Filename=FString::Printf(TEXT("BP%06d.%s"),R.Frame/R.Stride,R.Bitmap ? TEXT("bmp") : TEXT("png"));

@@ -1,9 +1,72 @@
 #include "HarbourFace.h"
+#include "PlayerLook.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
 namespace
 {
+// Sample the cranial vault above the ears. This is done once when an
+// athlete is equipped. The cap, its binding and the visor share a pattern
+// so their curved edges still meet after fitting a wider or taller head.
+struct FCapPattern
+{
+    double Centre=0,Half=0,Width=0,Top=0;
+    explicit FCapPattern(const FProcMeshSection& Face)
+    {
+        double Front=0,Back=0;
+        for (const auto& Vertex:Face.ProcVertexBuffer)
+        {
+            const auto& P=Vertex.Position;
+            if (P.Z<2.78) continue;
+            Top=FMath::Max(Top,P.Z);
+            Front=FMath::Max(Front,P.X);
+            Back=FMath::Max(Back,-P.X);
+            Width=FMath::Max(Width,FMath::Abs(P.Y));
+        }
+        Centre=(Front-Back)*.5;
+        Half=(Front+Back)*.5+.58;
+        Width+=.54;
+        Top+=.97;
+    }
+
+    FVector Crown(double A,double V,bool Notch=true) const
+    {
+        const double C=FMath::Cos(A),S=FMath::Sin(A);
+        const double Hem=2.75+.94*C+.36*C*C;
+        // A horseshoe cut-out at the back leaves the hair visible above
+        // the webbing. Do not stretch the seam up to the button.
+        const double Q=S/.406;
+        const double Arch=Notch && C<0. && FMath::Abs(Q)<1. ?
+            3.92*FMath::Pow(1.-Q*Q,.65) : 0.;
+        const double Start=FMath::Asin(Arch/(Top-Hem));
+        const double T=FMath::Lerp(Start,1.57069,V);
+        const double H=FMath::Sin(T),R=FMath::Cos(T)*(1.+.083*H);
+        const double Edge=FMath::Cos(6.*A);
+        // Leave room for the short hair at the back of the head. The
+        // front stays snug even on the short, wide skulls.
+        const double Ease=.566*FMath::SmoothStep(-.21,.543,-C)*(1.-.72*H);
+        const double Pucker=Ease+.068*Edge-.047*FMath::Pow(.5-.5*Edge,6.)
+            +.044*FMath::Sin(16.*A+H*8.)*(1.-H)+.036*FMath::Sin(7.*A-H*10.);
+        const double Lift=.14*FMath::SmoothStep(.62,1.,C)*FMath::Sin(H*UE_DOUBLE_PI);
+        return FVector(Centre-.71*H+R*(Half+Pucker+Lift)*C,
+                       R*(Width+Pucker)*S,Hem+(Top-Hem)*H);
+    }
+
+    FVector Visor(double U,double V) const
+    {
+        const double Q=2.*U-1.,A=1.216*Q;
+        FVector P=Crown(A,0.);
+        const double S=FMath::Sin(A);
+        // Carry the brim under the brow panel. Roll the edge down toward
+        // the temples, with a small kick at the outer corners.
+        const double Arc=FMath::Sqrt(FMath::Max(0.,1.-FMath::Pow(FMath::Abs(Q),5.)));
+        P.X+=-.55+V*(1.25+6.38*Arc);
+        P.Y+=S*(.78*V-.09);
+        P.Z+=.23-.08*S*S-.57*V-(.52+1.31*S*S)*V*V+.21*V*V*V;
+        return P;
+    }
+};
+
 // The cap is constructed once in head-local centimetres. The textured upper
 // and dark underside of the visor have their own normals and a bound edge.
 struct FCapFabric
@@ -42,65 +105,92 @@ struct FCapFabric
 };
 }
 
-void HarbourFace::AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabric)
+void HarbourFace::AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabric,int32 Skin,int32 Identity)
 {
+    const FCapPattern Cut(*Head->GetProcMeshSection(Skin));
     FCapFabric Shell,Trim,Lining,Thread;
-    auto Crown=[](double Theta,double H)
-    {
-        const double C=FMath::Cos(Theta),S=FMath::Sin(Theta);
-        const double Radius=FMath::Pow(FMath::Max(.00001,1.-FMath::Pow(H,2.48)),.50);
-        const double Panel=.11*FMath::Cos(6.*Theta)+.03*FMath::Sin(13.*Theta+H*7.);
-        const double Hem=2.48+1.52*C+.52*C*C;
-        return FVector(.46-1.35*H+Radius*C*(11.35+Panel),Radius*S*(8.97+Panel),Hem+(13.70-Hem)*H);
-    };
-    Shell.Patch(112,32,[&](double U,double V){ return Crown(2.*UE_DOUBLE_PI*U,V); },1.72,.47);
-    Trim.Patch(112,2,[&](double U,double V){
+    auto Crown=[&](double Theta,double H){return Cut.Crown(Theta,H);};
+    Shell.Patch(144,26,[&](double U,double V){ return Crown(2.*UE_DOUBLE_PI*U,V); },1.54,.42);
+    Thread.Patch(144,2,[&](double U,double V){
         const double A=2.*UE_DOUBLE_PI*U;
-        return Crown(A,.021*V)+FVector(.03*FMath::Cos(A),.03*FMath::Sin(A),0);
+        return Crown(A,.017*V)+FVector(.05*FMath::Cos(A),.05*FMath::Sin(A),0);
     },1.6,.018);
     // Fold the lower edge inwards so the cap seats on the temples.
-    Shell.Patch(112,4,[&](double U,double V)
+    Lining.Patch(144,3,[&](double U,double V)
     {
         FVector Edge=Crown(2.*UE_DOUBLE_PI*U,0.);
         Edge.X*=1.-.19*V;
         Edge.Y*=1.-.20*V;
-        Edge.Z-=.56*FMath::Sin(1.6*V);
+        Edge.Z-=.28*FMath::Sin(1.6*V);
         return Edge;
     },1.6,.05,true);
     for (int32 Panel=0;Panel<6;++Panel)
     {
-        Thread.Patch(6,32,[&](double U,double V)
+        Thread.Patch(4,26,[&](double U,double V)
         {
-            const double A=(Panel+.5)*UE_DOUBLE_PI/3.+(U-.5)*.025;
-            const double Ridge=.055*FMath::Sin(UE_DOUBLE_PI*U);
+            const double A=(Panel+.5)*UE_DOUBLE_PI/3.+(U-.5)*.051;
+            const double Ridge=.065*FMath::Sin(UE_DOUBLE_PI*U);
             return Crown(A,V)+FVector(FMath::Cos(A),FMath::Sin(A),V)*Ridge;
         },.018,.45);
+        // Thread-bound ventilation eyelets, seated in the tangent plane.
+        if (Panel==0 || Panel==3) continue;
+        const double A=Panel*UE_DOUBLE_PI/3.;
+        const FVector Seat=Crown(A,.479);
+        const FVector X=(Crown(A+.006,.479)-Crown(A-.006,.479)).GetSafeNormal();
+        const FVector Z=FVector::CrossProduct(X,Crown(A,.49)-Seat).GetSafeNormal();
+        const FVector Y=FVector::CrossProduct(Z,X);
+        auto Radial=[&](double U) {
+            const double R=2.*UE_DOUBLE_PI*U;
+            return X*FMath::Cos(R)+Y*FMath::Sin(R);
+        };
+        Thread.Patch(16,5,[&](double U,double V){
+            return Seat+Radial(U)*(.192+.065*FMath::Cos(UE_DOUBLE_PI*V))+
+                   Z*(.018+.057*FMath::Sin(UE_DOUBLE_PI*V));
+        },.05,.015);
+        Lining.Patch(16,1,[&](double U,double V){
+            return Seat+Radial(U)*(.173-.172*V)+Z*.024;
+        },.041,.016);
     }
-    auto Visor=[](double U,double V)
-    {
-        const double Q=2.*U-1.,A=1.185*Q;
-        const double Width=FMath::Sin(A);
-        const double Extent=FMath::Sqrt(FMath::Max(0.,1.-FMath::Pow(FMath::Abs(Q),4.)));
-        return FVector(.40+11.*FMath::Cos(A)+V*(.95+7.1*Extent),
-            Width*(8.94+.95*V),4.66-2.06*Width*Width-.53*V-.33*V*V);
+    // Cloth-covered button and adjustable rear band.
+    Thread.Patch(28,7,[&](double U,double V){
+        const double A=U*2.*UE_DOUBLE_PI,T=1.56*V;
+        return Crown(0,1)+FVector(.61*FMath::Cos(A)*FMath::Cos(T),.61*FMath::Sin(A)*FMath::Cos(T),
+                                  .37*FMath::Sin(T)-.12);
+    },.1,.026);
+    auto Band=[&](double U,double V) {
+        const double A=UE_DOUBLE_PI+(U-.5)*1.04;
+        const FVector P=Cut.Crown(A,.112*V,false);
+        return P+FVector(-.119,.015*FMath::Sin(A),-.095);
     };
+    Shell.Patch(32,4,Band,.31,.063);
+    Thread.Patch(6,6,[&](double U,double V) {
+        return Band(.72+.12*U,V)+FVector(-.146-.023*FMath::Sin(UE_DOUBLE_PI*U),0,0);
+    },.04,.066);
+    for (double H : {.09,.86})
+        Thread.Patch(32,1,[&](double U,double V){return Band(U,H+.046*V)-FVector(.036,0,0);},.31,.02);
+    auto Visor=[&](double U,double V){return Cut.Visor(U,V);};
     Shell.Patch(96,12,Visor,.55,.27,true);
     Lining.Patch(96,8,[&](double U,double V){ return Visor(U,V)-FVector(0,0,.34); },.55,.27);
     Trim.Patch(96,3,[&](double U,double V){ return Visor(U,1.)-FVector(0,0,.34*V); },.55,.024,true);
     // Tonal topstitching and the embroidered club mark.
-    for (double Row : {.80,.90})
+    for (double Row : {.73,.82,.91})
         Thread.Patch(96,1,[&](double U,double V){ return Visor(U,Row+.009*V)+FVector(0,0,.035); },.70,.02,true);
     FCapFabric Crest;
     for (int32 Bar=-1;Bar<=1;++Bar)
         Crest.Patch(3,10,[&](double U,double V)
         {
             const double A=Bar*.083+(U-.5)*.036+(V-.5)*.093;
-            return Crown(A,.205+.205*V)+FVector(.11,0,0);
+            return Crown(A,.14+.163*V)+FVector(.11,0,0);
         },.032,.07);
     const int32 Start=Head->GetNumSections();
-    Shell.Finish(Head,Start,Fabric,FLinearColor(.009f,.024f,.053f));
+    const auto& Profile=Harbour::Profile(Identity);
+    const bool Pale=PlayerLook::Color(Profile.Shirt).GetLuminance()>.54f;
+    const FLinearColor Dye=PlayerLook::Color(Pale ? Profile.Shirt : Identity==0 ? 0x102643 : Profile.Panel);
+    const FLinearColor Piping=PlayerLook::Color(Profile.Trim);
+    const FLinearColor Stitch=Pale ? Dye*.78f : Dye*1.66f;
+    Shell.Finish(Head,Start,Fabric,Dye);
     Lining.Finish(Head,Start+1,Fabric,FLinearColor(.006f,.018f,.022f));
-    Trim.Finish(Head,Start+2,Fabric,FLinearColor(.019f,.32f,.37f));
-    Thread.Finish(Head,Start+3,Fabric,FLinearColor(.030f,.055f,.082f));
-    Crest.Finish(Head,Start+4,Fabric,FLinearColor(.88f,.90f,.84f));
+    Trim.Finish(Head,Start+2,Fabric,Piping*.72f);
+    Thread.Finish(Head,Start+3,Fabric,Stitch);
+    Crest.Finish(Head,Start+4,Fabric,Pale ? Piping : FLinearColor(.88f,.90f,.84f));
 }

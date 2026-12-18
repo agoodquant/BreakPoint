@@ -107,12 +107,20 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
         Set(TEXT("t.MaxFPS"),float(Limit));
         AppliedLimit=Limit;
     }
+    // A ball can cross dozens of pixels in one frame. Retain less of
+    // the old image during play, while still stabilising fine hair and
+    // the string grid in the player picker and paused studio.
+    const int32 Action=int32((!Tennis.Lobby || Tennis.Studio.Active()) && Tennis.DisplaySpeed()>0.f);
+    if (Action!=TemporalAction)
+    {
+        Set(TEXT("r.TemporalAACurrentFrameWeight"),Action ? .571f : .378f);
+        TemporalAction=Action;
+    }
     if (ViewportSize==FIntPoint(Width,Height) && PreviousQuality==Key) return;
     PreviousQuality=Key;
     ViewportSize=FIntPoint(Width,Height);
     Set(TEXT("r.ScreenPercentage"),P.Resolution(Width,Height));
     Set(TEXT("r.AntiAliasingMethod"),Smooth?2.f:1.f);
-    Set(TEXT("r.TemporalAACurrentFrameWeight"),.378f);
     Set(TEXT("r.TemporalAASamples"),8.f);
     Set(TEXT("r.Tonemapper.Sharpen"),Smooth?.63f:.24f);
     Set(TEXT("r.Shadow.MaxCSMResolution"),Quality==0 ? 1024.f : Quality==1 ? 2048.f : 4096.f);

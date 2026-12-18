@@ -129,12 +129,15 @@ struct BodyPose
     }
     static void Record(const Rig& rig,Player& player,Pose& pose)
     {
+        DriveStep::Load(player);
         pose.Sample(rig,player,true);
         const BodyPose body(pose,player,true);
-        FootPlant::Record(player,pose.joint);
-        player.Trunk=player.Motion>0 ? TorsoGuide{pose.joint[0],pose.joint[1],pose.bone[1].up,
-            pose.bone[1].right,pose.bone[0].right} : TorsoGuide{};
-        for (int side:{0,1}) player.Arms[side]=body.Guides[side];
+        const float tick=(player.Z>0 ? -1.f : 1.f)/(120.f*player.Scale());
+        const Vec stride{tick*player.Hand*player.VelocityX,0,tick*player.VelocityZ};
+        player.Cloth.Advance(pose.joint,pose.bone,stride,player.Effort);
+        FootPlant::Record(player,pose.joint,pose.bone);
+        player.Trunk.Record(pose.joint[0],pose.joint[1],pose.bone[1],pose.bone[0]);
+        for (int side:{0,1}) player.Arms[side].Record(body.Guides[side]);
     }
 };
 }

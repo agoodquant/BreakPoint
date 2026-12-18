@@ -103,6 +103,38 @@ void CheckFieldAudio()
         }
     }
     Check(count==42,"all shot and court speed combinations");
+    // A real strike should arrive on the same frame on either side.
+    // Reflections depend on the source, not on the camera's zoom.
+    auto strike=[&](float x,float z)
+    {
+        const CourtAcoustics court{x,z};
+        return bank.StereoFor({Effect::Drive,.8f,1.f,court.Balance(),1,0.f,court});
+    };
+    const auto left=strike(-3.76f,-11.f),right=strike(3.76f,-11.f);
+    const auto close=strike(0,-12.f),distant=strike(0,12.f);
+    Check(left.size()==SampleRate && left.size()==right.size() && left.back()==0 && right.back()==0,
+          "spatial cues preserve duration and fade");
+    double level[2]{},brightness[2]{};
+    for (int i=2;i<int(left.size());i+=2)
+    {
+        Check(left[i]==right[i+1] && left[i+1]==right[i],"lateral court reflections mirror");
+        level[0]+=double(left[i])*left[i];
+        level[1]+=double(left[i+1])*left[i+1];
+        brightness[0]+=std::abs(close[i]-close[i-2]);
+        brightness[1]+=std::abs(distant[i]-distant[i-2]);
+    }
+    Check(level[0]>level[1]*1.45 && brightness[1]<brightness[0]*.96,
+          "near channel leads and far baseline is less bright");
+    std::vector<int16_t> pulse(SampleRate/2);
+    pulse[0]=16000;
+    for (float z:{-12.f,0.f,12.f})
+    {
+        const auto test=CourtAcoustics{0,z}.Stereo(pulse,Effect::Serve);
+        Check(test.front()>6000 && test[1]==test[0],"no added impact delay");
+        int reflected=0;
+        for (int i=200;i<SampleRate/2;++i) if (test[i*2]>100) {reflected=i;break;}
+        Check(reflected>SampleRate/60 && reflected<SampleRate/10,"wall return follows direct sound");
+    }
     Check(!bank.LoadStands(nullptr,0),"missing stands use synthetic fallback");
     std::ifstream file(LocalFile("Content/Match/Stand.bin"),std::ios::binary);
     const std::vector<uint8_t> raw(std::istreambuf_iterator<char>(file),{});

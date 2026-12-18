@@ -7,8 +7,8 @@
 
 namespace
 {
-// The court camera uses a separate, much smaller set of ribbons. Both
-// follow the head transform as rigid local geometry, without per-tick uploads.
+// Scalp ribbons follow the head rigidly. Keep the eyebrows separate
+// so an expression can move them without re-uploading the whole groom.
 struct FLocks
 {
     TArray<FVector> Vertices,Normals;
@@ -98,7 +98,7 @@ int32 PlayerLook::Strands(UProceduralMeshComponent* Head,int32 Skin,int32 Identi
     TArray<uint8> Coverage;
     Coverage.SetNumUninitialized(Count);
     File.Serialize(Coverage.GetData(),Count);
-    FLocks Full,Low;
+    FLocks Full,Low,Brows;
     const auto Dye=PlayerLook::Color(Profile.HairColor);
     const bool Coils=Profile.Hair==Harbour::Haircut::Curl;
     FRandomStream Random(516+Identity),Small(61+Identity);
@@ -113,7 +113,7 @@ int32 PlayerLook::Strands(UProceduralMeshComponent* Head,int32 Skin,int32 Identi
             const FVector N=ReadGuide(File,1./16384.);
             FVector Positions[16];
             for (int K=0;K<Knots;++K) Positions[K]=ReadGuide(File,1./512.);
-            Full.Ribbon(Positions,Knots,Kind,N,Dye,Random,false,Coils);
+            (Kind==1 ? Brows : Full).Ribbon(Positions,Knots,Kind,N,Dye,Random,false,Coils);
             if (!Kind && J%9==0) Low.Ribbon(Positions,Knots,Kind,N,Dye,Small,true,Coils);
         }
     }
@@ -124,6 +124,7 @@ int32 PlayerLook::Strands(UProceduralMeshComponent* Head,int32 Skin,int32 Identi
     const int32 Part=Head->GetNumSections();
     Full.Draw(Head,Brush);
     Low.Draw(Head,Brush);
+    Brows.Draw(Head,Brush);
     Head->SetMeshSectionVisible(Part+1,false);
     UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_GROOM %s close=%d far=%d"),*Name,Full.Vertices.Num(),Low.Vertices.Num());
     return Part;

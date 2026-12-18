@@ -39,7 +39,7 @@ public:
 
     bool Record(const ReviewBuffer& tape)
     {
-        // All six incoming balls arrive within two seconds. An attempt
+        // All featured incoming balls arrive within two seconds. An attempt
         // which misses completely never creates a comparison.
         while (int(Samples.size())<std::min(tape.Count(),Hit<0 ? 240 : Hit+Follow+1))
         {

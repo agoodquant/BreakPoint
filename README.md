@@ -12,11 +12,20 @@ bounce inspection and a shot map. Press **F3** for player selection or
 the viewer to trace the hand and strings, then **N** to freeze contact.
 Press **B** for two shots by the same athlete or **Tab** to compare
 the players in your lineup at the same instant in their swings.
-Press **F6** in setup to follow six complete points from five angles.
+Press **F6** in setup to follow seven complete points from six angles.
+Tap **W** once to watch a 24-shot clay rally in **Go the distance**.
+Use **Q** for a moving camera behind the near baseline and **F5** to hide
+the overlay. Press **Z** in Watch Points to see a courtside replay that
+slows at impact. **N** follows the next hitter. **Z** takes you back.
 Press **Enter** to play the finish yourself, then **R** to try another
 reply to the same ball. After making a return, press **B** on the result
 to see your shot alongside the original. The [movement guide](Unreal/MOVEMENT.md)
 includes the match and coaching references.
+
+In a match, **B** bounces the ball before the toss. Hold a serve key
+during the rebound and release in the green zone. For a closer look at
+the footwork, the [offline Film Room](Unreal/Tools/FilmRoom/README.md)
+can show ankle position, shoulder rotation and racket speed frame by frame.
 
 In an extracted Windows build, open **BreakPoint.exe**. For the editor
 and source build see the [Unreal instructions](Unreal/README.md).

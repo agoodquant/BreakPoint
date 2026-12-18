@@ -28,10 +28,20 @@ struct FHarbourView
 {
     struct FBodyBinding
     {
-        Harbour::BodyMesh Skin,SmallSkin;
+        Harbour::BodyMesh Skin,TrackSkin,SmallSkin;
         FClubGeometry Geometry,Accessories,Clothing;
-        Harbour::CourtWear Wear,SmallWear;
-        bool Detailed=false;
+        Harbour::CourtWear Wear,TrackWear,SmallWear;
+        Harbour::KitDetail Detail=Harbour::KitDetail::Broadcast;
+        Harbour::BodyMesh& Mesh()
+        {
+            if (Detail==Harbour::KitDetail::Tracking) return TrackSkin;
+            return Detail==Harbour::KitDetail::CloseUp ? Skin : SmallSkin;
+        }
+        Harbour::CourtWear& Shoes()
+        {
+            if (Detail==Harbour::KitDetail::Tracking) return TrackWear;
+            return Detail==Harbour::KitDetail::CloseUp ? Wear : SmallWear;
+        }
     };
     FBodyBinding Bodies[2];
     FClubGeometry GroundShades,Marks[2];
@@ -47,7 +57,12 @@ struct FHarbourView
     } NetLayers[3];
     bool NetMoving=false;
     void FlexNet(UProceduralMeshComponent* Club,const Harbour::NetStrike& Impact);
-    FVector Soles[4]{},Toes[4]{};
+    struct FFootprint
+    {
+        FVector Heel,Pad,Tip,Along;
+        float Scale=1;
+    };
+    FFootprint Prints[4]{};
     void Contact(UProceduralMeshComponent* Ground,const Harbour::BallMotion& Ball,const Harbour::BallMotion* Partner=nullptr);
     void FitAccessories(UProceduralMeshComponent* Model,UMaterialInterface* Material,
                         const Harbour::Pose& Pose,const Harbour::BodyPose& Body,bool Away,bool Initial);
@@ -55,10 +70,12 @@ struct FHarbourView
                  const Harbour::Player& P,bool Away,bool Initial);
     Harbour::Athlete Athlete;
     Harbour::MatchKit Kit;
+    Harbour::TrackingKit RailKit;
     Harbour::BroadcastKit Match;
     int32 ClosePlayer=INDEX_NONE;
+    bool NearKit=false;
     template<class KitType> void Dress(KitType& Jersey,UProceduralMeshComponent* Model,UMaterialInterface* Material,const Harbour::Pose& Pose,
-               bool Away,float Effort,bool Initial,int32 Identity);
+               bool Away,const Harbour::Player& Player,bool Initial);
     struct FPlayerPart
     {
         std::vector<int32_t> Indices;

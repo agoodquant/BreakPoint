@@ -27,19 +27,24 @@ struct KitPalette
     }
 };
 
-template<bool Close> struct PlayerKit
+enum class KitDetail { Broadcast, Tracking, CloseUp };
+template<KitDetail Detail> struct PlayerKit
 {
     struct Vertex { Vec Position,Normal,Color; float U,V; };
     Vec Collar;
     std::vector<Vertex> Vertices;
     std::vector<int> Triangles;
 
-    static constexpr int Around=Close?96:36, Arc=Close?11:4, Underarm=Close?35:14, Shoulder=Close?55:23;
+    // The tracking view resolves the folds across the shoulder blades,
+    // but a close-up shirt would have more vertices than visible pixels.
+    static constexpr bool Close=Detail==KitDetail::CloseUp,Track=Detail==KitDetail::Tracking;
+    static constexpr int Around=Close?96:Track?56:36, Arc=Close?11:Track?6:4;
+    static constexpr int Underarm=Close?35:Track?21:14, Shoulder=Close?55:Track?34:23;
     static constexpr int Loop=4*Arc+2*(Shoulder-Underarm);
     static constexpr int Rows=Shoulder+13;
-    static constexpr int SleeveRows=Close?23:9;
+    static constexpr int SleeveRows=Close?23:Track?13:9;
     static constexpr int ShirtCount=Rows*Around+2*Loop*SleeveRows;
-    static constexpr int LegLoop=Close?64:28, LegRows=Close?27:11;
+    static constexpr int LegLoop=Close?64:Track?40:28, LegRows=Close?27:Track?16:11;
     static constexpr int PanelCount=ShirtCount+2*LegLoop*(LegRows+1);
     static int Torso(int i,int j) {return j*Around+(i+Around)%Around;}
 
@@ -118,7 +123,7 @@ template<bool Close> struct PlayerKit
         return point-(hips.right*x+hips.front*z)*((1-1/std::sqrt(r))*fit);
     }
 
-    void FitShorts(const Pose& pose,const KitPalette& colors)
+    void FitShorts(const Pose& pose,const KitPalette& colors,const ClothMotion& motion,int id)
     {
         const Vec cloth=colors.Shorts;
         const Vec stripe=cloth.Dot(cloth)>.67f ? colors.Insert : colors.Edge;
@@ -129,6 +134,8 @@ template<bool Close> struct PlayerKit
             const auto& segment=pose.bone[leg];
             const Frame thigh{segment.right,segment.up.Unit(),segment.front};
             const float flex=thigh.up.Dot(hip.front);
+            const Vec trail=motion.Offset(ClothMotion::LeftShort+int(side>0));
+            const float width=Profile(id).Width-1.f;
             for (int i=0;i<LegLoop;++i)
             {
                 const float q=2*Pi*i/LegLoop;
@@ -136,26 +143,39 @@ template<bool Close> struct PlayerKit
                 const float lateral=std::max(x,0.f),inner=std::max(-x,0.f);
                 const float seamHeight=.031f-.169f*inner;
                 const Vec seam{side*.185f*lateral,seamHeight,.120f*z};
-                const float depth=.309f-.008f*lateral*lateral+.009f*z;
+                const float vent=Ease(.871f,1.f,x);
+                const float depth=.303f-.012f*vent+.007f*z-.008f*(id%3);
+                const Vec normal=thigh.right*(side*x)+thigh.front*z;
+                const float free=normal.Dot(trail);
+                const float play=std::max(-.004f,free*.71f);
+                const float flutter=trail.Dot(thigh.up)*.63f;
                 for (int j=0;j<=LegRows;++j)
                 {
                     const float t=float(j)/LegRows;
-                    const float fold=.0027f*std::sin(8*q-3*t)+.0016f*std::sin(13*q+6*t)
-                        +.005f*std::sin(24*t+4*x-2*z)*std::abs(flex);
-                    const float trim=(j==LegRows-1?.0012f:0.f);
-                    const float drape=std::sin(t*Pi)*(.0108f+.006f*lateral-.0045f*inner)+t*(fold+trim);
-                    const Vec rim{side*x*(.100f-.010f*inner),-depth,.003f+.098f*z};
+                    const float line=25*t+3*x-3*z+75.f*free;
+                    const float crease=std::sin(line)*std::abs(flex)*(.0021f+.0028f*lateral);
+                    const float fold=.0026f*std::sin(8*q-3*t+43.f*free)+.0018f*std::sin(13*q+6*t)+crease;
+                    const float trim=(j==LegRows-1?.00145f:0.f);
+                    const float drape=std::sin(t*Pi)*(.0091f+.006f*lateral-.0045f*inner)+t*(fold+trim);
+                    const Vec rim{side*x*(.096f-.006f*inner+.046f*width),-depth,.003f+(.095f+.042f*width)*z};
                     Vec local=Mix(seam,rim+Vec{side*.095f,0,0},t);
                     local.x+=side*x*drape;
                     local.z+=z*drape;
                     const Vec seated=pose.joint[0]+hip.Apply(local);
                     const Vec raised=pose.joint[leg]+thigh.Apply(local-Vec{side*.095f,0,0});
-                    const float flexWeight=Ease(.051f,.188f,-local.y)*Ease(0,.35f,t);
-                    const Vec position=Waistband(Mix(seated,raised,flexWeight),pose.joint[0],hip,t);
+                    // Transfer motion along the panel, including at the long
+                    // inside seam. Using height alone pulls adjacent columns
+                    // apart when the thigh comes up on the first step.
+                    const float depthAlongLeg=.68f*(t*.327f-.018f)-.32f*local.y;
+                    const float flexWeight=Ease(.001f,.231f,depthAlongLeg)*Ease(0,.22f,t);
+                    const float loosen=Ease(.33f,.961f,t);
+                    const Vec swing=(normal*play+(trail-normal*free)*.33f+thigh.up*flutter)*loosen;
+                    const Vec position=Waistband(Mix(seated,raised,flexWeight)+swing,pose.joint[0],hip,t);
                     Vec color=cloth;
                     if (j==LegRows-2 || (i==LegLoop/4 && j<LegRows-2)) color=stripe;
                     if (j==LegRows) color=cloth*.53f;
-                    color=color*((.595f+.31f*Ease(.141f,.412f,t))*(1-.17f*inner));
+                    const float occlusion=1-.31f*inner-.105f*vent*(1-Ease(.167f,.492f,t));
+                    color=color*((.51f+.377f*Ease(.151f,.448f,t)+fold*17.f)*occlusion);
                     Vertices[ShortLeg(side,j,i)]={position,{},color,8.f+3.f*i/LegLoop,1.36f*t};
                 }
             }
@@ -176,16 +196,18 @@ template<bool Close> struct PlayerKit
         return (v-(start+end)*(v.Dot(end)/align)).Unit();
     }
 
-    void Fit(const Pose& pose,bool away,float time,float effort,int id=-1)
+    void Fit(const Pose& pose,bool away,float time,float effort,int id=-1,
+             const ClothMotion& motion={},float sweat=0.f)
     {
         if (id<0) id=away?1:0;
         const auto colors=KitPalette::Of(id);
         const Vec base=colors.Base,insert=colors.Insert,edge=colors.Edge;
         const auto& spine=pose.bone[1];
         const auto& hips=pose.bone[0];
-        const float breath=std::sin(time*(2.54f+effort*.8f)+.75f*int(away));
+        const float clock=motion.Warm ? motion.Clock : time;
+        const float breath=std::sin(clock*2.54f+.37f*id);
         const float twist=spine.front.Dot(hips.right);
-        const ShirtDrape cloth{breath,twist,effort,(id+id/3)%3};
+        const ShirtDrape cloth{breath,twist,effort,(id+id/3)%3,Profile(id).Width};
         const Vec neck=pose.joint[3]+Vec{0,-.160f,-.037f};
         const Vec neckBase=pose.joint[1]+spine.up*.331f+spine.front*.026f;
         // The neck opening follows the trapezius as the shoulders
@@ -231,6 +253,8 @@ template<bool Close> struct PlayerKit
             const float x=std::cos(q),z=std::sin(q);
             const float pull=pulls[int(x>0)]*x*x;
             const float d=std::abs(x);
+            const Vec lag=Mix(motion.Offset(ClothMotion::LeftHem),motion.Offset(ClothMotion::RightHem),.5f+.5f*x);
+            const float slack=lag.y+.52f*lag.Dot(hips.front)*z+.43f*lag.Dot(hips.right)*x;
             for (int j=0;j<Rows;++j)
             {
                 const int band=std::min(j,Shoulder);
@@ -243,7 +267,7 @@ template<bool Close> struct PlayerKit
                 const float tension=(.0026f+.0021f*effort)*std::sin(93*h+5*x-7*z+twist*(4.f+3*z));
                 const float tuck=(.0026f*std::sin(wave)+.0012f*std::sin(142*h+8*q))*(1-Ease(.051f,.21f,h));
                 const float crease=(rumple+.55f*tension*(1.f-rib*.8f)+tuck)*(1.f-pull*.66f)
-                    +.0036f*std::sin(85*h+14*d-5*twist*z)*pull;
+                    +.0036f*std::sin(85*h+14*d-5*twist*z)*pull+cloth.Crease(h,x,z,slack);
                 Vec local=cloth.Section(h,x,z,q,pull,crease);
                 if (h<.096f)
                 {
@@ -254,6 +278,8 @@ template<bool Close> struct PlayerKit
                     local.z+=z*(.002f*hem+.009f*knee);
                 }
                 Vec p=center[band]+frame[band].Apply(local-Vec{0,h,0});
+                if (j<=Shoulder)
+                    p=ShirtDrape::FreePanel(h,x,z,lag,motion.Offset(ClothMotion::Back),p,frame[band]);
                 Vec color=Mix(base,insert,Ease(.75f,.935f,d)*(1-Ease(.38f,.50f,h)));
                 const float slash=h+.087f*x+.026f*x*x;
                 if (id%4==1) color=Mix(color,insert,.77f*(1-Ease(.04f,.29f,h)));
@@ -262,6 +288,7 @@ template<bool Close> struct PlayerKit
                 else color=Mix(color,insert,.39f*Ease(.224f,.286f,slash)*(1-Ease(.329f,.394f,slash)));
                 // The high-frequency embroidery is filtered by the knit shader.
                 if (j==1) color=base*.50f;
+                color=color*ShirtDrape::Shade(h,x,z,crease,sweat,pull);
                 if (j>Shoulder)
                 {
                     const int k=j-Shoulder;
@@ -269,8 +296,12 @@ template<bool Close> struct PlayerKit
                     const float rim=std::max(0,k-8)*.25f;
                     const Vec target=collar+spine.Apply(cloth.Binding(x,z,rim));
                     const Vec shoulder=Vertices[Torso(i,Shoulder)].Position;
-                    p=Mix(shoulder,target,t)+spine.up*(std::sin(t*Pi)*(.0029f+.003f*d));
-                    color=k<8 ? base : k==8 ? base*.39f : k==11 ? edge : k==12 ? insert*.6f : insert;
+                    p=Mix(shoulder,target,t)+spine.Apply(cloth.Yoke(x,z,pull,t));
+                    const float occlusion=1-.16f*t-.087f*(1-d);
+                    if (k<8) color=Mix(color,base*occlusion,t);
+                    else if (k==8) color=base*.48f;
+                    else if (k==12) color=base*.316f;
+                    else color=Mix(insert,edge,k==10 ? .84f : .22f)*occlusion;
                 }
                 const float v=5.f*(h+.031f)+std::max(0,j-Shoulder)*.071f;
                 Vertices[Torso(i,j)]={p,{},color,6.f*i/Around,v};
@@ -284,29 +315,35 @@ template<bool Close> struct PlayerKit
             const Vec peak=Transport(outward,axis,spine.up);
             const Vec front=Transport(outward,axis,spine.front);
             const Vec cuff=pose.joint[arm]+axis*.171f;
+            const Vec lag=motion.Offset(ClothMotion::LeftSleeve+int(side>0));
             for (int i=0;i<Loop;++i)
             {
                 const float angle=2*Pi*i/Loop;
                 const float co=std::cos(angle),si=std::sin(angle);
                 const Vec radial=peak*co+front*si;
                 const Vec start=Vertices[Opening(side,i)].Position;
-                const float rim=.069f+.0024f*std::sin(angle*5);
+                const float press=radial.Dot(lag);
+                const float rim=.0697f+.0021f*std::sin(angle*5)+std::clamp(press*.4f,-.0023f,.004f);
                 const Vec end=cuff+radial*rim;
                 for (int j=0;j<SleeveRows;++j)
                 {
                     const float t=(j+1.f)/SleeveRows;
-                    const Vec p=cloth.Deltoid(start,end,axis,outward,spine.up,radial,t,co,angle,j==SleeveRows-2);
+                    const float bunch=4*t*(1-t);
+                    const float ridge=.21f*press*std::sin(18*t+angle*3.f);
+                    const Vec p=cloth.Deltoid(start,end,axis,outward,spine.up,radial,t,co,angle,j==SleeveRows-2)
+                        +(lag*.32f+radial*ridge)*bunch;
                     const float u=2.f*i/Loop;
                     Vec color=Mix(base,insert,Ease(.59f,.71f,t)*.74f);
                     const int cuffBand=(id%3==0 ? 3 : 4);
-                if (j==SleeveRows-cuffBand) color=Mix(insert,edge,id%3==1?.88f:.52f);
+                    if (j==SleeveRows-cuffBand) color=Mix(insert,edge,id%3==1?.88f:.52f);
                     if (j>=SleeveRows-2) color=base*.70f;
+                    color=color*(1.f-.27f*std::max(0.f,-co)*(1-t)+ridge*17.f);
                     if (i==Loop/4 || i==Loop*3/4) color=color*.89f;
                     Vertices[Sleeve(side,j,i)]={p,{},color,12.f+u,t*1.4f};
                 }
             }
         }
-        FitShorts(pose,colors);
+        FitShorts(pose,colors,motion,id);
         // Rebuild shared normals after deforming the garment. This avoids a
         // lighting seam down the sleeve when the shoulder rolls forwards.
         for (size_t i=0;i<Triangles.size();i+=3)
@@ -322,6 +359,7 @@ template<bool Close> struct PlayerKit
         for (auto& v:Vertices) v.Normal=v.Normal.Unit();
     }
 };
-using MatchKit=PlayerKit<true>;
-using BroadcastKit=PlayerKit<false>;
+using MatchKit=PlayerKit<KitDetail::CloseUp>;
+using TrackingKit=PlayerKit<KitDetail::Tracking>;
+using BroadcastKit=PlayerKit<KitDetail::Broadcast>;
 }

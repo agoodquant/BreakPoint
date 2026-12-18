@@ -79,6 +79,7 @@ struct PlayerMovement
         p.Z = Sign(z) * std::clamp(std::abs(z + dt*p.VelocityZ), 1.4f, ReceivingPosition::RearLimit);
         p.VelocityX = (p.X-x)/dt;
         p.VelocityZ = (p.Z-z)/dt;
+        p.StartStride(p.VelocityX,p.VelocityZ);
         float advance = (float)std::sqrt((p.X-x)*(p.X-x) + (p.Z-z)*(p.Z-z));
         p.Run = std::clamp(advance / (5 * dt), 0.f, 1.f);
         p.Fatigue = std::clamp(p.Fatigue + advance * .018f - dt * .025f, 0.f, 1.f);

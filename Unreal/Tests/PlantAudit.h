@@ -28,7 +28,7 @@ struct PlantAudit
                 name,count,total/std::max(1,count),steady,over,peak);
         }
     };
-    Sample slow,braking,moving;
+    Sample slow,braking,moving,flight;
     template<class Moment> void Append(const Moment& a,const Moment& b,const Player& p)
     {
         if (b.motion<1 || b.motion!=a.motion || a.preparation<.71f || b.preparation<.71f ||
@@ -37,13 +37,18 @@ struct PlantAudit
         const int index=b.motion-1;
         const Vec delta=b.ankle[index]-a.ankle[index];
         const float speed=120.f*std::hypot(delta.x,delta.z);
-        if (b.running<.6f) slow.Observe(speed);
+        // Count an airborne drive separately, and only while the tread
+        // is actually off the ground. Keep every planted sample during
+        // the push and the landing, and all ordinary strokes.
+        if (p.Steps.Spring>.03f && std::max(a.gap[index],b.gap[index])>.0035f) flight.Observe(speed);
+        else if (b.running<.6f) slow.Observe(speed);
         else if (b.running<1.6f) braking.Observe(speed);
         else moving.Observe(speed);
     }
     bool Stable() const
     {
-        return slow.count>1000 && braking.count>1000 && moving.count>1000 &&
+        return slow.count>10000 && braking.count>7000 && moving.count>7000 &&
+               flight.count>100 && flight.peak<14.f &&
                slow.total<slow.count*.08f && braking.total<braking.count*.24f &&
                braking.steady*5>braking.count*4;
     }
@@ -52,6 +57,7 @@ struct PlantAudit
         slow.Print("settled");
         braking.Print("braking");
         moving.Print("running");
+        flight.Print("airborne");
     }
 };
 }

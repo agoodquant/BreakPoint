@@ -1,10 +1,11 @@
 #pragma once
 #include "CourtBody.h"
+#include "ShoeRoll.h"
 #include <array>
 
 namespace Harbour
 {
-// Rigid shoe panels are made once. The crew socks and sweat bands use
+// Shoe panels are made once in bind space. The socks and sweat bands use
 // separate attachment frames so they follow the calf and wrist respectively.
 struct CourtWear
 {
@@ -19,7 +20,7 @@ struct CourtWear
     Vec Foam{.665f,.692f,.673f},Mesh{.491f,.526f,.517f},Rubber{.022f,.03f,.04f};
     Vec Mark,Accent;
     int Joint=6;
-    static constexpr float Floor=-.084f;
+    static constexpr float Floor=ShoeRoll::Sole;
 
     void Triangle(int a,int b,int c)
     {
@@ -64,7 +65,7 @@ struct CourtWear
     }
     static float Arch(float z)
     {
-        return .013f*std::pow(Ease(.115f,.223f,z),2.f)+.004f*(1-Ease(-.088f,-.045f,z));
+        return ShoeRoll::Arch(z);
     }
     static float Height(float z)
     {
@@ -238,6 +239,7 @@ struct CourtWear
     {
         Vec Origin;
         Frame Rotation;
+        ShoeRoll Roll{};
     };
     // The sock passes through the shoe opening. Blend the axis over a few
     // centimetres above it and rotate each ring intact instead of collapsing
@@ -253,15 +255,18 @@ struct CourtWear
             const Vec x=SwingArc::Transport(r.up,direction,r.right);
             r={x,direction,x.Cross(direction)};
         }
-        point=base.Origin+r.Apply(v.Point);
-        normal=r.Apply(v.Normal);
+        point=v.Point;
+        normal=v.Normal;
+        base.Roll.Flex(point,normal);
+        point=base.Origin+r.Apply(point);
+        normal=r.Apply(normal);
     }
     static std::array<Attachment,15> Fit(const Pose& pose,const BodyPose& body)
     {
         std::array<Attachment,15> set{};
         for (int j:{6,9})
         {
-            set[j]={pose.joint[j],pose.bone[j]};
+            set[j]={pose.joint[j],pose.bone[j],ShoeRoll(ShoeRoll::Pitch(pose.bone[j]))};
             set[j-1]={pose.joint[j],body.Parts[j-1].Normal};
         }
         for (int j:{11,14})

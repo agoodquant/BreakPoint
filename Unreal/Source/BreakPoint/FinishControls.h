@@ -14,7 +14,8 @@ struct FinishControls
     {
         constexpr FinishControls plan[]={
             {1,0,60,-1,true},{-1,1,36,1,false},{1,0,36,1,false},
-            {-1,0,78,-1,false},{-1,0,66,1,false},{1,0,30,-1,false}
+            {-1,0,78,-1,false},{-1,0,66,1,false},{1,0,30,-1,false},
+            {1,0,90,-1,true}
         };
         static_assert(sizeof(plan)/sizeof(plan[0])==WatchPoints::Count);
         const auto& move=plan[index];

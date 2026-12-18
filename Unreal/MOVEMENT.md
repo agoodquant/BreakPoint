@@ -4,15 +4,46 @@ From setup, press **F6** or click **Watch Points**. Start at normal speed.
 Follow the player without the ball. Each time the opponent strikes, watch
 where the defender's feet are, which foot lands first and how much court
 is still open. Press **C** three times to follow the near player, once
-more to follow the far player. **Home** resets an orbit.
+more to follow the far player. **Home** resets an orbit. **Q** takes you
+directly to the moving camera behind the baseline. Press **Q** again for
+the main broadcast view.
 
-## Three moments to inspect
+## Watching the whole movement
+
+In a match, tap **B** once at the line to bounce the ball. Hold **H**
+during the rebound to start the toss as the ball returns to the hand.
+To serve on the move, hold **A** or **D** before pressing a serve key.
+You can still adjust your position early in the toss. Watch the short
+shuffle steps slow as the feet settle into the service stance.
+Notice how the front foot stays behind the line until takeoff. The
+server lands on it inside the court while the back leg is still high.
+
+From setup, try **F6**, **Q**, **F5**. Let the point play in real time.
+Follow the player who just hit. Watch the outside leg push off as the
+racket drops and the free hand comes back to the throat. On the next
+ball, the feet come closer together, leave the ground briefly and spread
+for the landing. A player closing the net carries the racket higher.
+Press **F5** to bring back the timeline.
+
+For a close look at a turning point, press **Z** or click **Slow Replay**
+just after the hit. The camera follows the hitter, easing into slow motion
+as the strings meet the ball. **Space** pauses, the arrows step through
+contact and **N** switches to the next hitter. Drag to orbit or use the
+wheel to zoom. At the end you drop back into the original view where you
+left it. **Z** or **Esc** returns early.
+
+## Four moments to inspect
 
 - **Chase and counter**. Follow the last two shots of the opening point.
   The runner gets the strings to the ball late. That buys time, but also
   gives the other player a short ball to attack. Watch how far inside
   the baseline the next shot is taken. Press **N** to jump to successive
-  contacts, **Left** to step back and **Space** to resume.
+  contacts, **Left** to step back and **Space** to resume. After the
+  tenth contact, press **C** until you are following the far player.
+  At impact, Salas has pushed off the court. Step forward with **Right**
+  and watch the lead foot land while the trailing knee is still bent.
+  A low ball, a late block or a stretched running shot needs a different
+  base. Single-handed backhands keep their forward step.
 - **Closing the net**. Press **S** for the next rally. Watch the approach
   before the first volley. The player checks the run as the pass is hit
   and reaches forward again. Press **V** to slow down. With **Shift** held,
@@ -20,6 +51,12 @@ more to follow the far player. **Home** resets an orbit.
 - **Clay court angles**. Watch the planted shoe and the distance the hips
   travel after contact. Look for the moment the player starts to recover
   while the racket is still finishing the shot.
+- **Go the distance**. Tap **W** once from the first point. Follow Vale
+  through a 24-shot exchange on clay. On shot 23 he leaves himself less
+  than a tenth of a second to turn. Rios steps in and drives the next
+  ball on the rise. Try **Z** on the block and **N** for the winner.
+  Press **Enter** to take over as Rios hits shot 22. Run right first,
+  then try **A + K** to angle a drop shot away from him.
 
 The marks on the timeline are racket contacts. Drag to seek. **F5** clears
 the screen. **Esc** restores the setup screen. Each point runs the same
@@ -41,6 +78,7 @@ the ball is live. Try to win the point.
 | Backhand on the run | Cover the left corner, get low and give the hitting arm space. |
 | From volley to smash | Sprint left. Look for a way past the player at net before the next overhead. |
 | Trading volleys | Cover the right side. Use a short swing to find the open court. |
+| Go the distance | Move right and set up early. Try a short angle while Rios is deep. |
 
 **R** retries the exact incoming ball, including the previous run and
 the opponent's recovery. Press **P** to pause. In pause or results,
@@ -74,7 +112,10 @@ court the opponent has to cover when you play the drop shot behind him.
 
 Run first with **W A S D**. Hold a stroke key while the ball is still
 coming. Turning early gives you time to transfer weight and swing.
-Turning on the last step can leave you with a block. Release after
+Before you press a key, a player in position can sink at the knees and
+move the strings toward the incoming ball. The shoulders still wait for
+your input. When the ball gets past your hip, the racket has to travel
+directly from that ready position into a short block. Release after
 contact and take the first recovery step as the swing finishes.
 
 A shot from outside the singles line opens a different angle from a shot
@@ -103,6 +144,9 @@ curves and ball paths are original to the game.
 
 | Match passage | Detail to watch |
 | --- | --- |
+| [Hard-court matchplay, 8:57](https://www.youtube.com/watch?v=9Dl84UYDks0&t=537s) | The server lands, splits and runs wide. At 9:00 the legs are already crossing back while the racket drops in front. |
+| [Indian Wells, opening exchange](https://www.youtube.com/watch?v=5_HudkbYe-s) | Compare the compact steps between strokes with the longer step out to the ball. The sideline view holds steady through each exchange. |
+| [Madrid final, 0:11](https://www.youtube.com/watch?v=yRu51y7Eod8&t=11s) | The receiver gathers the feet, hops forward, lands wide and carries that movement into the turn. The guide hand extends before the forehand. |
 | [Madrid at court level, 0:28](https://www.youtube.com/watch?v=knIVmEtgAgo&t=28s) | A crossover to one side, then a low brake to the other. Around 0:35 the first recovery step starts before the racket is back in front. |
 | [US Open quarterfinal, 0:04](https://www.youtube.com/watch?v=tMZ4PRxEcp4&t=4s) | Watch the contrast between a small split and a full chase. The attacker progressively takes court and finishes at net. |
 | [Roland-Garros semifinal, 0:05](https://www.youtube.com/watch?v=3bnmkMx2x_8&t=5s) and [4:44](https://www.youtube.com/watch?v=3bnmkMx2x_8&t=284s) | A short angle draws both players forward. Notice the small gesture after the point and the change in the crowd between exchanges. |

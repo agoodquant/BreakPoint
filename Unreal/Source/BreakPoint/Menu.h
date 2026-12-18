@@ -144,6 +144,7 @@ public:
             }
             if (!play.PointerBar && !view.Paused) return;
             put(Action::Accept,{34,146,239,43});
+            if (!view.Contacts.empty()) put(Action::Replay,{34,196,239,43});
             put(Action::Timeline,{left,y-35,1360,31});
             put(Action::Back,{left,y,123,47});
             put(Action::PriorShot,{left+131,y,119,47});
@@ -305,6 +306,10 @@ public:
             put(Action::Back,{x+242,y+320,230,51});
             return;
         }
+        if (play.Unobstructed()) return;
+        if (play.Game.State==Phase::Ready && !play.Game.FromPartner() &&
+            (play.Game.Server==0 || play.Game.Local) && !play.Game.Players[play.Game.Server].Routine.Active())
+            put(Action::Bounce,{252,H-126,144,32});
         if (!play.PlayBar()) return;
         const float x=W-463,y=H-72;
         put(Action::Stats,{x-(play.History.Available()?212:106),y,104,42});

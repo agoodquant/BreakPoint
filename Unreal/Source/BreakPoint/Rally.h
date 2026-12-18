@@ -66,7 +66,7 @@ struct Rally : Scoreboard, PracticeSession
         int delivery=Players[Server].Delivery;
         return Limit(Clock/ServePath::Duration(delivery),0,1);
     }
-    bool BallVisible() const {return loose || State==Phase::Toss || State==Phase::InPlay;}
+    bool BallVisible() const {return loose || State==Phase::Toss || State==Phase::InPlay || Players[Server].Routine.Active();}
     // Signed clearance from the edge of the contact patch to the line.
     // Inside distances are positive. Outside a corner, test the actual
     // circular footprint rather than extending both axes independently.
@@ -125,10 +125,15 @@ struct Rally : Scoreboard, PracticeSession
             p.Z = -s * (i == Server ? 12.21f : 11.6f);
             p.Motion = -1;
             p.SwingTime=-10;
+            p.Shortfall=0;
             p.Effort=p.RestTime=p.Reaction=p.Pivot=p.ReturnLoad=p.ServeBias=0;
             p.SplitClock=p.SplitAge=.5f;
             p.Steps={};
+            p.Sole[0]=p.Sole[1]={};
             p.Trunk={};
+            p.Arms[0]=p.Arms[1]={};
+            p.Cloth={};
+            p.Routine={};
             p.Alert=float(i!=Server);
             p.Swing=Stroke::Drive;
             p.ServingStance = i == Server && !FromPartner();
@@ -165,6 +170,15 @@ struct Rally : Scoreboard, PracticeSession
         const int dir=Server==0 ? 1 : -1;
         ball={p.X+dir*p.Hand*sample.x,sample.y,p.Z+dir*sample.z,
               dir*p.Hand*sample.vx,sample.vy,dir*sample.vz};
+    }
+
+    void SettleServe()
+    {
+        auto& p=Players[Server];
+        if (State!=Phase::Ready || FromPartner() || p.Routine.Active()) return;
+        PrepareBall();
+        p.Routine.Begin(p.Scale(),Surface);
+        p.Run=p.VelocityX=0;
     }
 
     void PrepareBall()
@@ -268,6 +282,7 @@ struct Rally : Scoreboard, PracticeSession
         p.HighPose=float(p.Overhead);
         p.VolleyPose=float(p.Volley);
         p.HitHeight = ball.Y;
+        p.Shortfall=0;
         p.HitWidth = std::abs(ball.X - p.X);
         p.CrossedHip=!serve && (ball.X-p.X)*dir*p.Hand*p.StrokeSide<0;
         p.HitDepth = (ball.Z - p.Z) * dir;
@@ -358,6 +373,16 @@ struct Rally : Scoreboard, PracticeSession
             service,drop,InPractice(),AtNet(),Closing[Receiver]});
     }
 
+    bool StretchedReturn(bool human,float width) const
+    {
+        return !human && !service && !Incoming.Short && std::abs(width)>.95f;
+    }
+
+    bool MissesWideBall(MatchRandom& stream) const
+    {
+        return stream.NextDouble()<.13-Difficulty*.041;
+    }
+
     // A press commits the player to a side. The load can start early and
     // wait for the ball. A rushed swing gets a shorter, less powerful turn.
     void PrepareStroke(Player& p,const Interception& zone,Stroke requested,float dt)
@@ -367,6 +392,7 @@ struct Rally : Scoreboard, PracticeSession
         float seconds=Incoming.Time-age;
         if (p.HeldTime==0)
         {
+            p.BlockGrip.Capture(p.Arms[1],p.Steps.Receive);
             float lateral=Incoming.X-p.X-p.VelocityX*Limit(seconds,0,.14f);
             p.StrokeSide=lateral*dir*p.Hand>=0 ? 1 : -1;
             p.ReturnLoad=service && !InPractice() ? ServeReturn::Load(p,ServeSpeed,Incoming.X-p.X,seconds) : 0.f;
@@ -393,6 +419,17 @@ struct Rally : Scoreboard, PracticeSession
             !service && bounces==0 && Incoming.Y>1.89f && std::abs(Incoming.Z)<std::abs(depth)};
         bool found=zone.Find(p,ball,bounces,dt,target,approach);
         if (found) seconds=target.Time;
+        // The seeded opponent sometimes cannot cover the last quarter
+        // metre. Anticipate the same decision on a copy of the stream.
+        // This changes the reach pose only. The ruling and random draw
+        // still happen at interception, once, at the original time.
+        float gap=0;
+        if (found && seconds<.195f && StretchedReturn(human,target.Width))
+        {
+            auto preview=random;
+            if (MissesWideBall(preview)) gap=.287f*Ease(.195f,.041f,seconds);
+        }
+        p.Shortfall+=std::clamp(gap-p.Shortfall,-2.9f*dt,3.4f*dt);
         // The first swept interception replaces an early estimate.
         // Ease the correction while loading, using signed width so a
         // ball passing the hip cannot teleport to the other side.
@@ -665,6 +702,13 @@ struct Rally : Scoreboard, PracticeSession
 
         if (State == Phase::Ready)
         {
+            auto& server=Players[Server];
+            if (Server==1 && !Local && !InPractice() && !loose && Clock<=dt) SettleServe();
+            if (server.Routine.Active())
+            {
+                server.Routine.Advance(ball,Response,dt,server.Scale(),Surface);
+                if (server.Routine.Active()) return;
+            }
             if (Server == 0 || Local) PositionServer(Server == 0 ? horizontal : SecondX, dt, 1);
             if (Server == 1 ? (Local ? SecondPressed : Clock > .85f) : pressing)
             {
@@ -719,7 +763,9 @@ struct Rally : Scoreboard, PracticeSession
         AdvanceBall(dt);
         if (State != Phase::InPlay) return;
 
-        for (int i = 0; i < 2; i++)
+        // Hit ends this tick. Move the recovering player first so that
+        // neither end loses a stride sample when the other player hits.
+        for (int i : {1-Receiver,Receiver})
         {
             Player& p = Players[i];
             int dir = i == 0 ? 1 : -1;
@@ -782,8 +828,12 @@ struct Rally : Scoreboard, PracticeSession
                 continue;
             }
             if (!zone.Reach(p,ball,bounces)) continue;
-            if (!human && !service && !Incoming.Short && std::abs(ball.X - p.X) > .95f && random.NextDouble() < .13 - Difficulty * .041)
+            if (StretchedReturn(human,ball.X-p.X) && MissesWideBall(random))
             {
+                // The racket has already accelerated. Complete the empty
+                // swing instead of playing the stroke backwards to ready.
+                p.StrokeSide=0;
+                p.HeldTime=p.SwingTime=p.MotionTime=0;
                 reaction = 100;
                 continue;
             }

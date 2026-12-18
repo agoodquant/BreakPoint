@@ -4,12 +4,17 @@
 param(
     [Parameter(Mandatory)][string]$GameDirectory,
     [Parameter(Mandatory)][string]$ResultFolder,
-    [ValidateRange(0,41)][int]$First=0,
-    [ValidateRange(0,41)][int]$Last=15,
+    [ValidateRange(0,43)][int]$First=0,
+    [ValidateRange(0,43)][int]$Last=15,
     [ValidateSet(5,10,15,20,30,60)][int]$Rate=60,
     [ValidateRange(640,4096)][int]$Width=1280,
     [ValidateRange(360,2160)][int]$Height=720,
-    [ValidateSet('png','bmp')][string]$FrameFormat='png'
+    [ValidateSet('png','bmp')][string]$FrameFormat='png',
+    [switch]$Tracking,
+    [switch]$CourtOnly,
+    [switch]$Routine,
+    [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
+    [ValidateRange(0,120)][int]$FrameCap=0
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
@@ -30,6 +35,11 @@ $Flags=@('-BreakPointVerify','-BreakPointFilm','-RenderOffscreen','-ForceRes','-
 # disk space. Keep the two formats in separate recording directories.
 $FrameFormat=$FrameFormat.ToLowerInvariant()
 if ($FrameFormat -eq 'bmp') { $Flags+='-BPFilmBmp' }
+if ($Tracking) { $Flags+='-BPTrack' }
+if ($CourtOnly) { $Flags+='-BPCourtOnly' }
+if ($Routine) { $Flags+='-BPRoutine' }
+if ($Smoothing -eq 'FXAA') { $Flags+='-BPSmooth=0' }
+if ($FrameCap) { $Flags+="-BPFrameCap=$FrameCap" }
 $Other=if ($FrameFormat -eq 'png') { 'bmp' } else { 'png' }
 foreach ($Id in $First..$Last) {
     $Leaf='{0:d2}-{1:d2}' -f $Id,$Rate
@@ -65,6 +75,18 @@ foreach ($Id in $First..$Last) {
     }
     $Audio=Get-Item -LiteralPath "$Directory\Match.wav"
     if ($Audio.Length -ne 44+4*44100*$Count/$Rate) {throw "Audio length mismatch for clip $Id"}
+    if (($Id -lt 16 -and $Id -ne 9) -or $Id -ge 32) {
+        $Impacts=@(Import-Csv -LiteralPath "$Directory\Contacts.csv")
+        if (!$Impacts.Count) {throw "No racket contacts in clip $Id"}
+        $LastTick=-1
+        foreach ($Impact in $Impacts) {
+            $Tick=[int]$Impact.tick
+            if ($Tick -le $LastTick -or $Tick -ge $Count*$Stride*2 -or [int]$Impact.kmh -le 0) {
+                throw "Invalid racket contact at $Tick in clip $Id"
+            }
+            $LastTick=$Tick
+        }
+    }
     Write-Output ("Clip {0}  {1} frames  {2} cues  {3:N2} s" -f $Id,$Count,$Report[3],($Count/$Rate))
 }
 Write-Output "Frames and stereo audio in $Root\Film"

@@ -39,6 +39,7 @@ struct StudioRun
         p.Z=z+offset*ahead;
         p.VelocityX=speed*p.Hand*wing*side;
         p.VelocityZ=speed*ahead;
+        p.StartStride(p.VelocityX,p.VelocityZ);
         const float pace=std::hypot(p.VelocityX,p.VelocityZ);
         p.Run=std::min(1.f,pace*.2f);
         p.Stride=std::fmod(p.Stride+pace*dt/p.StrideLength(pace),1.f);

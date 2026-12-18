@@ -16,14 +16,17 @@
 
 #include <filesystem>
 #include "../Source/BreakPoint/MatchSamples.h"
+#include "../Source/BreakPoint/AudioTrack.h"
 #include "../Source/BreakPoint/BallCover.h"
 #include "../Source/BreakPoint/MatchFootage.h"
+#include "../Source/BreakPoint/ShotPlayback.h"
 #include "../Source/BreakPoint/WatchPoints.h"
 #include "../Source/BreakPoint/FinishControls.h"
 #include "../Source/BreakPoint/MatchPilot.h"
 #include "../Source/BreakPoint/CourtsideLens.h"
 #include "../Source/BreakPoint/BaselineLens.h"
 #include "../Source/BreakPoint/NetGame.h"
+#include "CameraTrace.h"
 
 namespace HarbourChecks
 {
@@ -80,16 +83,16 @@ void LateBlock(int surface)
     Check(g.Hits==4 && peak>2.65f && landing>4 && landing<7 && block<70,"short, high reply");
 }
 
-void CheckKit(const Rig& rig)
+template<class Fabric> void CheckKit(const Rig& rig)
 {
-    MatchKit kit;
+    Fabric kit;
     // Shared edges have opposite winding. Only cuffs, neckline and hem are open.
     std::map<std::pair<int,int>,int> counts,orientation;
     for (size_t i=0;i<kit.Triangles.size();i+=3)
     for (int j=0;j<3;++j)
     {
         int a=kit.Triangles[i+j],b=kit.Triangles[i+(j+1)%3];
-        Check(a>=0 && a<MatchKit::PanelCount && a!=b,"shirt indices");
+        Check(a>=0 && a<Fabric::PanelCount && a!=b,"shirt indices");
         auto edge=std::make_pair(std::min(a,b),std::max(a,b));
         ++counts[edge];
         orientation[edge]+=a>b ? 1 : -1;
@@ -100,7 +103,7 @@ void CheckKit(const Rig& rig)
         if (count==1) ++open;
         else Check(count==2 && orientation[edge]==0,"continuous seam and orientation");
     }
-    Check(open==2*(MatchKit::Around+MatchKit::Loop)+3*MatchKit::LegLoop,"open edges only on collars, hems and cuffs");
+    Check(open==2*(Fabric::Around+Fabric::Loop)+3*Fabric::LegLoop,"open edges only on collars, hems and cuffs");
 
     float largest=0;
     for (int shot:{-1,0,1,2})
@@ -126,17 +129,17 @@ void CheckKit(const Rig& rig)
         for (int side:{-1,1})
         {
             const int leg=side<0?4:7;
-            for (int k=0;k<MatchKit::LegLoop;++k)
+            for (int k=0;k<Fabric::LegLoop;++k)
             {
-                for (int j=0;j<=MatchKit::LegRows/3;++j)
+                for (int j=0;j<=Fabric::LegRows/3;++j)
                 {
-                    const Vec q=kit.Vertices[MatchKit::ShortLeg(side,j,k)].Position-pose.joint[0];
+                    const Vec q=kit.Vertices[Fabric::ShortLeg(side,j,k)].Position-pose.joint[0];
                     if (q.Dot(pose.bone[0].up)<-.041f) continue;
                     const float x=q.Dot(pose.bone[0].right)/.184f;
                     const float z=q.Dot(pose.bone[0].front)/.125f;
                     Check(x*x+z*z<1.001f,"waistband under the shirt");
                 }
-                const auto& v=kit.Vertices[MatchKit::ShortLeg(side,MatchKit::LegRows,k)];
+                const auto& v=kit.Vertices[Fabric::ShortLeg(side,Fabric::LegRows,k)];
                 const auto& thigh=pose.bone[leg];
                 const Vec radial=v.Position-pose.joint[leg];
                 const float length=radial.Dot(thigh.up.Unit());
@@ -145,16 +148,16 @@ void CheckKit(const Rig& rig)
             }
             const int arm=side<0?10:13;
             Vec axis=(pose.joint[arm+1]-pose.joint[arm]).Unit();
-            for (int k=0;k<MatchKit::Loop;++k)
+            for (int k=0;k<Fabric::Loop;++k)
             {
-                const auto& v=kit.Vertices[MatchKit::Sleeve(side,MatchKit::SleeveRows-1,k)];
+                const auto& v=kit.Vertices[Fabric::Sleeve(side,Fabric::SleeveRows-1,k)];
                 const Vec radial=v.Position-pose.joint[arm]-axis*.171f;
                 Check(std::abs(radial.Dot(axis))<.0001f && radial.Length()>.065f &&
                       radial.Length()<.077f && radial.Dot(v.Normal)>0,"cuff follows arm, faces out");
             }
         }
     }
-    std::printf("164 shirt and shorts poses, largest edge %.2f cm\n",largest*100);
+    std::printf("164 shirt and shorts poses with %d vertices, largest edge %.2f cm\n",Fabric::PanelCount,largest*100);
     Check(largest<.09f,"no stretched garment edges");
 }
 
@@ -251,6 +254,10 @@ void CheckBody(const Rig& rig)
     kit.Build({.3f,.6f,.8f},{.8f,.4f,.45f});
     CourtWear small;
     AtCourtDistance(kit,small);
+    CourtWear tracked;
+    AtCourtDistance(kit,tracked,1.44f);
+    Check(tracked.Vertices.size()>small.Vertices.size() && tracked.Vertices.size()<kit.Vertices.size()*.73f,
+          "preserve the tread at tracking distance");
     Check(small.Vertices.size()<kit.Vertices.size()*.62f,"fewer footwear vertices at distance");
     for (int i:kit.Indices) Check(i>=0 && i<int(kit.Vertices.size()),"trainer mesh indices");
     for (const auto& v:kit.Vertices)
@@ -270,6 +277,13 @@ void CheckBody(const Rig& rig)
                       "leg stays inside the folded hem at full flexion");
         BodyMesh reduced;
         AtCourtDistance(mesh,reduced);
+        BodyMesh closer;
+        AtCourtDistance(mesh,closer,1.51f);
+        Check(closer.Vertices.size()>reduced.Vertices.size() && closer.Vertices.size()<mesh.Vertices.size()*.66f,
+              "retain fine features at the middle distance");
+        for (int i:closer.Indices) Check(i>=0 && i<int(closer.Vertices.size()),"tracking geometry indices");
+        std::printf("Tracking body %zu/%zu and accessories %zu/%zu vertices\n",
+            closer.Vertices.size(),mesh.Vertices.size(),tracked.Vertices.size(),kit.Vertices.size());
         std::printf("Distant skin %zu/%zu and accessories %zu/%zu vertices\n",
                     reduced.Vertices.size(),mesh.Vertices.size(),small.Vertices.size(),kit.Vertices.size());
         Check(reduced.Vertices.size()<mesh.Vertices.size()*.45f,"distant mesh optimized");
@@ -324,6 +338,10 @@ void CheckBody(const Rig& rig)
 }
 
 #include "ServeRhythmTest.h"
+#include "ServiceSetupTest.h"
+#include "ContinuityTest.h"
+#include "DriveStepTest.h"
+#include "HandPathTest.h"
 
 void CheckToss(const Rig& rig)
 {
@@ -365,6 +383,7 @@ void CheckToss(const Rig& rig)
 }
 
 #include "BaselineLensTest.h"
+#include "TrackingTest.h"
 
 void CheckCourtsideLens()
 {
@@ -517,6 +536,7 @@ void CheckGait(const Rig& rig)
 #include "TechniqueTest.h"
 #include "StrokeViewerTest.h"
 #include "PursuitTest.h"
+#include "EquipmentTest.h"
 #include "WatchPointsTest.h"
 
 #include "ReplayStrokeTest.h"
@@ -617,12 +637,26 @@ void CheckMotion()
     CheckGait(rig);
     CheckSplitStep(rig);
     CheckBaselineLenses();
+    TrackingAudit{}.Run(rig);
     CheckCourtsideLens();
+    CheckCourtsideMotion();
     CheckBody(rig);
     CheckToss(rig);
+    CheckServiceShuffle(rig);
+    CheckServiceSetup(rig);
+    CheckPlaybackClock(rig);
+    CheckCourtOnly();
+    CheckRecoveryMotion(rig);
+    CheckLateBlock(rig);
+    CheckDriveStep(rig);
+    HandPathTest::Run(rig);
     CheckServiceContact(rig);
     CheckServiceMargin();
-    CheckKit(rig);
+    CheckKit<MatchKit>(rig);
+    CheckKit<TrackingKit>(rig);
+    CheckKit<BroadcastKit>(rig);
+    CheckDrape(rig);
+    CheckTread(rig);
     CheckVolleys(rig);
     CheckGaze(rig);
     for (float shoulder : {-.55f,0.f,.55f})
@@ -826,12 +860,16 @@ void CheckStrokes()
     auto top=ShotPhysics::Select(Stroke::Topspin,false);
     Check(flat.Top>0 && flat.Top<top.Top && flat.Pace>top.Pace && top.NetHeight>flat.NetHeight,"distinct flat and topspin");
     ReviewBuffer history;
+    const Moment* initial=nullptr;
     for (int i=0;i<ReviewBuffer::MaxSeconds*120+140;++i)
     {
         g.Server=1;
         g.Hits=i<155 ? 2 : 3;
         g.ball.X=float(i);
         history.Record(g);
+        if (!i) initial=&history.Recorded(0);
+        else if (i<ReviewBuffer::MaxSeconds*120)
+            Check(&history.Recorded(0)==initial,"no copying the tape while a rally is in flight");
     }
     history.Toggle();
     Check(history.Read(g).Ball.X==140.f,"review retains the latest 36 seconds");

@@ -9,7 +9,8 @@ param(
     [ValidateRange(360,2160)][int]$Height=1080,
     [ValidateSet('Performance','Balanced','Native')][string]$Quality='Balanced',
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
-    [ValidateSet(0,30,45,60,90,120)][int]$Limit=60
+    [ValidateSet(0,30,45,60,90,120)][int]$Limit=60,
+    [switch]$Tracking
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
@@ -28,6 +29,7 @@ $Flags=@('-BreakPointVerify','-BreakPointFilm','-BPFrameTimes','-RenderOffscreen
     "-BPQuality=$Preset","-BPSmooth=$AA","-BPFrameCap=$Limit","-BPClip=$Clip","-BPThrough=$Clip",
     '-d3d11','-unattended','-nosplash','-NoSound','-NoAnalytics','-NoSteam','-NoScreenMessages',
     ('-UserDir="'+$Destination+'"'),('-AbsLog="'+$Destination+'\Benchmark.log"'))
+if ($Tracking) { $Flags+='-BPTrack' }
 $Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
 $Process.WaitForExit()
 if ($Process.ExitCode) {throw "Benchmark exited with code $($Process.ExitCode)"}
@@ -43,7 +45,8 @@ if ($Display.Count -ne 6 -or ($Display[0..4] -join ' ') -ne "$Width $Height $Pre
     throw "Renderer did not apply the requested settings. Received $Display"
 }
 $Saved=[int]$Display[5]
-if (($Preset -eq 0 -and $Saved -le 0) -or ($Preset -ne 0 -and $Saved -ne 0)) {
+$WideRows=($Preset -eq 0 -or ($Preset -eq 1 -and $Tracking))
+if (($WideRows -and $Saved -le 0) -or (!$WideRows -and $Saved -ne 0)) {
     throw "Unexpected crowd geometry for $Quality"
 }
 $Frame=0

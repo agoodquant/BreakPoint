@@ -1,10 +1,10 @@
 #pragma once
-#include "MatchFootage.h"
+#include "PointRecorder.h"
 #include "PlayFinish.h"
 
 namespace Harbour
 {
-// A self-contained exhibition. Record a short point on demand with the
+// A self-contained exhibition. Record a point on demand with the
 // ordinary controller, at the same 120 Hz as a match. Only the displayed
 // game and camera are swapped in. No audience input enters a live match.
 class WatchPoints
@@ -22,12 +22,8 @@ class WatchPoints
         {"Clay court angles",PressureCuts[4],4,"Move right to cut off the slice."},
         {"Backhand on the run",{2,130,false},4,"Sprint left for the low ball."},
         {"From volley to smash",FilmCuts[0],6,"Chase left. Pass the net player."},
-        {"Trading volleys",{1,88,false},4,"Cover the volley on your right."}
-    };
-    struct Frame
-    {
-        Rally Match;
-        Cues Sound;
+        {"Trading volleys",{1,88,false},4,"Cover the volley on your right."},
+        {"Go the distance",FilmCuts[1],22,"Move right. Change the pace."}
     };
     struct LobbyState
     {
@@ -37,12 +33,14 @@ class WatchPoints
         bool Night;
     };
     std::optional<LobbyState> Lobby;
-    std::vector<Frame> Tape;
+    std::vector<PointRecorder::Frame> Tape;
+    PointRecorder Recorder;
     PlayFinish Finish;
 
     void TakeOver(Session& play)
     {
         auto& view=play.Viewing;
+        view.ReturnToPoint();
         const auto& feature=Points[view.Index];
         const int n=feature.Handoff;
         if (n<=0 || n>int(view.Contacts.size())) return;
@@ -64,7 +62,8 @@ class WatchPoints
         play.Lobby=true;
         Finish.Clear();
         Lobby.reset();
-        std::vector<Frame>().swap(Tape);
+        std::vector<PointRecorder::Frame>().swap(Tape);
+        Recorder={};
     }
 
     void Present(Session& play) const
@@ -72,49 +71,28 @@ class WatchPoints
         const auto& view=play.Viewing;
         const int tick=int(view.Position);
         play.Game=Tape[tick].Match;
-        play.Camera=view.Angle%3;
-        if (tick>=view.End || tick==view.Position || Tape[tick+1].Sound.Contact) return;
+        play.Camera=view.Mount();
+        if (tick>=view.End || tick==view.Position) return;
         const auto sample=Moment::Blend(Moment(play.Game),Moment(Tape[tick+1].Match),view.Position-tick);
-        for (int i:{0,1}) play.Game.Players[i]=sample.Players[i];
-        play.Game.Response=sample.Response;
-        play.Game.ball=sample.Ball;
-        play.Game.Pulse.Attention=sample.Attention;
+        PointView::Display(play.Game,sample);
     }
 
     void Load(Session& play,bool& night,int choice)
     {
         if (!Lobby) Lobby.emplace(LobbyState{play.Game,play.Setup,play.Camera,night});
         auto& view=play.Viewing;
+        view.ReturnToPoint();
         Finish.Clear();
         view.Stage=PointView::Finish::Watch;
         view.Index=(choice+Count)%Count;
         view.Count=Count;
         view.Position=0;
         view.Paused=false;
-        view.Contacts.clear();
         const auto& feature=Points[view.Index];
         view.Name=feature.Name;
         const auto& cut=feature.Cut;
-        Session source;
-        source.MotionRig=play.MotionRig;
-        MatchPilot::Select(source,cut.Surface,cut.Variation);
-        Controls start;
-        start.Accept=true;
-        source.Update(start,0);
-        Tape.clear();
-        Tape.reserve(2000);
-        Tape.push_back({source.Game,{}});
-        for (int i=1;i<=4800;++i)
-        {
-            const auto keys=MatchPilot::Play(source.Game,cut.Variation);
-            const auto cues=source.Update(keys,Session::Step);
-            Tape.push_back({source.Game,cues});
-            if (cues.Contact) view.Contacts.push_back(i);
-            if (source.Game.State==Phase::Point && source.Game.Clock>=1.75f) break;
-        }
-        view.End=int(Tape.size())-1;
+        Recorder.Publish(play,view.Index,cut,Tape);
         play.Lobby=false;
-        play.Setup=source.Setup;
         night=cut.Night;
         play.ReplaySeek=true;
         Present(play);
@@ -152,6 +130,7 @@ class WatchPoints
 
 public:
     static constexpr int Count=int(sizeof(Points)/sizeof(Points[0]));
+    bool Buffered(int index) const {return Recorder.Ready(index);}
     static bool Handles(const Session& play,const Controls& keys)
     {
         if (play.Viewing.Active()) return true;
@@ -168,6 +147,13 @@ public:
             return {};
         }
         play.ReplaySeek=false;
+        if (keys.Back && view.Focus.Active() && !keys.Watch)
+        {
+            view.ReturnToPoint();
+            play.ReplaySeek=true;
+            Present(play);
+            return {};
+        }
         if (keys.Watch || (keys.Back && !view.Trying()))
         {
             Finish.Study.Close(play);
@@ -227,9 +213,22 @@ public:
             Load(play,night,view.Index+(keys.Row>0 ? 1 : -1));
             return {};
         }
+        if (keys.Review || (view.Focus.Active() && keys.NextHit))
+        {
+            if (view.Focus.Active() && keys.Review) view.ReturnToPoint();
+            else if (!view.Contacts.empty())
+            {
+                const int hit=view.Focus.Active() ? view.Focus.Number%int(view.Contacts.size()) : view.FeaturedHit();
+                view.Follow(hit,Tape[view.Contacts[hit]].Match);
+            }
+            play.ReplaySeek=true;
+            Present(play);
+            return {};
+        }
         if (keys.Camera)
         {
-            view.Angle=(view.Angle+1)%5;
+            view.Angle=keys.Track ? (view.Angle==PointView::Rail ? 0 : PointView::Rail)
+                                  : (view.Angle+1)%PointView::Angles;
             view.Lens={};
             play.ReplaySeek=true;
         }
@@ -243,18 +242,34 @@ public:
             view.Paused=true;
             play.ReplaySeek=true;
             const float target=keys.NextHit ? float(view.Next()) :
-                keys.Scrub>=0 ? keys.Scrub*view.End : std::round(view.Position)+keys.FrameStep;
-            view.Position=std::clamp(target,0.f,float(view.End));
+                keys.Scrub>=0 ? view.At(keys.Scrub) : std::round(view.Position)+keys.FrameStep;
+            view.Position=std::clamp(target,float(view.BeginTick()),float(view.EndTick()));
         }
         else if (!view.Paused)
         {
+            if (view.Focus.Active() && view.Position>=view.EndTick())
+            {
+                view.ReturnToPoint();
+                play.ReplaySeek=true;
+                Present(play);
+                return {};
+            }
             if (view.Position>=view.End)
             {
                 Load(play,night,view.Index+1);
                 return {};
             }
+            // At normal playback even the longest recording fits inside the
+            // shortest rally. No preparation runs while playing a finish.
+            const int next=(view.Index+1)%Count;
+            if (dt>0 && !Buffered(next))
+            {
+                const int ticks=std::clamp(int(std::ceil(std::min(dt,.125f)*8/Session::Step)),1,120);
+                Recorder.Prepare(play.MotionRig,next,Points[next].Cut,ticks);
+            }
             const int first=int(view.Position)+1;
-            view.Position=std::min(float(view.End),view.Position+std::clamp(dt,0.f,.125f)*view.Rate()/Session::Step);
+            const float ticks=std::clamp(dt,0.f,.125f)*view.Rate()/Session::Step;
+            view.Position=std::min(float(view.EndTick()),view.Focus.Advance(view.Position,ticks));
             for (int i=first;i<=int(view.Position);++i) Collect(out,Tape[i].Sound);
         }
         Present(play);

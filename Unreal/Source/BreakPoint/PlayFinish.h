@@ -26,7 +26,7 @@ public:
         view.Blocked=view.CanCompare=false;
         Study.Reset();
         view.Hidden=false;
-        if (!retry) play.Camera=view.Angle<3 ? view.Angle : 0;
+        if (!retry) play.Camera=view.Mount();
         auto& match=Attempt.emplace();
         match.Game=incoming;
         match.History.Record(incoming);
@@ -41,11 +41,7 @@ public:
     {
         auto& view=play.Viewing;
         if (!Attempt) return {};
-        if (keys.Camera)
-        {
-            play.Camera=(play.Camera+1)%3;
-            play.ReplaySeek=true;
-        }
+        if (keys.Camera) play.SwitchMount(keys);
         if (view.Stage==Stage::Ready)
         {
             const bool moving=std::abs(keys.Horizontal)>.1f || std::abs(keys.Forward)>.1f;
@@ -71,6 +67,7 @@ public:
         if (view.Live()) static_cast<ShotButtons&>(input)=static_cast<const ShotButtons&>(keys);
         auto sound=Attempt->Update(input,dt);
         play.Game=Attempt->Game;
+        PointView::Display(play.Game,Attempt->Picture());
         const auto& g=play.Game;
         if (view.Live()) view.CanCompare=Study.Record(Attempt->History) && view.StartHit<int(view.Contacts.size());
         if (view.FirstSpeed==0 && g.Hits>view.StartHit)

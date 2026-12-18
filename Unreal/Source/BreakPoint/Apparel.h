@@ -61,6 +61,23 @@ inline void Tailor(Section& section)
     }
 }
 
+// An athlete in the lineup is not serving. Keep both arms relaxed and
+// the racket clear of the portrait, independently of the match stance.
+inline void Lineup(Pose& pose,const Player& p,float clock)
+{
+    const auto& chest=pose.bone[1];
+    const float settle=std::sin(1.14f*clock+.54f*p.Identity);
+    pose.joint[3].y-=.012f;
+    pose.joint[3].z+=.006f;
+    pose.joint[12]=pose.joint[10]+chest.Apply({-.052f,-.581f,.135f});
+    pose.joint[15]=pose.joint[13]+chest.Apply({.138f,-.428f,.26f+.033f*settle});
+    pose.joint[16]=pose.joint[15];
+    pose.bone[15]=pose.bone[16]=Frame::Along({.819f,.521f+.047f*settle,.292f});
+    pose.Limb(13,.325f,chest.Apply({.78f,-.92f,-.59f}));
+    pose.Limb(10,.32f,chest.Apply({-.52f,-1.f,-.51f}));
+    pose.bone[12]=pose.bone[11];
+}
+
 inline void Settle(Pose& pose,const Player& p,float clock,float look)
 {
     // Slow breathing while waiting. Maintain the planted feet, the left
@@ -76,8 +93,8 @@ inline void Settle(Pose& pose,const Player& p,float clock,float look)
     float tuck=weight*(.034f+.004f*breath);
     pose.joint[3].y-=tuck;
     pose.bone[2].up.y-=tuck/.19f;
-    pose.Limb(4,.44f,{-.32f,-.1f,1});
-    pose.Limb(7,.44f,{.32f,-.1f,1});
+    pose.Limb(4,.44f,p.ServingStance ? pose.bone[6].front : Vec{-.32f,-.1f,1});
+    pose.Limb(7,.44f,p.ServingStance ? pose.bone[9].front : Vec{.32f,-.1f,1});
     pose.bone[3]=Frame::Torso(look*weight+.036f*shift,.042f*breath*weight);
     Vec hand=drift+Vec{.012f*breath,.013f*shift,.014f*shift}*weight;
     pose.joint[15]=pose.joint[15]+hand;
@@ -85,8 +102,10 @@ inline void Settle(Pose& pose,const Player& p,float clock,float look)
     if (!p.ServingStance) pose.joint[12]=pose.joint[12]+hand;
     else
     {
-        Vec axis=pose.bone[16].up+Vec{0,.095f*shift,.07f*breath}*weight;
-        pose.bone[15]=pose.bone[16]=Frame::Along(axis);
+        const Vec axis=pose.bone[16].up;
+        pose.joint[15]=pose.joint[15]-hand*.81f;
+        pose.joint[16]=pose.joint[15];
+        pose.bone[15]=pose.bone[16]=SwingArc::GripFrame((axis-hand*.54f).Unit(),{},p);
     }
     pose.Limb(13,.325f,pose.bone[1].Apply({.82f,-1,-.6f}),&p.Arms[1]);
     pose.Limb(10,.32f,pose.bone[1].Apply({-.82f,-1,-.6f}),&p.Arms[0]);

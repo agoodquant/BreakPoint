@@ -1,7 +1,8 @@
 #pragma once
 
 #include "Session.h"
-#include "SoundBank.h"
+#include "CourtAcoustics.h"
+#include <optional>
 
 namespace Harbour
 {
@@ -18,6 +19,7 @@ struct MatchMix
         float Gain, Pitch, Balance;
         int Take;
         float Falling=0;
+        std::optional<CourtAcoustics> Source{};
     };
 
     static Effect Strike(const Rally& g,float speed)
@@ -37,13 +39,15 @@ struct MatchMix
     void Update(const Session& play,const Controls& keys,const Cues& events,float dt,Emit emit)
     {
         if (play.Muted) {roomTime=0;return;}
-        auto add=[&](Effect sound,float gain,float pitch=1.f,float pan=0.f)
+        auto add=[&](Effect sound,float gain,float pitch=1.f,std::optional<CourtAcoustics> source={})
         {
             int variant=sound<=Effect::Net ? int((++accent+unsigned(sound)*7u)%3u) : 0;
             if (sound==Effect::Crowd || sound==Effect::Ovation) variant=int((++reaction)%3u);
             const bool crowd=sound>=Effect::Crowd && sound<=Effect::Stadium;
             const int volume=play.Options[crowd?Preferences::Crowd:Preferences::Effects];
-            if (volume>0) emit(Cue{sound,gain*volume*.1f,pitch,pan,variant,events.BounceForce});
+            if (volume>0)
+                emit(Cue{sound,gain*volume*.1f,pitch,source ? source->Balance() : 0.f,
+                         variant,events.BounceForce,source});
         };
         const bool navigating=play.Lobby || play.Paused || play.Options.Shown || play.Stats ||
             (play.Viewing.Active() && !play.Viewing.Trying()) || play.History.Active();
@@ -54,8 +58,9 @@ struct MatchMix
         roomTime-=dt;
         if (roomTime<=0)
         {
-            add(Effect::Stadium,.038f);
-            roomTime=5.29f;
+            add(Effect::Stadium,.033f);
+            roomTime+=5.29f;
+            if (roomTime<=0) roomTime=5.29f;
         }
         // Drive the slow-motion sound from the playback clock. UI seeks
         // never emit an impact and the original point is never re-scored.
@@ -79,9 +84,10 @@ struct MatchMix
         const auto& g=play.Game;
         auto court=[&](Effect sound,float gain,float pitch,float x,float z)
         {
-            float depth=std::clamp((z+12.f)/24,0.f,1.f);
-            float pan=std::clamp(x*(.082f-.031f*depth),-.52f,.52f);
-            add(sound,gain*(1-.21f*depth),pitch,pan);
+            const CourtAcoustics place{x,z};
+            const bool foot=sound>=Effect::Brake && sound<=Effect::GrassStep;
+            const float level=foot ? .79f-.425f*place.Depth() : 1.f-.281f*place.Depth();
+            add(sound,gain*level,pitch,place);
         };
         if (events.Contact)
         {
@@ -89,7 +95,7 @@ struct MatchMix
             float strength=std::clamp(events.Speed/164.f,.14f,1.f);
             court(Strike(g,events.Speed),.48f+.46f*strength,.92f+.1f*strength,p.X,p.Z);
             if (events.Surprise>0 && !events.Point && !g.InPractice())
-                add(Effect::Hush,.042f+.061f*events.Surprise,1.14f-.078f*events.Surprise);
+                add(Effect::Hush,.034f+.045f*events.Surprise,1.14f-.078f*events.Surprise);
         }
         constexpr Effect move[]={Effect::Step,Effect::ClayStep,Effect::GrassStep};
         constexpr Effect stop[]={Effect::Brake,Effect::ClaySlide,Effect::GrassSlide};

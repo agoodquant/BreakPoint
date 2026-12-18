@@ -9,6 +9,32 @@
 
 namespace
 {
+// Preserve the two lines between mastoid and clavicle when extending a
+// cropped head into a moving collar. Use the same radial derivative for
+// the shading normal, including the shallow hollow behind each tendon.
+void ShapeThroat(FVector& P,FVector& Normal,double Jaw)
+{
+    const double Depth=-P.Z;
+    const double Gain=(1.-Jaw)*FMath::SmoothStep(5.21,9.17,Depth)*(1.-FMath::SmoothStep(15.8,19.1,Depth));
+    if (Gain<=0) return;
+    const FVector Ray(P.X+3.86,P.Y,0);
+    const double Radius=Ray.Size();
+    if (Radius<2.8) return;
+    const FVector Out=Ray/Radius;
+    const double Side=FMath::Sign(P.Y);
+    const FVector Across(-FMath::Abs(Out.Y),Side*Out.X,0);
+    const double Angle=FMath::Atan2(FMath::Abs(Ray.Y),Ray.X);
+    const double Path=1.76-.107*(Depth-5.5);
+    const double U=(Angle-Path)/.191,V=(Angle-Path-.29)/.218;
+    const double Tendon=.243*FMath::Exp(-U*U);
+    const double Groove=-.113*FMath::Exp(-V*V);
+    const double Slope=-2.*(Tendon*U/.191+Groove*V/.218);
+    const double Throat=FMath::Exp(-FMath::Square(Angle/.29)-FMath::Square((Depth-12.4)/1.64));
+    P+=Out*(Gain*(Tendon+Groove+.218*Throat));
+    Normal=(Normal-(Across/Radius-FVector::UpVector*.107)*(Gain*Slope)
+        +Across*(Gain*Throat*5.18*Angle/Radius)-FVector::UpVector*(Gain*.16*Throat*(Depth-12.4))).GetSafeNormal();
+}
+
 struct FHeadPart
 {
     FString Name;
@@ -184,8 +210,8 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
                 const double DX=(FMath::Abs(P.Y)-3.14)/1.32;
                 const double DZ=(P.Z-.88)/.46;
                 const double Weight=FMath::Exp(-DX*DX-DZ*DZ)*FMath::SmoothStep(8.6,9.2,P.X);
-                P.Z-=.105*Weight;
-                P.X+=.048*Weight;
+                P.Z-=.067*Weight;
+                P.X+=.034*Weight;
 
                 // Continue the neck to a narrow ring well beneath the jersey.
                 // Keep the chin and jaw at the original MetaHuman proportions.
@@ -205,6 +231,7 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
                 P.Y=FMath::Lerp(P.Y,Radial.Y*(5.58+.65*Lower),T);
                 P.Z-=T*3.04;
                 N=FMath::Lerp(N,Radial,T*.89).GetSafeNormal();
+                ShapeThroat(P,N,Jaw);
             }
             if (Eye) P.X-=.07;
             Part.Points[I]=P;

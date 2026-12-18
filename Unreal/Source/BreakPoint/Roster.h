@@ -4,6 +4,8 @@
 #include "ArmGuide.h"
 #include "FootworkState.h"
 #include "TorsoGuide.h"
+#include "ClothMotion.h"
+#include "ServeBounce.h"
 #include <cstdint>
 
 namespace Harbour
@@ -77,15 +79,19 @@ struct Player
     // Physical time from impact is separate from the athlete's wind-up.
     // An untracked demonstration clip uses its authored phase instead.
     float SwingTime=-10;
+    float Shortfall{}; // visible space between hoop and a missed wide ball
     float ServeBias{}; // signed release error shared by the grip and the ball
     float RestTime{},Reaction{},Effort{};
     float HighPose{},VolleyPose{};
     float Alert{},SplitClock=.5f,SplitAge=.5f,Pivot{},ReturnLoad{};
     Stroke Swing=Stroke::Drive;
     ArmGuide Arms[2]{};
+    BlockStart BlockGrip{};
     Vec Sole[2]{};
     FootworkState Steps{};
     TorsoGuide Trunk{};
+    ClothMotion Cloth{};
+    ServeBounce Routine{};
     static Player Select(int id)
     {
         const auto& v=Profile(id);
@@ -107,9 +113,20 @@ struct Player
     const PlayerProfile& Description() const {return Profile(Identity);}
     float StrideLength(float pace) const
     {
+        // The server takes quick side steps with the chest still turned
+        // toward the service box. A running stride here would spread the
+        // feet enough to yank the hips down just before the toss.
+        if (ServingStance) return 2*(.347f+.093f*std::min(2.8f,pace))*Scale();
         const float step=.53f+.149f*std::min(8.8f,pace);
         return 2*step*Scale()*(Footwork==1?.934f:Footwork==2?1.025f:1.f);
     }
     float Scale() const {return Description().Height/1.86f;}
+    // From rest, mirror the first stride for a chase to the other wing.
+    // A direction change in motion keeps the current support leg.
+    void StartStride(float vx,float vz)
+    {
+        if (Run>.001f || std::abs(vx)<=std::abs(vz) || (Motion>=0 && SwingTime>=0)) return;
+        Stride=(Z>0?-1.f:1.f)*Hand*vx<0.f?.5f:0.f;
+    }
 };
 }

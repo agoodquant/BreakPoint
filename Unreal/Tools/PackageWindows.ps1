@@ -5,12 +5,18 @@ param(
     [string]$Destination,
     [string]$EngineRoot=$env:UE_ROOT,
     [switch]$SkipCompile,
-    [switch]$ReuseCook
+    [switch]$ReuseCook,
+    [switch]$StageOnly
 )
 $ErrorActionPreference='Stop'
 $Root=Split-Path -Parent $PSScriptRoot
 $Project=Join-Path $Root 'BreakPoint.uproject'
-if (!$Destination) { $Destination=Join-Path $Root "Saved\WindowsRelease\$Configuration" }
+if ($StageOnly) {
+    if ($Destination) { throw 'StageOnly uses Saved\StagedBuilds. Omit Destination or omit StageOnly.' }
+    $Destination=Join-Path $Root 'Saved\StagedBuilds'
+} elseif (!$Destination) {
+    $Destination=Join-Path $Root "Saved\WindowsRelease\$Configuration"
+}
 if (!$EngineRoot) {
     foreach ($Base in @($env:USERPROFILE, $env:ProgramFiles, $env:LOCALAPPDATA, 'C:\', 'C:\Games')) {
         $Candidate=Join-Path $Base 'Epic Games\UE_5.9'
@@ -65,9 +71,10 @@ Copy-Item -LiteralPath $Portraits -Destination "$Runtime\Tour.portraits"
 $CookFlag=if ($ReuseCook) {'-skipcook'} else {'-cook'}
 $Arguments=@('BuildCookRun', "-project=$Project", '-nop4', '-platform=Win64', "-clientconfig=$Configuration",
     '-nocompileuat', '-nocompileeditor', '-skipbuildeditor', '-unattended', '-utf8output',
-    $CookFlag, '-map=/Engine/Maps/Entry', '-stage', '-package','-archive', "-archivedirectory=$Destination",
+    $CookFlag, '-map=/Engine/Maps/Entry', '-stage', '-package',
     '-pak', '-iostore', '-compressed', '-prereqs', '-nodebuginfo', '-ddc=HarbourLocal',
     '-additionalcookeroptions=-corelimit=4 -NoAnalytics -NoSound -ShaderWorkingDir=Intermediate/Shaders/Working')
+if (!$StageOnly) { $Arguments+=@('-archive', "-archivedirectory=$Destination") }
 & "$Batch\RunUAT.bat" @Arguments
 if ($LASTEXITCODE) { throw "Packaging failed ($LASTEXITCODE)." }
 if (!(Test-Path -LiteralPath "$Destination\Windows\BreakPoint.exe")) { throw 'Missing Windows launcher.' }

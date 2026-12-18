@@ -17,25 +17,32 @@ CHOOSING PLAYERS
   swaps the pair. Apply Lineup confirms both. Esc cancels your changes.
 
 WATCH POINTS
-  From setup, press F6 or click Watch Points. The first of six rallies
+  From setup, press F6 or click Watch Points. The first of seven rallies
   starts at full speed. Your match, lineup and cup progress stay intact.
   W / S       Previous / next rally      C         Change camera
   N           Stop at the next hit       V         Slow down or reset speed
+  Q           Track the near player or return to the main camera
+  Z           Slow replay of the last shot or nearest hit when paused
   Space / P   Pause or play              Left/Right Step a frame
   F5          Hide or show controls      Esc / F6  Return to setup
   Click or drag along the time bar to seek. On the two cameras that
   follow a player, drag to orbit and scroll to zoom. Home resets the view.
+  Press Z or click Slow Replay to follow the hitter through contact.
+  During the close-up, N follows the next hitter. Z or Esc takes you back
+  to the original camera and time. The replay also returns on its own.
   Try N to stop at the ninth shot in Chase and counter. Watch the late
   block land short, then look at how early the other player moves in.
+  From the first point, tap W for Go the distance. Watch 24 shots on
+  clay or press Enter to take over when your opponent hits shot 22.
 
 PLAY THE FINISH
   In Watch Points, press Enter or click Play the Finish. Each rally
   has a handoff at an opponent's strike. The camera switches to the
-  near end. Move or press a shot to start. Try to win all six points.
+  near end. Move or press a shot to start. Try to win all seven points.
   R           Retry the same ball        P         Pause or resume
   C           Change court camera        N         Next from pause or result
   Esc         Watch the original point   F6        Leave for setup
-  You get a mark for each different point you win. The six marks reset
+  You get a mark for each different point you win. The marks reset
   when you leave Watch Points. Your cup and match record stay intact.
   After making a return, press B on the result to compare your first
   shot with the original. Both freeze on contact. T shows the paths.
@@ -65,8 +72,11 @@ STROKE VIEWER
   to see how the footwork changes. See TECHNIQUE.md for a walkthrough.
 
 FIRST POINT
-  Move along the baseline with A and D. Hold H to begin your toss, aim
-  with A or D and release H in the green zone. You have two serves.
+  Move along the baseline with A and D. For a bounce before you toss,
+  press B, click BOUNCE or click the right stick. Hold a serve key
+  through the catch to go straight into the toss. You can skip the bounce.
+  Hold H to begin your toss, aim with A or D and release H in the
+  green zone. You have two serves.
   Early releases risk going long. Holding too late can catch the net.
   Try a kick serve with J for extra clearance on the second serve.
   A serve that clips the net and lands in the box is replayed.
@@ -116,9 +126,14 @@ MOUSE AND DISPLAY
   for Match buttons in F2 to keep them visible.
   F2   Settings and volume       X     Switch day and night
   C    Cycle court cameras       M     Mute or restore sound
+  Q    Switch between Track and Main in matches and Watch Points
+  F5   Hide or restore the display during play. Pause still shows its menu.
   P    Pause or resume           Tab   Match statistics
   G    Shot map. Use the arrows or wheel to filter. Hover over a mark
        for shot details. Return to the match with Esc.
+
+  Try F6 in setup, then Q and F5. Follow the first rally from behind the
+  near baseline. Use C to cycle through the other camera positions.
 
 REPLAY
   F2 sets automatic highlights to off, best points or all winners.

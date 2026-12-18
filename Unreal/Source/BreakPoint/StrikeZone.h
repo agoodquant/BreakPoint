@@ -13,7 +13,8 @@ struct StrikeZone
     {
         if (p.Motion==0) return {.17f,ServePath::HitHeight,.255f};
         const float sign=(p.Motion==1?1.f:-1.f)*(p.CrossedHip?-1.f:1.f);
-        return Vec{sign*std::min(1.67f,p.HitWidth),std::clamp(p.HitHeight,.22f,2.65f),p.HitDepth}*(1.f/p.Scale());
+        const float width=std::clamp(p.HitWidth-p.Shortfall,0.f,1.67f);
+        return Vec{sign*width,std::clamp(p.HitHeight,.22f,2.65f),p.HitDepth}*(1.f/p.Scale());
     }
 
     // Symmetric acceleration, a short interval at full speed, then
@@ -88,6 +89,9 @@ struct StrikeZone
                 offset=offset+reach*(excess/span);
             }
         }
+        // Make room for the grip on a ball that has come in at the
+        // hip. Sink back out of the way before the emergency punch.
+        offset.z-=.137f*LateBlock(p,target);
         offset=offset*weight;
         for (int i:{1,2,3,10,12,13,15,16})
             j[i]=j[0]+tilt(j[i]-j[0])-Vec{0,squat*weight,0};
@@ -101,6 +105,14 @@ struct StrikeZone
             float fraction=side*offset.x>0 ? .87f : .26f;
             j[foot]=j[foot]+Vec{offset.x*fraction,std::max(0.f,offset.y),offset.z*.66f};
         }
+    }
+
+    static float LateBlock(const Player& p,Vec target)
+    {
+        if (p.Motion<=0 || p.Overhead || p.Volley || p.Feeding) return 0;
+        const float side=p.Motion==1 ? 1.f : -1.f;
+        const float room=Ease(.147f,.383f,side*target.x)*(1-Ease(.81f,1.112f,side*target.x));
+        return room*(1-Ease(.383f,.765f,p.Preparation))*(1-Ease(.033f,.399f,target.z));
     }
 
     // Both hands must reach the same handle. Valid shaft directions for a

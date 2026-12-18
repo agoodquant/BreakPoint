@@ -26,13 +26,33 @@ struct DeliveryPose
         const float follow=Ease(.014f,.172f,seconds)*(1-Ease(.259f,.515f,seconds));
         const float open=style==0 ? .89f : style==1 ? 1.f : .96f;
         const float pinpoint=style==0 ? .87f : style==1 ? 0.f : .53f;
-        Strength=Ease(-1.f,-.777f,t)*(1-Ease(.443f,.53f,seconds));
-        hips=(.61f*turn*open-(.91f-.61f*(1-open))*Ease(-.49f,-.03f,t))*recover;
-        chest=(1.27f*turn*open-(1.88f-1.27f*(1-open))*drive)*recover;
-        ShoulderLift=(-.42f*turn*open+.84f*drive)*recover;
+        // Start side-on with the front foot already at the mark. Rock
+        // toward the rear leg as the hands part. The longer platform
+        // action starts more closed than the compact pinpoint action.
+        const float setUp=1-turn;
+        const float rock=4*turn*setUp;
+        const float shuffle=p.Run*(1-Ease(-.985f,-.752f,t));
+        Strength=(1-.93f*shuffle)*(1-Ease(.443f,.53f,seconds));
+        hips=((.59f*setUp+.61f*turn)*open-(.91f-.61f*(1-open))*Ease(-.49f,-.03f,t))*recover;
+        chest=(((.93f-.27f*shuffle)*setUp+1.27f*turn)*open-(1.88f-1.27f*(1-open))*drive)*recover;
+        ShoulderLift=(-.052f*setUp-.42f*turn*open+.84f*drive)*recover;
         float y=.868f-.172f*load+.254f*spring*(1-fall)-.096f*cushion;
         float x=-.05f*drive*recover-.054f*follow;
         float z=.112f*drive*recover+.129f*follow;
+        // Forward momentum carries the pelvis past the paint. The front
+        // foot receives the body, then pushes it back into the next split.
+        const float flight=Ease(-.048f,.21f,seconds)*(1-Ease(.234f,.516f,seconds));
+        const float drift=style==0 ? .376f : style==1 ? .337f : .357f;
+        z+=drift*flight;
+        x-=.038f*flight;
+        const float quiet=setUp*(1-p.Routine.Load())*(1-shuffle);
+        const float breath=std::sin(3.07f*p.Steps.Tempo);
+        y+=.008f*quiet*breath;
+        x+=.015f*quiet*std::sin(1.884f*p.Steps.Tempo);
+        x+=-.031f*setUp+.077f*rock;
+        y+=.015f*setUp+.019f*rock;
+        z+=.023f*setUp-.065f*rock;
+        y-=.071f*p.Routine.Load();
         const ServeAction shot(p);
         const float set=Ease(-.54f,-.071f,seconds)*(1-Ease(.049f,.298f,seconds));
         const float lift=shot.Kick*set,carve=shot.Slice*set;
@@ -46,7 +66,7 @@ struct DeliveryPose
         // Carry the chest into court on landing and let the back leg
         // counterbalance it. A forward tilt only in the shoulder frame
         // leaves the neck stacked vertically over the pelvis.
-        const float lean=.407f*follow;
+        const float lean=.413f*follow+.232f*flight+.063f*setUp+.159f*p.Routine.Load();
         const Vec rise{0,.29f*(std::cos(lean)-1),.29f*std::sin(lean)};
         for (int k:{1,10,12,13,15,16}) j[k]=j[k]+rise;
         for (int k:{2,3}) j[k]=j[k]+rise*2.f;
@@ -58,25 +78,25 @@ struct DeliveryPose
         float through=Ease(-.074f,.148f,seconds);
         float push=Ease(-.191f,-.019f,seconds)*(1-Ease(.016f,.143f,seconds));
         float heel=Ease(.101f,.152f,seconds)*(1-Ease(.157f,.193f,seconds));
-        float chase=Ease(.298f,.483f,seconds);
+        float chase=Ease(.283f,.487f,seconds);
         float step=4*chase*(1-chase);
         LeftPitch=.541f*push-.119f*heel+.218f*step;
-        LeftYaw=-.673f+.642f*through-.19f*chase;
+        LeftYaw=.546f-.58f*through-.19f*chase;
         Vec lead{-.213f+.072f*through-.107f*chase,
                  .085f+std::max(.167f*launch*(1-touch),.186f*LeftPitch)+.064f*step,
-                 .121f+.347f*through-.34f*chase};
+                 .083f+(.385f+drift)*through-(.34f+drift)*chase};
         lead.y+=.083f*heel*.119f;
         // An asymmetric scissor action counters the trunk moving over the
         // front leg. The back shoe comes through after the lead knee loads.
-        float kick=Ease(-.076f,.139f,seconds)*(1-Ease(.138f,.327f,seconds));
-        float catchUp=Ease(.146f,.327f,seconds);
+        float kick=Ease(-.066f,.151f,seconds)*(1-Ease(.183f,.349f,seconds));
+        float catchUp=Ease(.159f,.346f,seconds);
         float reset=Ease(.351f,.52f,seconds);
         float gather=pinpoint*tuck;
-        RightPitch=.51f*push+.907f*kick+.212f*gather;
-        RightYaw=-.87f+.349f*gather+.761f*launch+.35f*catchUp;
-        Vec trail{.208f-.198f*gather+.043f*catchUp,
-                  .085f+.184f*launch*(1-catchUp)+.217f*kick+.043f*gather,
-                  -.225f+.272f*gather-.19f*kick+.35f*catchUp-.221f*reset};
+        RightPitch=.51f*push+.983f*kick+.212f*gather;
+        RightYaw=(1.262f-.563f*gather)*(1-launch)-.125f*launch+.35f*catchUp;
+        Vec trail{.208f-.198f*gather+.043f*catchUp+.111f*kick,
+                  .085f+.184f*launch*(1-catchUp)+.374f*kick+.043f*gather,
+                  -.225f+.272f*gather+.221f*flight-.134f*kick+.488f*catchUp-.351f*reset};
         trail.y=std::max(trail.y,.085f+.189f*RightPitch);
         trail.y+=.043f*4*reset*(1-reset);
 

@@ -229,7 +229,8 @@ void FMatchCanvas::PlayControls()
 {
     Button(Action::Stats,TEXT("Tab   Stats"),10);
     Button(Action::Replay,TEXT("R    Replay"),10);
-    Button(Action::Camera,TEXT("C    Camera"),10);
+    const TCHAR* Cameras[]={TEXT("C    Main"),TEXT("C    Low"),TEXT("C    High"),TEXT("C    Track")};
+    Button(Action::Camera,Cameras[Play.Camera],10);
     Button(Action::Lighting,TEXT("X    Lighting"),10);
     Button(Action::Help,TEXT("F1   Controls"),10);
     Button(Action::Pause,TEXT("P    Pause"),10);
@@ -264,7 +265,9 @@ void FMatchCanvas::PlayControls()
             const auto& Release=G.Release;
             const auto Ink=Release.Feedback==Harbour::ServeTiming::Result::Clean ? Mint :
                 Release.Locked() ? Warning : White;
-            Type(ReleaseHint(Release),233,H-118,9,Ink);
+            const bool Bouncing=G.Players[G.Server].Routine.Active();
+            if (G.State==Phase::Ready && !Bouncing) Button(Action::Bounce,TEXT("B    BOUNCE"),10);
+            else Type(Bouncing ? FString(TEXT("HOLD TO SERVE")) : ReleaseHint(Release),233,H-118,9,Ink);
             Type(P2 ? TEXT("1    Flat       2    Kick       5   Slice       2 + 4   Mix") :
                 TEXT("H   Flat      J   Kick      I   Slice      J + L   Mix"),49,H-91,11,White);
             const float T=Release.Locked()?Release.Phase:G.State==Phase::Ready ? 0.f : G.Toss();
@@ -313,7 +316,7 @@ void FMatchCanvas::PlayFinish()
         Rect(34,141,321,141,Navy);
         Rect(34,141,4,141,Accent);
         const TCHAR* Heading=Ready ? TEXT("WIN THE POINT") : Pause ? TEXT("PAUSED") :
-              Won ? (View.Wins()==View.Count ? TEXT("ALL SIX WON") : TEXT("POINT WON")) : TEXT("POINT LOST");
+              Won ? (View.Wins()==View.Count ? TEXT("ALL WON") : TEXT("POINT WON")) : TEXT("POINT LOST");
         Type(Heading,53,155,18,Accent,false,true);
         Type(FString::Printf(TEXT("%d / %d   WON"),View.Wins(),View.Count),257,163,10,Cool);
         if (Result)
@@ -341,8 +344,8 @@ void FMatchCanvas::PlayFinish()
     if (View.Live()) Button(Action::Pause,TEXT("P   PAUSE"),11);
     else Button(Action::Accept,Result ? TEXT("ENTER   TRY AGAIN") : Ready ? TEXT("ENTER   START") : TEXT("RESUME"),11,true);
     if (Result || Pause) Button(Action::NextHit,TEXT("N   NEXT"),11,Won);
-    const TCHAR* Cameras[]={TEXT("C   MAIN"),TEXT("C   LOW"),TEXT("C   HIGH")};
-    Button(Action::Camera,Cameras[Play.Camera%3],11);
+    const TCHAR* Cameras[]={TEXT("C   MAIN"),TEXT("C   LOW"),TEXT("C   HIGH"),TEXT("C   TRACK")};
+    Button(Action::Camera,Cameras[Play.Camera],11);
     Button(Action::Audio,Play.Muted ? TEXT("M   OFF") : TEXT("M   ON"),11);
     Button(Action::Panels,TEXT("F5   HIDE"),11);
 }
@@ -362,27 +365,43 @@ void FMatchCanvas::Spectate()
     Type(FString::Printf(TEXT("%02d / %02d"),View.Index+1,View.Count),48,117,10,Mint);
     Type(FString(UTF8_TO_TCHAR(View.Name)).ToUpper(),108,117,10,White);
     Rect(W-249,33,215,75,Navy);
-    if (G.State==Harbour::Phase::Point)
-    {
-        const FString Winner(UTF8_TO_TCHAR(G.Players[G.LastWinner].Description().Family));
-        Type(TEXT("POINT   /   ")+Winner,W-231,44,14,Mint);
-    }
-    else if (G.Hits)
-        Type(FString::Printf(TEXT("%d km/h     /     %02d"),FMath::RoundToInt(G.LastSpeed),G.Hits),W-231,44,14,White);
-    else Type(TEXT("FIRST SERVE"),W-231,44,14,White);
-    const FString Caption=G.Hits ? StrokeCaption(G) : TEXT("WATCH POINTS");
     const TCHAR* Rates[]={TEXT("1x"),TEXT("1/2x"),TEXT("1/4x"),TEXT("1/8x")};
-    Type(Caption,W-231,79,10,G.LateReturn?Warning:Mint);
-    Type(View.Paused ? TEXT("PAUSE") : Rates[View.Speed],W-93,79,10,Cool);
+    const auto& Focus=View.Focus;
+    if (Focus.Active())
+    {
+        const FString Player(UTF8_TO_TCHAR(G.Players[Focus.Hitter].Description().Family));
+        const int32 Offset=FMath::RoundToInt((View.Position-Focus.Impact)*1000.f/120.f);
+        const FString Clock=FMath::Abs(Offset)<=4 ? TEXT("CONTACT") : FString::Printf(TEXT("%+d ms"),Offset);
+        Type(FString::Printf(TEXT("%02d    /    %s"),Focus.Number,*Player),W-231,44,14,White);
+        Type(Clock,W-231,79,10,Mint);
+        Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(Focus.BallSpeed)),W-125,79,10,Cool);
+    }
+    else
+    {
+        if (G.State==Harbour::Phase::Point)
+        {
+            const FString Winner(UTF8_TO_TCHAR(G.Players[G.LastWinner].Description().Family));
+            Type(TEXT("POINT   /   ")+Winner,W-231,44,14,Mint);
+        }
+        else if (G.Hits)
+            Type(FString::Printf(TEXT("%d km/h     /     %02d"),FMath::RoundToInt(G.LastSpeed),G.Hits),W-231,44,14,White);
+        else Type(TEXT("FIRST SERVE"),W-231,44,14,White);
+        const FString Caption=G.Hits ? StrokeCaption(G) : TEXT("WATCH POINTS");
+        Type(Caption,W-231,79,10,G.LateReturn?Warning:Mint);
+        Type(View.Paused ? TEXT("PAUSE") : Rates[View.Speed],W-93,79,10,Cool);
+    }
     if (!Play.PointerBar && !View.Paused) return;
     Button(Action::Accept,TEXT("ENTER   PLAY THE FINISH"),11,true);
+    if (!View.Contacts.empty())
+        Button(Action::Replay,Focus.Active() ? TEXT("Z    RETURN TO POINT") : TEXT("Z    SLOW REPLAY"),11);
     const auto& Bar=Layout[Action::Timeline];
     Gradient(0,H-147,W,147,FLinearColor(.002f,.006f,.013f,.98f));
     const float Y=Bar.Y+Bar.H*.5f;
     Rect(Bar.X,Y-2,Bar.W,4,Cool);
     Rect(Bar.X,Y-2,Bar.W*View.Fraction(),4,Mint);
     for (int Hit:View.Contacts)
-        Rect(Bar.X+Bar.W*Hit/View.End-1.5f,Y-6,3,12,White);
+        if (Hit>=View.BeginTick() && Hit<=View.EndTick())
+            Rect(Bar.X+Bar.W*View.Fraction(float(Hit))-1.5f,Y-6,3,12,White);
     Rect(Bar.X+Bar.W*View.Fraction()-3,Y-10,6,20,Mint);
     Button(Action::Back,TEXT("ESC   BACK"),11);
     Button(Action::PriorShot,TEXT("PREVIOUS"),11);
@@ -391,9 +410,9 @@ void FMatchCanvas::Spectate()
     Button(Action::Pause,View.Paused ? TEXT("PLAY") : TEXT("PAUSE"),12,true);
     Button(Action::FrameForward,TEXT("+1"),12);
     Button(Action::Rate,FString(TEXT("V    "))+Rates[View.Speed],11);
-    Button(Action::NextHit,TEXT("N   CONTACT"),11);
-    const TCHAR* Names[]={TEXT("MAIN"),TEXT("LOW"),TEXT("HIGH")};
-    const FString Camera=View.Subject()<0 ? FString(Names[View.Angle]) :
+    Button(Action::NextHit,Focus.Active() ? TEXT("N   NEXT SHOT") : TEXT("N   CONTACT"),11);
+    const TCHAR* Names[]={TEXT("MAIN"),TEXT("LOW"),TEXT("HIGH"),TEXT("TRACK")};
+    const FString Camera=View.Subject()<0 ? FString(Names[View.Mount()]) :
         FString(UTF8_TO_TCHAR(G.Players[View.Subject()].Description().Family));
     Button(Action::Camera,FString(TEXT("C    "))+Camera,11);
     Button(Action::Audio,Play.Muted ? TEXT("M   OFF") : TEXT("M   ON"),11);

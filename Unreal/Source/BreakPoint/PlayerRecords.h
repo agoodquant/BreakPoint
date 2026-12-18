@@ -41,7 +41,7 @@ struct PlayerRecords
         if (values[4]<values[5] || values[5]<values[6]) return false;
         night=values[1]!=0;
         game.Muted=values[2]!=0;
-        game.Camera=std::min(values[3],2);
+        game.Camera=std::min(values[3],BaselineLens::Count-1);
         game.Matches=values[4]; game.Wins=values[5];
         game.Titles=values[6]; game.BestRally=values[7];
         game.BestDrills={};

@@ -62,9 +62,13 @@ struct ServePath
             const float t=std::clamp(phase/Release,0.f,1.f);
             const float shape=t*t*(3-2*t),slope=t*t*(t-1)*lift;
             const float ds=6*t*(1-t)/lift,dm=t*(3*t-2);
-            return {(-.24f+.047f*shape)*scale+vx*slope, (StartHeight+(ReleaseHeight-StartHeight)*shape)*scale+vy*slope,
-                    (.4f-.009f*shape)*scale+vz*slope, .047f*ds*scale+vx*dm,
-                    (ReleaseHeight-StartHeight)*ds*scale+vy*dm, -.009f*ds*scale+vz*dm};
+            // Start beside the racket throat, then let the hands part.
+            // The Hermite end tangent is the exact free-flight velocity.
+            constexpr float startX=.038f,startZ=.436f;
+            constexpr float dx=-.193f-startX,dz=.391f-startZ;
+            return {(startX+dx*shape)*scale+vx*slope, (StartHeight+(ReleaseHeight-StartHeight)*shape)*scale+vy*slope,
+                    (startZ+dz*shape)*scale+vz*slope, dx*ds*scale+vx*dm,
+                    (ReleaseHeight-StartHeight)*ds*scale+vy*dm, dz*ds*scale+vz*dm};
         }
         const float t=(phase-Release)*duration;
         const float g=BallMotion::Gravity;

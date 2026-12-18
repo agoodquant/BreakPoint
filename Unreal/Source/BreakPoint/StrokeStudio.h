@@ -265,6 +265,7 @@ public:
         stage.Players[1]=Player::Select(other);
         stage.Players[1].Z=12.4f;
         auto& p=stage.Players[0];
+        p.Steps.Surface=surface;
         const bool serve=shot.Wing==0;
         const float lead=Configure(shot,p);
         // Keep the original duration of each action. A shorter service

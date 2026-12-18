@@ -1,6 +1,46 @@
 #pragma once
 // Included with the other session checks. These synthetic frames isolate
 // close calls. The match loop below uses a real serve and playing controls.
+void CheckHighlightTiming(int rate)
+{
+    // Run a tiebreak with identical input on two courts. One pauses for
+    // highlights. Compare both the solved state and the displayed ball.
+    Session live,reference;
+    MatchPilot::Select(live,1,8);
+    MatchPilot::Select(reference,1,8);
+    live.Options.Values[Preferences::Highlights]=2;
+    live.AutoReplays=true;
+    live.HasCourtside=true;
+    Controls start;
+    start.Accept=true;
+    live.Update(start,Dt);
+    reference.Update(start,Dt);
+    constexpr int mixed[]={60,75,120,144,48,30,95,59};
+    int count=0;
+    for (int n=0;n<72000 && live.Game.State!=Phase::Finished;++n)
+    {
+        const auto keys=MatchPilot::Play(live.Game,8);
+        const float elapsed=1.f/(rate?rate:mixed[n%std::size(mixed)]);
+        live.Update(keys,elapsed);
+        reference.Update(keys,elapsed);
+        if (live.Highlight.Active())
+        {
+            ++count;
+            const auto parked=live.Game.Clock;
+            for (int i=0;live.Highlight.Active() && i<400;++i) live.Update({},1.f/60);
+            Check(!live.History.Active() && parked==live.Game.Clock,"freeze and return after a highlight");
+        }
+        const auto& a=live.Game;
+        const auto& b=reference.Game;
+        Check(a.State==b.State && a.Hits==b.Hits && a.ball.Z==b.ball.Z && a.Clock==b.Clock &&
+            a.Points[0]==b.Points[0] && a.Points[1]==b.Points[1],
+            "no simulation drift during auto highlights");
+        Check(live.Picture().Ball.Z==reference.Picture().Ball.Z,
+              "keep the interpolation fraction on return from replay");
+    }
+    Check(live.Game.State==Phase::Finished && count>=2,"highlights triggered in a regular match");
+}
+
 void CheckHighlights()
 {
     auto record=[](Session& match,float gap,int count)
@@ -94,34 +134,6 @@ void CheckHighlights()
     s.Highlight.Schedule(s.Game,s.History,2);
     Check(!s.Highlight.Pending(),"no replay on a double fault");
 
-    // Compare a complete on-court tiebreak with and without presentation.
-    // The second run consumes exactly the same physical input frames.
-    Session live,reference;
-    MatchPilot::Select(live,1,8);
-    MatchPilot::Select(reference,1,8);
-    live.Options.Values[Preferences::Highlights]=2;
-    live.AutoReplays=true;
-    live.HasCourtside=true;
-    Controls start;
-    start.Accept=true;
-    live.Update(start,Dt);
-    reference.Update(start,Dt);
-    int count=0;
-    for (int n=0;n<72000 && live.Game.State!=Phase::Finished;++n)
-    {
-        const auto keys=MatchPilot::Play(live.Game,8);
-        live.Update(keys,Dt);
-        reference.Update(keys,Dt);
-        if (live.Highlight.Active())
-        {
-            ++count;
-            for (int i=0;live.Highlight.Active() && i<400;++i) live.Update({},1.f/60);
-            Check(!live.History.Active(),"automatic replay always returns");
-        }
-        const auto& a=live.Game;
-        const auto& b=reference.Game;
-        Check(a.State==b.State && a.Hits==b.Hits && a.ball.Z==b.ball.Z && a.Clock==b.Clock &&
-            a.Points[0]==b.Points[0] && a.Points[1]==b.Points[1],"no simulation drift during auto highlights");
-    }
-    Check(live.Game.State==Phase::Finished && count>=2,"highlights triggered in a regular match");
+    for (int rate:{30,45,60,120,144,0}) CheckHighlightTiming(rate);
+    std::printf("Automatic highlights preserve six tiebreaks at fixed and variable frame rates\n");
 }

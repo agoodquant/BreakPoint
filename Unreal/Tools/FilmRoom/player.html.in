@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src 'self' file: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Break Point · Film room</title>
+<style>{{styles}}</style>
+</head>
+<body>
+<header>
+  <div class="wrap head">
+    <div class="wordmark"><svg aria-hidden="true" viewBox="0 0 34 24" width="31" height="25"><path fill="currentColor" d="M0 22 11 2h5L5 22Zm9 0L20 2h5L14 22Zm9 0L29 2h5L23 22Z"/></svg>BREAK <span>POINT</span></div>
+    <span class="brand">Film room</span>
+    <nav id="reels" aria-label="Video collections"></nav>
+    <button class="help icon" id="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" data-icon="keyboard"></button>
+  </div>
+</header>
+<main id="app" class="wrap">
+  <section aria-label="Playback">
+    <div class="title">
+      <div><div class="kicker" id="athlete"></div><h1 id="title">Break Point</h1></div>
+      <div class="read"><span id="moment">Contact</span><span id="clock"></span></div>
+    </div>
+    <div id="player" class="player">
+      <div class="display" id="display">
+        <div class="window">
+          <video id="video" playsinline preload="metadata" aria-label="Gameplay footage" disablepictureinpicture></video>
+          <div id="loading">Loading footage…</div>
+        </div>
+        <button aria-label="Play footage" id="toggleSurface"><span aria-hidden="true" id="flash"></span></button>
+        <button id="showControls" title="Show controls (H)" aria-keyshortcuts="H">Show controls <kbd>H</kbd></button>
+        <div role="alert" hidden id="error">Keep the MP4 files beside this page, then reopen it.</div>
+      </div>
+      <div class="deck">
+        <div id="rail">
+          <div class="line"><div id="marks"></div></div>
+          <input aria-label="Position in clip" type="range" id="scrub" min="0" max="100" value="0" step="1">
+        </div>
+        <div class="commands">
+          <button class="play icon" id="play" aria-label="Play" data-icon="play"></button>
+          <button class="icon" id="back" data-icon="back" title="Previous frame (Left)" aria-label="Previous frame"></button>
+          <button class="icon" id="next" data-icon="next" title="Next frame (Right)" aria-label="Next frame"></button>
+          <span class="time"><strong id="elapsed">0:00</strong> / <span id="duration">0:00</span></span>
+          <span class="spacer"></span>
+          <span id="frameCount" title="Current video frame"></span>
+          <button class="icon" id="loop" aria-pressed="true" data-icon="loop" title="Loop the clip or collection (L)" aria-label="Loop this clip"></button>
+          <button class="icon" id="vol" data-icon="loud" title="Mute (M)" aria-label="Mute"></button>
+          <label id="speedControl" title="Playback speed relative to the recording">
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option><option value="1.5">1.5×</option>
+              <option value="2">2×</option><option value="4">4×</option>
+            </select>
+            <svg aria-hidden="true" viewBox="0 0 12 8"><path fill="none" stroke="currentColor" stroke-width="1.7" d="m1 1 5 5 5-5"/></svg>
+          </label>
+          <button class="icon" id="fit" data-icon="fit" title="Show full recording (C)" aria-label="Show full recording (C)" hidden></button>
+          <button class="icon" id="courtOnly" data-icon="court" title="Watch without controls (H)" aria-label="Watch without controls" aria-keyshortcuts="H"></button>
+          <button class="icon" id="full" data-icon="full" title="Fullscreen (F)" aria-label="Fullscreen"></button>
+        </div>
+      </div>
+      <div id="coach">
+        <div class="cuebar">
+          <div id="cues" class="cues" role="group" aria-label="Jump to a phase"></div>
+          <div id="angles" role="group" aria-label="Switch camera at contact" hidden></div>
+          <span id="fsStamp"></span>
+        </div>
+        <p id="note"></p>
+      </div>
+    </div>
+  </section>
+  <aside id="selection">
+    <div class="listtitle"><h2 id="group">Comparisons</h2><button type="button" id="through" aria-pressed="false" aria-keyshortcuts="P">Play all</button><span id="counter"></span></div>
+    <div id="clips" aria-label="Choose a clip"></div>
+    <div class="legend" id="legend"><span>Strings</span><span>Hand</span><span>Ball</span></div>
+    <div id="measures" hidden>
+      <div id="readingMode" role="group" aria-label="Data for this stroke" hidden>
+        <button id="showPlayer" aria-pressed="true" aria-keyshortcuts="T" title="Player motion at this frame (T)">Movement</button>
+        <button id="showBall" aria-pressed="false" aria-keyshortcuts="T" title="Ball at contact (T)">Ball</button>
+        <span id="whose"></span>
+      </div>
+      <table>
+        <caption class="sr">Swing at the displayed time and ball at launch</caption>
+        <thead id="impactHead"><tr id="measureNames"></tr></thead>
+        <tbody id="measureBody"></tbody>
+      </table>
+      <div id="hits" role="group" aria-label="Jump to shot" hidden></div>
+    </div>
+  </aside>
+</main>
+<!-- extras -->
+<dialog id="keys" aria-labelledby="keytitle">
+  <div class="modalTitle"><h2 id="keytitle">Playback controls</h2><button id="close" data-icon="close" aria-label="Close" class="icon"></button></div>
+  <dl>
+    <dt>Play or pause</dt><dd><kbd>Space</kbd></dd>
+    <dt>Step one frame</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
+    <dt>Step six frames</dt><dd><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></dd>
+    <dt>Jump to a phase</dt><dd><kbd>1</kbd> – <kbd>5</kbd></dd>
+    <dt>Movement or ball data in slow motion</dt><dd><kbd>T</kbd></dd>
+    <dt>Jump to the next hit</dt><dd><kbd>N</kbd></dd>
+    <dt>Play or stop a collection</dt><dd><kbd>P</kbd></dd>
+    <dt>Switch views at a linked shot</dt><dd><kbd>Z</kbd></dd>
+    <dt>Play replay or return to point</dt><dd><kbd>R</kbd></dd>
+    <dt>Change clip</dt><dd><kbd>[</kbd> <kbd>]</kbd></dd>
+    <dt>Loop this clip</dt><dd><kbd>L</kbd></dd>
+    <dt>Mute or unmute</dt><dd><kbd>M</kbd></dd>
+    <dt>Crop or show full frame</dt><dd><kbd>C</kbd></dd>
+    <dt>Watch without controls</dt><dd><kbd>H</kbd></dd>
+    <dt>Fullscreen</dt><dd><kbd>F</kbd></dd>
+  </dl>
+  <p>These clips were recorded in Break Point at 60 frames per second on Windows. Court level plays at match speed. Slow motion plays at half or one third speed. The speed control multiplies that rate. White ticks mark racket contacts.</p>
+  <p>Select a shot number to stop on contact. Press <b>Z</b> or use the links below the video to see the closest linked shot from the other camera. Press <b>Space</b> to play from there, or <b>P</b> to watch a collection from the beginning. In Court level, press <b>R</b> to see one slow replay and come back to the same point.</p>
+  <p>In Slow motion, <b>T</b> switches between ball data at contact and player movement in the frame. Racket speed follows the centre of the strings. The path angle is positive on the way up. Shoulder / hip measures the difference in rotation. Foot lead shows which ankle is closer to the net.</p>
+  <p>Ball speed and spin describe the moment the ball leaves the strings. Turn / goal compares the available preparation time with the player’s target. From net gives the distance to the net at contact. Both players use the game’s regular controls and physics.</p>
+  <!-- archive -->
+  <p>In the game, press <b>F6</b> to watch and <b>Z</b> to follow a hitter in slow motion. <b>Enter</b> plays the finish. After a return, press <b>B</b> on the result to compare your swing. <b>F4</b> opens the stroke viewer from setup.</p>
+</dialog>
+<script>const films={{films}};</script>
+<script>{{controller}}</script>
+</body>
+</html>

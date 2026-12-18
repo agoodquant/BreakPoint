@@ -8,15 +8,18 @@
 #include "AssetCompilingManager.h"
 #endif
 
-// Exercise the menu entry, all six rallies, both courtside cameras and
+// Exercise the menu entry, every rally, both courtside cameras and
 // both sizes of overlay. Contact selection goes through the same clock
 // and timeline controls available during an interactive session.
 void AHarbourGameMode::RunWatchTest(int32 Frame)
 {
-    constexpr int32 Hold=9,Views=8;
-    constexpr int32 Shots[]={7,7,4,4,7,7};
+    constexpr int32 Hold=9,Views=10;
+    constexpr int32 Shots[]={7,7,4,4,7,7,23};
     static_assert(UE_ARRAY_COUNT(Shots)==Harbour::WatchPoints::Count);
-    const int32 Point=Frame/(Hold*Views),Angle=(Frame/Hold)%Views;
+    const int32 Point=Frame/(Hold*Views),StepIndex=(Frame/Hold)%Views;
+    // Insert tracking and a single-shot replay before handoff.
+    constexpr int32 Sequence[Views]={0,1,2,8,9,3,4,5,6,7};
+    const int32 Angle=Sequence[StepIndex];
     const bool Prior=bNight;
     const auto Step=[&](Harbour::Controls Keys)
     {
@@ -34,7 +37,28 @@ void AHarbourGameMode::RunWatchTest(int32 Frame)
         FinishDiagnostics(Good,TEXT("BROADCAST"));
         return;
     }
-    if (Angle>=3 && Frame%Hold==0)
+    if (Angle==9 && Frame%Hold==0)
+    {
+        const auto& Screen=Tennis.Viewing;
+        Harbour::Controls Follow;
+        Follow.Review=true;
+        Step(Follow);
+        if (!Screen.Focus.Active() || Screen.Focus.Number!=Shots[Point] ||
+            Tennis.CameraPlayer()!=Screen.Focus.Hitter)
+        {
+            FinishDiagnostics(false,TEXT("BROADCAST"));
+            return;
+        }
+        Harbour::Controls Seek;
+        Seek.Scrub=Screen.Fraction(float(Screen.Focus.Impact));
+        Step(Seek);
+        if (!Screen.Paused || FMath::Abs(Screen.Position-Screen.Focus.Impact)>.01f)
+        {
+            FinishDiagnostics(false,TEXT("BROADCAST"));
+            return;
+        }
+    }
+    else if (Angle>=3 && Angle<8 && Frame%Hold==0)
     {
         using Stage=Harbour::PointView::Finish;
         const auto& Screen=Tennis.Viewing;
@@ -44,7 +68,7 @@ void AHarbourGameMode::RunWatchTest(int32 Frame)
             Harbour::Controls Play;
             Play.Accept=true;
             Step(Play);
-            Valid=Screen.Stage==Stage::Ready && Tennis.Game.Receiver==0;
+            Valid=Screen.Stage==Stage::Ready && Tennis.Game.Receiver==0 && Tennis.Camera==Harbour::BaselineLens::Tracking;
         }
         else if (Angle==4)
         {
@@ -111,8 +135,8 @@ void AHarbourGameMode::RunWatchTest(int32 Frame)
         }
         if (bNight!=Prior) LightArena();
         const auto& Screen=Tennis.Viewing;
-        const int32 Subject=Angle==0 ? Point%3 : Angle+2;
-        for (int32 Spin=0;Spin<5 && Screen.Angle!=Subject;++Spin)
+        const int32 Subject=Angle==0 ? Point%3 : Angle==8 ? Harbour::PointView::Rail : Angle+2;
+        for (int32 Spin=0;Spin<Harbour::PointView::Angles && Screen.Angle!=Subject;++Spin)
         {
             Harbour::Controls Camera;
             Camera.Camera=true;

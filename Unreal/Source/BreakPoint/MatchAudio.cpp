@@ -14,8 +14,7 @@ struct FHarbourAudio
 
     void Trigger(UWorld* World,Harbour::MatchMix::Cue Cue)
     {
-        // Stereo panning is relative to the broadcast axis and independent
-        // of camera zoom. The far baseline gets a softer direct signal.
+        // All cameras share the same courtside mix as the film recorder.
         auto Stereo=Samples.StereoFor(Cue);
         const int32 Count=int32(Stereo.size()/2);
         auto* Wave=NewObject<USoundWaveProcedural>();

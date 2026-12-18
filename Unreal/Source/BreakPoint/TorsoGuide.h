@@ -1,5 +1,5 @@
 #pragma once
-#include "TennisRig.h"
+#include "PoseInertia.h"
 
 namespace Harbour
 {
@@ -9,7 +9,22 @@ namespace Harbour
 struct TorsoGuide
 {
     Vec Hip{},Ribs{},Up{},Right{},Belt{};
+    Vec HipStep{},RibStep{},UpStep{},Turn{},Pivot{};
     bool Active() const {return Hip.y>.1f;}
+
+    void Record(Vec base,Vec centre,const Frame& chest,const Frame& waist)
+    {
+        if (Active())
+        {
+            HipStep=base-Hip;
+            RibStep=centre-Ribs;
+            UpStep=chest.up-Up;
+            Turn=chest.right-Right;
+            Pivot=waist.right-Belt;
+        }
+        Hip=base;Ribs=centre;
+        Up=chest.up;Right=chest.right;Belt=waist.right;
+    }
 
     static TorsoGuide Blend(const TorsoGuide& a,const TorsoGuide& b,float u)
     {
@@ -25,7 +40,8 @@ struct TorsoGuide
         return amount<=limit ? to : to-change*(weight*(1-limit/amount));
     }
 
-    void Carry(Vec (&j)[18],Frame& belt,Frame& chest,Vec step,float scale,float time,bool advance) const
+    void Carry(Vec (&j)[18],Frame& belt,Frame& chest,Vec step,float scale,float time,
+               const PoseInertia& mass,bool advance) const
     {
         if (!Active()) return;
         Vec base=Hip,torso=Ribs,up=Up,right=Right,waist=Belt;
@@ -41,10 +57,19 @@ struct TorsoGuide
             waist=Approach(Belt,belt.right,.171f,w).Unit();
             const Vec neck=Approach(Ribs+Up*.333f-step,j[1]+up*.333f,.112f/scale,w);
             torso=neck-up*.333f;
-            // Preserve the distance from pelvis to lower ribs.
-            const Vec trunk=torso-base;
             const float span=(j[1]-j[0]).Length();
-            torso=base+trunk.Unit()*span;
+            torso=base+(torso-base).Unit()*span;
+            // Dampen the stride in player space. The entire runner still
+            // covers the requested distance on the same physics step.
+            base=mass.Follow(Hip,HipStep,base,.067f);
+            torso=mass.Follow(Ribs,RibStep,torso,.072f);
+            up=mass.Follow(Up,UpStep,up,.115f,.84f).Unit();
+            right=mass.Follow(Right,Turn,right,.185f,.78f).Unit();
+            waist=mass.Follow(Belt,Pivot,waist,.148f,.86f).Unit();
+            // Keep the waist attached when sprinting out of a low pickup.
+            const Vec link=torso-base;
+            const float bounded=std::clamp(link.Length(),span-.017f,span+.017f);
+            torso=base+link.Unit()*bounded;
         }
         const Vec forward=right.Cross(up).Unit();
         chest={up.Cross(forward),up,forward};

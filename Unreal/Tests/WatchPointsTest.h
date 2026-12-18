@@ -1,5 +1,55 @@
 #pragma once
 
+void CheckShotFocus(WatchPoints& desk,Session& play,bool& night)
+{
+    auto& view=play.Viewing;
+    const int index=view.Index;
+    const auto start=play.Picture();
+    const float original=view.Position;
+    const int angle=view.Angle;
+    Controls look,next;
+    look.Review=true;
+    next.NextHit=true;
+    for (int rate:{30,60,144})
+    {
+        desk.Update(play,look,0,night);
+        for (int hit=0;hit<int(view.Contacts.size());++hit)
+        {
+            if (hit)
+            {
+                desk.Update(play,look,0,night);
+                for (int k=0;k<hit;++k) desk.Update(play,next,0,night);
+            }
+            const auto zoom=view.Focus;
+            Check(zoom.Number==hit+1 && zoom.Impact==view.Contacts[hit] &&
+                  play.CameraPlayer()==zoom.Hitter && zoom.BallSpeed>0 && play.ReplaySeek,
+                  "the courtside replay follows the actual hitter");
+            float closest=1.f;
+            int contacts=0;
+            const int budget=rate*5;
+            for (int frame=0;frame<budget && view.Focus.Active();++frame)
+            {
+                const float before=view.Position;
+                closest=std::min(closest,play.DisplaySpeed());
+                const auto sound=desk.Update(play,{},1.f/rate,night);
+                if (sound.Contact)
+                {
+                    ++contacts;
+                    Check(play.Game.Hits==hit+1 && play.Game.LastSpeed==zoom.BallSpeed,
+                          "one clean sound at the selected hit");
+                }
+                if (view.Focus.Active())
+                    Check(view.Position>before && view.Position<=zoom.Last &&
+                          view.Position-before<=120.f/rate+.002f,"the close replay advances without a hitch");
+            }
+            Check(contacts==1 && closest>=.169f && closest<.18f,"slow only at the selected impact");
+            Check(!view.Focus.Active() && play.ReplaySeek && view.Position==original &&
+                  view.Index==index && view.Angle==angle && !view.Paused && play.Game.ball.Z==start.Ball.Z,
+                  "the court returns to the same running picture");
+        }
+    }
+}
+
 void CheckWatchPoints(const Rig& rig)
 {
     // A change of tactics can keep the rally playable and still move
@@ -67,10 +117,11 @@ void CheckWatchPoints(const Rig& rig)
     const auto frozen=view.Position;
     desk.Update(play,{},.10f,night);
     Check(frozen==view.Position && view.Paused && play.DisplaySpeed()==0,"hold exact exhibition frame");
-    for (int cam=1;cam<=5;++cam)
+    for (int cam=1;cam<=PointView::Angles;++cam)
     {
         click(MenuAction::Camera);
-        Check(view.Angle==cam%5 && play.CameraPlayer()==view.Subject(),"switch main, low, high and player cameras");
+        Check(view.Angle==cam%PointView::Angles && play.CameraPlayer()==view.Subject(),"switch main, low, high, player and tracking cameras");
+        if (cam==PointView::Rail) Check(play.Camera==BaselineLens::Tracking,"watch from the rail");
         Check(play.CameraPlayer()==(cam==4?1:cam==3?0:-1),"camera follows the chosen athlete");
     }
     click(MenuAction::NextHit);
@@ -78,6 +129,14 @@ void CheckWatchPoints(const Rig& rig)
     Check(impact.Hits==1 && play.ReplaySeek,"jump to live service contact");
     click(MenuAction::FrameBack);
     Check(play.Picture().Hits==0,"last frame before impact");
+    const auto previous=play.Picture();
+    view.Position+=.5f;
+    desk.Update(play,{},0,night);
+    const auto halfway=play.Picture();
+    Check(halfway.Hits==0 && std::abs(halfway.Ball.Y-previous.Ball.Y)>.001f &&
+          std::abs(halfway.Ball.Y-.5f*(previous.Ball.Y+impact.Ball.Y))<.0001f,
+          "slow motion advances all the way to the service frame");
+    view.Position-=.5f;
     click(MenuAction::FrameForward);
     Check(play.Picture().Ball.Vz==impact.Ball.Vz,"restore the same ball speed");
     const auto seek=click(MenuAction::Timeline);
@@ -94,15 +153,46 @@ void CheckWatchPoints(const Rig& rig)
     for (int i=0;i<3;++i) click(MenuAction::Rate);
     click(MenuAction::PriorShot);
     Check(view.Index==WatchPoints::Count-1,"wrap backwards through the programme");
+    const auto longPoint=view.Contacts;
+    Check(longPoint.size()==24 && view.End>35/Dt && !night,
+          "watch a full clay rally from serve to put-away");
+    Controls track;
+    track.Track=track.Camera=true;
+    desk.Update(play,track,0,night);
+    click(MenuAction::Rate);
+    click(MenuAction::Pause);
+    for (int i=0;i<22;++i) click(MenuAction::NextHit);
+    click(MenuAction::FrameBack);
+    const auto at=view.Position;
+    const auto before=play.Picture();
+    click(MenuAction::Replay);
+    Check(view.Focus.Number==22 && !view.Paused && view.Angle==4,"replay the nearest hit on pause");
+    click(MenuAction::NextHit);
+    Check(view.Focus.Number==23 && view.Angle==3,"move to the next hitter at the other end");
+    Controls seekStrike;
+    seekStrike.Scrub=view.Fraction(float(view.Focus.Impact));
+    desk.Update(play,seekStrike,0,night);
+    Check(view.Paused && std::abs(view.Position-view.Focus.Impact)<.001f,"seek the close-up at impact");
+    click(MenuAction::FrameBack);
+    Check(view.Position==longPoint[22]-1,"step back inside the replay");
+    click(MenuAction::Replay);
+    Check(!view.Focus.Active() && view.Paused && view.Angle==PointView::Rail && view.Rate()==.5f &&
+          view.Position==at && play.Game.ball.Z==before.Ball.Z,"return to the paused tracking view exactly");
+    desk.Update(play,track,0,night);
+    for (int i=0;i<3;++i) click(MenuAction::Rate);
     click(MenuAction::FollowingShot);
     int balls=0;
     for (int point=0;point<WatchPoints::Count;++point)
     {
         Check(view.Index==point && view.Contacts.size()>=5 && view.Rate()==1,"exhibition point is available");
         const int total=int(view.Contacts.size());
+        CheckShotFocus(desk,play,night);
         int strikes=0,scores=0;
+        if (point==6) Check(view.Contacts==longPoint,"prefetched and manual recordings match");
+        bool buffered=false;
         for (int i=0;i<1500 && view.Index==point;++i)
         {
+            if (view.Position>=view.End) buffered=desk.Buffered((point+1)%WatchPoints::Count);
             const auto cue=desk.Update(play,{},4*Dt,night);
             strikes+=cue.Contact;
             scores+=cue.Point;
@@ -112,7 +202,14 @@ void CheckWatchPoints(const Rig& rig)
             if (point==0 && cue.Contact && strikes==10)
                 Check(play.Game.RisingDrive && play.Game.LastSpeed>115.f &&
                       std::abs(play.Game.Players[1].Z)<10.f,"attacker steps inside on the rise");
+            if (point==6 && cue.Contact && strikes==23)
+                Check(play.Game.LateReturn && play.Game.LastLead<.15f && play.Game.LastSpeed<70,
+                      "late preparation leaves a short reply at the end of a long rally");
+            if (point==6 && cue.Contact && strikes==24)
+                Check(play.Game.RisingDrive && play.Game.LastSpeed>140 &&
+                      std::abs(play.Game.Players[1].Z)<8.f,"attack the short ball from inside the court");
         }
+        Check(buffered,"next point is fully prepared before the cut");
         Check(view.Index==(point+1)%WatchPoints::Count && scores==1 && strikes==total,
               "auto advance after one complete scored point");
         balls+=strikes;
@@ -160,7 +257,7 @@ void CheckWatchPoints(const Rig& rig)
             scores+=int(cue.Point);
         }
         Check(view.Stage==Finish::Result && view.Complete(i) && view.Wins()==i+1 &&
-              view.FirstSpeed>0 && scores==1,"all six finishes are winnable with ordinary key inputs");
+              view.FirstSpeed>0 && scores==1,"all finishes are winnable with ordinary key inputs");
         for (int n=0;n<40;++n) desk.Update(play,{},.065f,night);
         Check(play.DisplaySpeed()==0 && view.Stage==Finish::Result && play.Game.State==Phase::Point &&
               play.Game.Points[0]==1,"results hold without serving the next ball");
@@ -178,6 +275,9 @@ void CheckWatchPoints(const Rig& rig)
         if (!i) Check(left.Shot().Kind==Stroke::Drop && !left.Reply().Note.Blocked &&
                       right.Reply().Note.Blocked && right.Speed>60 && right.Speed<66,
                       "distinguish the player's drop shot from the original block");
+        if (i==6) Check(firstHit==22 && left.Shot().Kind==Stroke::Drop && !left.Reply().Note.Blocked &&
+                        right.Reply().Note.Blocked && right.Speed<70,
+                        "compare the winning change of pace with the late forehand on shot 23");
         click(MenuAction::Trace);
         click(MenuAction::Camera);
         click(MenuAction::FrameBack);
@@ -208,5 +308,5 @@ void CheckWatchPoints(const Rig& rig)
     Check(!view.Active() && play.Lobby && !night && play.Camera==2 && play.Setup.Cursor==Settings::Court &&
           play.Setup.Options==original && play.Game.ball.Vz==-6.91f && play.Game.Points[1]==9 &&
           play.Matches==32 && play.Revision==revision,"return to untouched lobby, game and career");
-    std::printf("Watch points %d rallies, %d contacts, six playable finishes and paired replays, five cameras and restore passed\n",WatchPoints::Count,balls);
+    std::printf("Watch points %d rallies, %d contacts, prefetch and playable finishes with paired replays, six cameras and restore passed\n",WatchPoints::Count,balls);
 }

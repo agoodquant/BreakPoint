@@ -84,9 +84,9 @@ void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part)
             PriorXY[I]=FVector2D(Shift.X,Shift.Y);
             PriorZ[I]=FVector2D(Shift.Z,0.);
         }
-        Mesh->UpdateMeshSection(Part,Points,Normals,UV,PriorXY,PriorZ,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
+        Mesh->UpdateMeshSection(Part,Points,Normals,UV,PriorXY,PriorZ,TArray<FVector2D>(),Colors,TArray<FProcMeshTangent>());
     }
-    else Mesh->UpdateMeshSection(Part,Points,Normals,UV,TArray<FColor>(),TArray<FProcMeshTangent>());
+    else Mesh->UpdateMeshSection(Part,Points,Normals,UV,Colors,TArray<FProcMeshTangent>());
 }
 
 bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint,UMaterialInterface* CourtPaint)
@@ -185,10 +185,12 @@ bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint
 }
 
 template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMeshComponent* Model,UMaterialInterface* Material,
-                         const Harbour::Pose& Pose,bool Away,float Effort,bool Initial,int32 Identity)
+                         const Harbour::Pose& Pose,bool Away,const Harbour::Player& Player,bool Initial)
 {
     auto& Garment=Bodies[Away?1:0].Clothing;
-    Jersey.Fit(Pose,Away,Time,Effort,Identity);
+    const int32 Identity=Player.Identity;
+    const float Damp=Harbour::Ease(.04f,.58f,Player.Fatigue);
+    Jersey.Fit(Pose,Away,Time,FMath::Max(Player.Run,Player.Effort),Identity,Player.Cloth,Damp);
     const int32 Index=int32(Athlete.parts.size());
     const int32 N=int32(Jersey.Vertices.size());
     if (Initial)
@@ -205,11 +207,8 @@ template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMesh
         const auto& V=Jersey.Vertices[I];
         Garment.Points[I]=Court(V.Position)*100;
         Garment.Normals[I]=Court(V.Normal);
-        if (Initial)
-        {
-            Garment.UV[I]=FVector2D(V.U,V.V);
-            Garment.Colors[I]=Colour(V.Color).ToFColor(false);
-        }
+        if (Initial) Garment.UV[I]=FVector2D(V.U,V.V);
+        Garment.Colors[I]=Colour(V.Color).ToFColor(false);
     }
     if (Initial)
     {
@@ -228,7 +227,7 @@ void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInter
 {
     const int32 Index=int32(Athlete.parts.size())+2;
     auto& Binding=Bodies[Away?1:0];
-    auto& Wear=Binding.Detailed ? Binding.Wear : Binding.SmallWear;
+    auto& Wear=Binding.Shoes();
     auto& Buffer=Binding.Accessories;
     if (Initial)
     {
@@ -262,7 +261,7 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
                            const Harbour::Player& P,bool Away,bool Initial)
 {
     auto& Binding=Bodies[Away?1:0];
-    auto& Source=Binding.Detailed ? Binding.Skin : Binding.SmallSkin;
+    auto& Source=Binding.Mesh();
     auto& Buffer=Binding.Geometry;
     UMaterialInterface* Skin=nullptr;
     if (Initial)
@@ -280,6 +279,11 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
             Binding.Wear.Build(Colors.Insert,Colors.Edge);
             Harbour::AtCourtDistance(Binding.Skin,Binding.SmallSkin);
             Harbour::AtCourtDistance(Binding.Wear,Binding.SmallWear);
+            if (!Away)
+            {
+                Harbour::AtCourtDistance(Binding.Skin,Binding.TrackSkin,1.51f);
+                Harbour::AtCourtDistance(Binding.Wear,Binding.TrackWear,1.44f);
+            }
             UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BODY player=%d vertices=%d distant=%d shoes=%d"),
                    int32(Away),int32(Binding.Skin.Vertices.size()),int32(Binding.SmallSkin.Vertices.size()),
                    int32(Binding.SmallWear.Vertices.size()));
@@ -322,19 +326,31 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
     Model->SetWorldScale3D(FVector(Scale,Scale*Side,Scale));
     Harbour::Pose Pose;
     Pose.Sample(Athlete.rig,Player);
-    float Look=FMath::Clamp((BallPosition.x-Player.X)*Side*(Far?-.077f:.077f),-.49f,.49f);
-    Harbour::Settle(Pose,Player,Time+(Away?1.7f:0.f),Look);
-    if (Portrait && ClosePlayer==int32(Away))
+    // The match, replay and player studies already carry a breathing
+    // cycle in the recorded pose. A second wall-clock offset would pop
+    // on the first frame of a stroke and drift during a paused replay.
+    if (Portrait || !Player.Trunk.Active())
     {
-        Pose.joint[3].y+=.012f;
+        const float Look=FMath::Clamp((BallPosition.x-Player.X)*Side*(Far?-.077f:.077f),-.49f,.49f);
+        Harbour::Settle(Pose,Player,Time+(Away?1.7f:0.f),Look);
     }
+    if (Portrait && ClosePlayer==int32(Away)) Harbour::Lineup(Pose,Player,Time);
     for (int32 F:{0,1})
     {
         int32 I=(Away?2:0)+F,Foot=F?9:6;
-        double D=Far ? -1. : 1.;
-        FVector Ankle=Court(Pose.joint[Foot])*FVector(1.,Side,1.)*(100.*Scale);
-        Soles[I]=FVector(Player.Z*100.+D*Ankle.X,Player.X*100.+D*Ankle.Y,Ankle.Z);
-        Toes[I]=(Court(Pose.bone[Foot].front)*FVector(1.,Side,1.)*D).GetSafeNormal2D();
+        const auto& Basis=Pose.bone[Foot];
+        const Harbour::ShoeRoll Roll(Harbour::ShoeRoll::Pitch(Basis));
+        auto ContactPoint=[&](float Depth)
+        {
+            const auto V=Pose.joint[Foot]+Basis.Apply(Roll.Local(Depth));
+            return Model->GetComponentTransform().TransformPosition(Court(V)*100.);
+        };
+        auto& Patch=Prints[I];
+        Patch.Heel=ContactPoint(-.031f);
+        Patch.Pad=ContactPoint(.105f);
+        Patch.Tip=ContactPoint(.168f);
+        Patch.Along=(Patch.Tip-Patch.Heel).GetSafeNormal2D();
+        Patch.Scale=Scale;
     }
     auto& Expression=Expressions[Away?1:0];
     if (Head)
@@ -342,7 +358,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
         if (Recorded && Recorded->Initialized)
         {
             Expression.Focus=*Recorded;
-            Pose.bone[3]=Harbour::Frame::Torso(Recorded->Yaw,Recorded->Pitch);
+            Pose.bone[3]=Recorded->Orientation();
         }
         else Expression.Focus.Track(Player,Pose,BallPosition,Tracking,Far,Portrait && ClosePlayer==int32(Away),Time,Delta);
         Harbour::PlayerFocus::SeatHead(Pose);
@@ -351,16 +367,24 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
     FloorLights.Capture(Away?1:0,Model->GetComponentTransform(),Pose);
     const bool Tailored=KitMaterial && Head;
     auto& BindingForView=Bodies[Away?1:0];
-    const bool Detail=Paired || ClosePlayer==int32(Away);
-    const bool Rebuild=Initial || Detail!=BindingForView.Detailed;
-    BindingForView.Detailed=Detail;
+    const bool FaceDetail=Paired || ClosePlayer==int32(Away);
+    const auto Detail=FaceDetail ? Harbour::KitDetail::CloseUp :
+        !Away && NearKit ? Harbour::KitDetail::Tracking : Harbour::KitDetail::Broadcast;
+    const bool Rebuild=Initial || Detail!=BindingForView.Detail;
+    BindingForView.Detail=Detail;
     const bool Body=Tailored && FitBody(Model,KitMaterial,Pose,Player,Away,Rebuild);
     if (Tailored)
     {
-        if (Detail) Dress(Kit,Model,KitMaterial,Pose,Away,Player.Run,Rebuild,Player.Identity);
-        else Dress(Match,Model,KitMaterial,Pose,Away,Player.Run,Rebuild,Player.Identity);
+        if (Detail==Harbour::KitDetail::CloseUp) Dress(Kit,Model,KitMaterial,Pose,Away,Player,Rebuild);
+        else if (Detail==Harbour::KitDetail::Tracking) Dress(RailKit,Model,KitMaterial,Pose,Away,Player,Rebuild);
+        else Dress(Match,Model,KitMaterial,Pose,Away,Player,Rebuild);
     }
-    if (Head) Expression.Animate(Head,Pose,Tailored ? (Detail ? Kit.Collar : Match.Collar) : Pose.joint[2],Detail,Evening);
+    if (Head)
+    {
+        const auto Collar = !Tailored ? Pose.joint[2] :
+            FaceDetail ? Kit.Collar : Detail==Harbour::KitDetail::Tracking ? RailKit.Collar : Match.Collar;
+        Expression.Animate(Head,Pose,Collar,FaceDetail,Evening);
+    }
     auto& Parts=PlayerParts[Away?1:0];
     if (Initial)
     {

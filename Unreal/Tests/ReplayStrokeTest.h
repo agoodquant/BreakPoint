@@ -59,7 +59,10 @@ void CheckMatchPaths(const Rig& rig)
         else Check(at.Note.Lead>=0 && path.TurnTarget>.1f,"review keeps setup at contact");
         ++impacts;
         k={};k.FrameStep=-6;s.Update(k,0);
-        Check(path.Seconds()==-6*Session::Step,"frame steps preserve the time relative to impact");
+        // The playhead is integral. The float conversion of six steps can
+        // differ by one ULP from constant-folding the whole 50 ms interval.
+        Check(path.Now==path.Impact()-6 && std::abs(path.Seconds()+.05f)<1.e-8f,
+              "frame steps preserve the time relative to impact");
         k={};k.FrameStep=6;s.Update(k,0);
         k={};k.NextHit=true;s.Update(k,0);
     }

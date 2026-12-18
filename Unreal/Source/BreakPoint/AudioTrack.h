@@ -11,16 +11,20 @@ class AudioTrack
     MatchMix Bus;
     std::vector<float> stereo;
     int events=0;
+    int lastStrike=-1;
     static int Index(int tick) {return int((int64_t(tick)*SampleRate+60)/120);}
 public:
     bool LoadContacts(const uint8_t* pcm,size_t bytes) {return Samples.LoadContacts(pcm,bytes);}
     bool LoadStands(const uint8_t* pcm,size_t bytes) { return Samples.LoadStands(pcm,bytes); }
     int CuesRecorded() const {return events;}
+    int LastStrike() const {return lastStrike;}
     void Tick(int tick,const Session& match,const Controls& input,const Cues& cues)
     {
         Bus.Update(match,input,cues,Session::Step,[&](MatchMix::Cue sound)
         {
             ++events;
+            if (cues.Contact && sound.Type<=Effect::Touch && sound.Gain>0)
+                lastStrike=match.Game.Hits;
             const auto data=Samples.StereoFor(sound);
             const int count=int(data.size())/2;
             const int offset=Index(tick);

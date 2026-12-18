@@ -9,8 +9,18 @@ struct ArmGuide
 {
     Vec Reach{},Hinge{},Palm{},Index{},Grip{},Face{};
     Vec Knuckles{},Thumb{};
+    Vec Travel{},Sweep{};
 
     bool Tracked() const {return Reach.Dot(Reach)>.99f;}
+
+    void Record(const ArmGuide& next)
+    {
+        const bool valid=Tracked();
+        const Vec shift=next.Grip-Grip;
+        const Vec turn=next.Index-Index;
+        *this=next;
+        if (valid) {Travel=shift;Sweep=turn;}
+    }
 
     static ArmGuide Blend(const ArmGuide& a,const ArmGuide& b,float weight)
     {
@@ -24,6 +34,22 @@ struct ArmGuide
         return {reach,(hinge-reach*reach.Dot(hinge)).Unit(),
                 palm,(side-palm*palm.Dot(side)).Unit(),Mix(a.Grip,b.Grip,weight),Mix(a.Face,b.Face,weight).Unit(),
                 knuckles,(thumb-knuckles*knuckles.Dot(thumb)).Unit()};
+    }
+};
+
+// Snapshot the grip on the press. A player caught at the hip can only
+// move the strings directly out to the ball, without first lifting them
+// into the usual volley position.
+struct BlockStart
+{
+    Vec Grip{},Shaft{};
+    float Set{};
+
+    void Capture(const ArmGuide& hand,float ready)
+    {
+        Grip=hand.Grip;
+        Shaft=hand.Index;
+        Set=hand.Tracked() ? ready : 0.f;
     }
 };
 }

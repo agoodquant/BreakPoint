@@ -45,14 +45,20 @@ to the centre of the grip. These describe the two game characters.
 
 | Time relative to impact | Vale shoulder angle | Vale reach | Dossou shoulder angle | Dossou reach |
 | --- | ---: | ---: | ---: | ---: |
-| 200 ms before | 98° | 50 cm | 84° | 53 cm |
-| 100 ms before | 89° | 58 cm | 68° | 34 cm |
+| 200 ms before | 98° | 52 cm | 84° | 54 cm |
+| 100 ms before | 89° | 58 cm | 68° | 40 cm |
 | Contact | 53° | 65 cm | 9° | 54 cm |
-| 100 ms after | 18° | 63 cm | 54° | 58 cm |
+| 100 ms after | 18° | 63 cm | 55° | 57 cm |
 
 For the exact measurements, run `Tests/Run.cmd` and open
 `Saved/MatchTests/Technique.csv`. Filter by player and stroke 2. Tick zero
 is contact. Each tick spans 1/120 second. The file stores signed angles.
+
+Watch Dossou from the side as you advance through the last 100 ms.
+Both hands pass in front of the shirt. On a short ball he can push
+through the front leg and leave the court briefly. A low ball driven
+straight at his forehand calls for a shorter swing with the racket head
+below the hand.
 
 ## Try the serve and the return
 
@@ -62,8 +68,11 @@ racket behind the shoulder. The elbow leads the hand. Move forward and
 watch the racket come up in a single arc as the legs extend.
 On the kick serve the racket travels more sharply across and up through
 contact. In a match, move along the baseline with **A** and **D** before
-starting the toss. Hold **H**, **J**, **I** or **J + L** and release in the
-green zone.
+starting the toss. Press **B** to settle with a bounce. Hold **H**, **J**,
+**I** or **J + L** and release in the green zone. Step through a serve
+from the side to see the tossing elbow fold in toward the ribs. As the
+racket swings across, the free arm moves back and the rear leg lifts.
+Watch how the lead knee flexes on landing.
 
 Try three flat serves from the same spot in **Practice**. Release early,
 then in the green band, then keep the button down. The wrist position at

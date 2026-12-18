@@ -1,5 +1,53 @@
 #pragma once
 
+void CheckCourtsideMotion()
+{
+    float lensSpeed=0,drift=0,arcError=0,frozen=0;
+    int frames=0;
+    for (int rate:{30,60,144})
+    for (int subject:{0,1})
+    {
+        CourtsideRig rail;
+        auto p=Player::Select(subject ? 1 : 0);
+        const float end=subject ? 1.f : -1.f;
+        const float dt=1.f/rate;
+        p.X=0;p.Z=end*11.8f;
+        auto last=rail.Update(p,subject,true,0,0,true);
+        for (int f=1;f<=8*rate;++f)
+        {
+            const float t=f*dt;
+            // Accelerate out of the service landing, turn twice and
+            // come forward. Both sides of the court use the same lens.
+            p.X=4.74f*std::sin(1.48f*t);
+            p.VelocityX=4.74f*1.48f*std::cos(1.48f*t);
+            p.Z=end*(7.7f+4.1f*std::cos(.842f*t));
+            p.VelocityZ=-end*4.1f*.842f*std::sin(.842f*t);
+            const auto lens=rail.Update(p,subject,t<.6f,t>=4.35f && t<5.1f ? 1.f : 0.f,dt,false);
+            const Vec ray=lens.Focus-lens.Eye;
+            const float gap=std::hypot(lens.Focus.x-p.X,lens.Focus.z-p.Z+end*.24f);
+            drift=std::max(drift,gap);
+            lensSpeed=std::max(lensSpeed,std::abs(lens.Fov-last.Fov)*rate);
+            arcError=std::max(arcError,std::abs(std::hypot(ray.x,ray.z)-7.65f));
+            if (f==rate*2/3)
+            {
+                const auto still=rail.Update(p,subject,false,0,0,false);
+                frozen=std::max(frozen,(still.Eye-lens.Eye).Length()+
+                    (still.Focus-lens.Focus).Length()+std::abs(still.Fov-lens.Fov));
+            }
+            if (f==rate*2) Check(rail.ServiceFrame()<.001f,"finish the zoom after the return");
+            last=lens;
+            ++frames;
+        }
+        const auto seek=rail.Update(p,subject,true,0,dt,true);
+        const auto exact=CourtsideLens::Follow(p,subject,true,0);
+        Check((seek.Eye-exact.Eye).Length()<.0001f && seek.Fov==exact.Fov,"a replay seek resets both springs");
+    }
+    std::printf("Courtside %d frames, peak %.2f deg/s, lag %.3f m, arc error %.3f mm, freeze %.6f\n",
+                frames,lensSpeed,drift,1000*arcError,frozen);
+    Check(lensSpeed<48 && drift<.19f && arcError<.0001f && frozen==0,
+          "a courtside replay holds its framing across service, changes of direction and pause");
+}
+
 // Exercise all three mounts from a short ball to the deepest legal run.
 // Reproject the court and the nearest spectator row at the game's 16:9
 // reference aspect ratio so a clear lens also needs a clear line of sight.
@@ -51,12 +99,21 @@ void CheckBaselineLenses()
     Controls start;
     start.Accept=true;
     play.Update(start,0.f);
-    for (int i=1;i<=3;++i)
+    for (int i=1;i<=BaselineLens::Count;++i)
     {
         Controls change;
         change.Camera=true;
         play.Update(change,Session::Step);
-        Check(play.Camera==i%3 && play.ReplaySeek,"changing broadcast mounts makes a camera cut");
+        Check(play.Camera==i%BaselineLens::Count && play.ReplaySeek,"changing broadcast mounts makes a camera cut");
     }
+    Controls quick;
+    quick.Camera=quick.Track=true;
+    play.Update(quick,Session::Step);
+    Check(play.Camera==BaselineLens::Tracking && play.ReplaySeek,"toggle to player tracking");
+    const auto prefs=PlayerRecords::Encode(play,false);
+    bool night=false;
+    play.Update(quick,Session::Step);
+    Check(play.Camera==0,"quick return to main");
+    Check(PlayerRecords::Decode(play,night,prefs) && play.Camera==BaselineLens::Tracking,"keep tracking preference");
     std::printf("Baseline camera checks passed for %d positions\n",samples);
 }

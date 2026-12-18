@@ -10,13 +10,13 @@ void FHarbourView::Contact(UProceduralMeshComponent* Ground,const Harbour::BallM
                            const Harbour::BallMotion* Partner)
 {
     if (!Ground) return;
-    constexpr int32 Count=16,Layers=4;
+    constexpr int32 Count=16,Layers=4,PrintCount=4*3+2+2;
     const bool Initial=Ground->GetNumSections()==0;
     FClubGeometry& Buffer=GroundShades;
     int32 Index=0;
     if (Initial)
     {
-        Buffer.Points.SetNumUninitialized(8*(Layers*Count+1));
+        Buffer.Points.SetNumUninitialized(PrintCount*(Layers*Count+1));
         Buffer.Colors.SetNumUninitialized(Buffer.Points.Num());
         Buffer.Normals.Init(FVector::UpVector,Buffer.Points.Num());
         Buffer.UV.Init(FVector2D::ZeroVector,Buffer.Points.Num());
@@ -52,14 +52,23 @@ void FHarbourView::Contact(UProceduralMeshComponent* Ground,const Harbour::BallM
         FVector Center=FVector::ZeroVector;
         for (int32 F:{0,1})
         {
-            FVector Foot=Soles[2*I+F];
-            FVector Along=Toes[2*I+F];
-            double Lift=FMath::Max(Foot.Z-8.5,0.);
-            double Span=1.+Lift*.035;
-            Center+=Foot*.5;
-            Total+=Lift;
-            Soft(Foot+Along*6.1,Along*(Span*18.8),FVector(-Along.Y,Along.X,0.)*(Span*8.74),
-                 .73*FMath::Exp(-.19*Lift));
+            const auto& Patch=Prints[2*I+F];
+            const FVector Along=Patch.Along;
+            const FVector Across(-Along.Y,Along.X,0.);
+            Center+=(Patch.Heel+Patch.Tip)*.25;
+            Total+=FMath::Min3(Patch.Heel.Z,Patch.Pad.Z,Patch.Tip.Z);
+            // Separate the three contact areas. A lifted heel loses its
+            // shadow first, while the forefoot remains planted on a push.
+            auto Tread=[&](FVector P,double Length,double Width,double Strength)
+            {
+                const double Height=FMath::Max(0.,P.Z-.1);
+                const double Spread=Patch.Scale*(1.+Height*.073);
+                Soft(P,Along*(Length*Spread),Across*(Width*Spread),
+                     Strength*FMath::Exp(-Height*.236));
+            };
+            Tread(Patch.Heel,10.8,7.16,.71);
+            Tread(Patch.Pad,12.9,8.89,.63);
+            Tread(Patch.Tip,7.86,7.93,.48);
         }
         Soft(Center,{60.,0.,0.},{0.,53.,0.},.25*FMath::Exp(-.024*Total));
     }

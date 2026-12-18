@@ -13,6 +13,7 @@
 #include "GripClearance.h"
 #include "ForehandDrive.h"
 #include "BackhandDrive.h"
+#include "WalkPose.h"
 
 namespace Harbour
 {
@@ -85,6 +86,54 @@ struct Pose
     }
 
     void Sample(const Rig& rig,const Player& p,bool advance=false)
+    {
+        if (p.Gather>0)
+        {
+            TakePosition(rig,p,advance);
+            return;
+        }
+        if (p.WalkYaw!=0) SampleAction(rig,WalkPose::Local(p),advance);
+        else SampleAction(rig,p,advance);
+    }
+
+    void TakePosition(const Rig& rig,const Player& p,bool advance)
+    {
+        // The shot and the walk have finished. Solve the same idle poses
+        // used by the point and serve so both ends match to the frame.
+        Player idle=Player::Select(p.Identity);
+        idle.X=p.X;
+        idle.Z=p.Z;
+        Player waiting=idle;
+        waiting.RestTime=p.RestTime;
+        waiting.Reaction=p.Reaction;
+        waiting.Stride=p.Stride;
+        idle.ServingStance=p.ToServe;
+        idle.Alert=p.ToServe ? 0.f : 1.f;
+        Pose a,b;
+        a.SampleAction(rig,waiting,false);
+        b.SampleAction(rig,idle,false);
+        const float t=Ease(.05f,.962f,p.Gather);
+        for (int i=0;i<18;++i) joint[i]=Mix(a.joint[i],b.joint[i],t);
+        for (int i:{0,1,2,3,12,15,16}) bone[i]=WalkPose::Orient(a.bone[i],b.bone[i],t);
+        for (int side:{-1,1})
+        {
+            const int leg=side<0 ? 4 : 7,foot=leg+2;
+            joint[leg]=joint[0]+bone[0].right*(.095f*side);
+            WalkPose::PositionShoe(p,side,advance,a.joint[foot],a.bone[foot],b.joint[foot],b.bone[foot],
+                                   joint[foot],bone[foot]);
+            StrikeZone::Support(joint[leg],joint[foot]);
+            Limb(leg,.44f,joint[leg+1]-(joint[leg]+joint[foot])*.5f);
+            const int arm=side<0 ? 10 : 13;
+            const int which=int(side>0);
+            joint[arm]=joint[1]+bone[1].Apply({side*.205f,.25f,0});
+            const Vec pole=WalkPose::Pole(bone[1],side,joint[arm+2]-joint[arm],
+                                           a.ElbowAxis[which],b.ElbowAxis[which],t);
+            Limb(arm,side<0 ? .32f : .325f,pole);
+        }
+        joint[16]=joint[15];
+    }
+
+    void SampleAction(const Rig& rig,const Player& p,bool advance)
     {
         float t=std::clamp(p.MotionTime,-1.f,1.f);
         // Ease the entire skeleton out of running and back into it. Keep

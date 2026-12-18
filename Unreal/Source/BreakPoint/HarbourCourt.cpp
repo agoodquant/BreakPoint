@@ -322,7 +322,8 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
 {
     // During a comparison the visiting slot shares the near baseline.
     const bool Far=Away && !Paired;
-    Model->SetWorldLocationAndRotation(FVector(Player.Z*100,Player.X*100,0),FRotator(0,Far?180:0,0));
+    const float Facing=(Far?180.f:0.f)+Player.Hand*FMath::RadiansToDegrees(Player.WalkYaw);
+    Model->SetWorldLocationAndRotation(FVector(Player.Z*100,Player.X*100,0),FRotator(0,Facing,0));
     const float Scale=Player.Scale();
     const float Side=float(Player.Hand);
     Model->SetWorldScale3D(FVector(Scale,Scale*Side,Scale));

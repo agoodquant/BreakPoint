@@ -17,6 +17,7 @@ struct RecoveryPose
         Time=p.RestTime;
         if (Time<=0) return;
         Rest=Ease(.23f,.77f,Time)*(1-Ease(1.9f,5.f,std::hypot(p.VelocityX,p.VelocityZ)));
+        if (p.Gather>0) Rest*=1-Ease(0,1,p.Gather);
         if (p.Motion>=0) Rest*=Ease(.61f,1.f,p.MotionTime);
         // Keep a winning fist close on the first step. A small turn
         // to the box follows the pull, then the arm falls on the walk.

@@ -20,12 +20,12 @@ struct FootPlant
         for (int i:{0,1})
         {
             const int foot=i?9:6;
-            const Vec next=origin+j[foot];
+            const Vec next=origin+(p.WalkYaw!=0 ? Frame::Torso(p.WalkYaw).Apply(j[foot]) : j[foot]);
             const Vec travel=p.Sole[i].y>.001f ? next-p.Sole[i] : Vec{};
             p.Sole[i]=next;
             const auto& r=bone[foot];
             const float pitch=ShoeRoll::Pitch(r);
-            p.Steps.Shoe[i]={std::atan2(-r.right.z,r.right.x),pitch,travel,
+            p.Steps.Shoe[i]={std::atan2(-r.right.z,r.right.x)+p.WalkYaw,pitch,travel,
                               std::max(0.f,next.y-ShoeRoll(pitch).Support(r))};
         }
     }

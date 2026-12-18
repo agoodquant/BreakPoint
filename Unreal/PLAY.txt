@@ -25,7 +25,9 @@ MATCH TV
   F7 in rally or auto replay  Play the next point, or cancel that request
   Keep control through lets and second serves. After one point the CPU
   takes over. Use F7 again to play another. Esc twice returns to setup.
-  F5 hides the panels. Q follows the near player. For continuous play,
+  Between points both players walk back to position. Press Space or click
+  Next serve to skip the walk. This keeps any point you reserved with F7.
+  F5 hides the panels. Q follows the near player. For a continuous view,
   turn off Auto Replays in F2. Use Enter from setup for a normal match.
 
 WATCH POINTS

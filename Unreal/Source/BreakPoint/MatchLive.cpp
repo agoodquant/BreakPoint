@@ -245,6 +245,7 @@ void FMatchCanvas::JoinPoint()
 void FMatchCanvas::PlayControls()
 {
     JoinPoint();
+    if (Play.Walking()) Button(Action::Accept,TEXT("Space    Next serve"),11);
     Button(Action::Stats,TEXT("Tab   Stats"),10);
     Button(Action::Replay,TEXT("R    Replay"),10);
     const TCHAR* Cameras[]={TEXT("C    Main"),TEXT("C    Low"),TEXT("C    High"),TEXT("C    Track")};
@@ -258,6 +259,7 @@ void FMatchCanvas::PlayControls()
     }
     else if (G.State==Phase::Point)
     {
+        if (Play.Walking() && G.Clock>=2.1f) return;
         if (G.InPractice()) Banner(GradeText(G));
         else
         {

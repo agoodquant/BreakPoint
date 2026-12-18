@@ -636,6 +636,8 @@ void CheckMotion()
     CheckRecovery(rig);
     CheckWalkToServe(rig);
     CheckMatchTV(rig);
+    CheckTVWalk(rig);
+    CheckTVSkip();
     CheckTVTiming();
     CheckPostPointHands(rig);
     CheckFieldAudio();

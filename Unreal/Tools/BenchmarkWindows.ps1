@@ -4,7 +4,7 @@
 param(
     [Parameter(Mandatory)][string]$GameDirectory,
     [string]$ResultFolder=(Join-Path $PSScriptRoot '..\Saved\Benchmarks'),
-    [ValidateSet(32,36,39)][int]$Clip=32,
+    [ValidateSet(32,36,39,44)][int]$Clip=32,
     [ValidateRange(640,4096)][int]$Width=1920,
     [ValidateRange(360,2160)][int]$Height=1080,
     [ValidateSet('Performance','Balanced','Native')][string]$Quality='Balanced',
@@ -15,6 +15,10 @@ param(
     [switch]$TransitionOnly
 )
 $ErrorActionPreference='Stop'
+if ($Clip -eq 44) {
+    if ($TransitionOnly) {throw 'Match TV measures both points including the handoff.'}
+    $NextPoint=[switch]::Present
+}
 if ($NextPoint -and $TransitionOnly) {throw 'Choose two full points or just the walk between them.'}
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
 $Bin=Join-Path $GameDirectory 'BreakPoint\Binaries\Win64'

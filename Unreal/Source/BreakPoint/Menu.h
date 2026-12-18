@@ -323,7 +323,10 @@ public:
             !play.Game.Computer(play.Game.Server) && !play.Game.Players[play.Game.Server].Routine.Active())
             put(Action::Bounce,{252,H-126,144,32});
         if (play.TV.CanSwitch(play.Game) && (play.PlayBar() || play.PointerBar))
+        {
             put(Action::Broadcast,{W-243,play.Options[Preferences::Counter] ? 145.f : 115.f,209,43});
+            if (play.Walking()) put(Action::Accept,{W-243,play.Options[Preferences::Counter] ? 196.f : 166.f,209,43});
+        }
         if (!play.PlayBar()) return;
         const float x=W-463,y=H-72;
         put(Action::Stats,{x-(play.History.Available()?212:106),y,104,42});

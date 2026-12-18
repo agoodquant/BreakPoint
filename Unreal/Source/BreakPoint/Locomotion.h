@@ -47,7 +47,9 @@ struct Locomotion
         // Turn through neutral when a crossover becomes a backpedal.
         // An instantaneous sign change sends both feet through each other.
         runYaw*=1.f-2.f*Ease(.148f,.708f,-Direction.z);
-        Heading=runYaw*(.31f+.77f*Sprint);
+        // On the walk back the entire athlete already faces the path.
+        // Applying the running crossover here turns the knee twice.
+        Heading=p.Walking ? 0.f : runYaw*(.31f+.77f*Sprint);
         if (p.Pivot!=0)
         {
             // A long retreat uses crossover steps, with the hips leading
@@ -58,6 +60,11 @@ struct Locomotion
         const float swing=std::sin(2*Pi*(p.Stride-.07f));
         HipYaw=Heading+.17f*swing;
         ChestYaw=Heading*.78f-.215f*swing;
+        if (p.Walking)
+        {
+            HipYaw=.129f*swing;
+            ChestYaw=-.116f*swing;
+        }
         if (p.ServingStance) HipYaw=ChestYaw=Heading=0;
         Lateral=Frame::Torso(Heading).right;
         // Vary step length with the athlete and keep both phases half a
@@ -73,7 +80,7 @@ struct Locomotion
         // Taking the difference of the two contact flags drives the hip
         // sideways and back up in a single tick on a crossover.
         Support=std::cos(2*Pi*(p.Stride-stance*.5f+.023f));
-        const float separation=.244f-.134f*Sprint-.05f*lateralStep;
+        const float separation=p.Walking ? .111f+.046f*lateralStep : .244f-.134f*Sprint-.05f*lateralStep;
         auto foot=[&](int side)
         {
             const float phi=std::fmod(p.Stride+(side<0?.5f:0.f),1.f);
@@ -93,13 +100,13 @@ struct Locomotion
                 lift=(.12f+.253f*Sprint)*height;
                 pitch=air*air*(1-u)*(.18f+.77f*Sprint)-.21f*Ease(.49f,.77f,u)*(1-Ease(.8f,1,u));
             }
-            float stanceDepth=.067f*(1-Sprint);
+            float stanceDepth=p.Walking ? .015f : .067f*(1-Sprint);
             Vec centre=Lateral*(side*separation)+Direction*along;
             centre.z-=side*stanceDepth;
             // The toe rolls over the metatarsal on departure. Keep the
             // outsole clear of the surface, including a slightly raised toe.
             centre.y=.085f+std::max(lift,std::max(.198f*pitch,-.074f*pitch));
-            float toe=Heading+side*(.221f-.165f*Sprint);
+            float toe=Heading+side*(p.Walking ? .138f : .221f-.165f*Sprint);
             return Step{centre,toe,pitch};
         };
         Left=foot(-1);

@@ -186,15 +186,15 @@ void AHarbourGameMode::RunTVTest(int32 Frame)
     const int32 Stage=Frame/Hold;
     const auto& Game=Tennis.Game;
     const auto& Viewer=Tennis.TV;
-    const auto Click=[&]
+    const auto Click=[&](Harbour::MenuAction Which=Harbour::MenuAction::Broadcast)
     {
         const Harbour::MenuLayout UI(Tennis,1280,720);
-        const auto Rect=UI[Harbour::MenuAction::Broadcast];
+        const auto Rect=UI[Which];
         if (Rect.W<=0) return false;
         const auto Hit=UI.HitTest((Rect.X+Rect.W*.5f)*UI.Scale,(Rect.Y+Rect.H*.5f)*UI.Scale);
         Harbour::Controls Keys;
         Hit.Apply(Keys,Tennis.Setup,true);
-        if (!Keys.Broadcast) return false;
+        if (Hit.Action!=Which || (!Keys.Broadcast && !Keys.Accept)) return false;
         Tennis.Update(Keys,0);
         return true;
     };
@@ -227,18 +227,37 @@ void AHarbourGameMode::RunTVTest(int32 Frame)
             Good=Click() && Viewer.Queued() && Advance([&] {return Game.Hits>=3;}) && Game.AutoNear;
             break;
         case 4:
-            Good=Advance([&] {return Viewer.Playing();}) && Viewer.AtLine(Game) && Game.Server==1 && !Game.AutoNear;
+            Good=Advance([&] {return Tennis.Walking() && Game.Clock>2.24f;}) &&
+                Viewer.Queued() && Game.Players[0].Walking;
             break;
         case 5:
-            Good=Advance([&] {return Game.State==Phase::InPlay && Game.Hits>=2;}) && Viewer.Playing();
+            Good=Advance([&] {return Game.Players[0].Gather>.62f;}) && Tennis.Walking();
             break;
         case 6:
+            Good=Advance([&] {return Viewer.Playing();}) && Viewer.AtLine(Game) && Game.Server==1 &&
+                !Game.AutoNear && !Tennis.ReplaySeek;
+            break;
+        case 7:
+            Good=Advance([&] {return Game.State==Phase::InPlay && Game.Hits>=2;}) && Viewer.Playing();
+            break;
+        case 8:
             Good=Advance([&] {return Game.State==Phase::Point && Game.Clock>.30f;}) &&
                 Game.Points[0]+Game.Points[1]==2 && Game.AutoNear && !Viewer.Queued() && !Viewer.Playing();
+            break;
+        case 9:
+            Good=Click() && Viewer.Queued() && Click(Harbour::MenuAction::Accept) &&
+                Advance([&] {return Viewer.Playing();}) && Tennis.ReplaySeek && Viewer.AtLine(Game);
+            break;
+        case 10:
+            Tennis.AutoReplays=true;
+            Tennis.Options.Values[Harbour::Preferences::Highlights]=2;
+            Good=Click() && Game.AutoNear && Advance([&] {return Tennis.Highlight.Active();}) &&
+                Click() && Viewer.Queued() && Tennis.Highlight.Active();
             break;
         default:
             Harbour::Controls Exit;
             Exit.Back=true;
+            if (Tennis.Highlight.Active()) Tennis.Update(Exit,0);
             Tennis.Update(Exit,0);
             Tennis.Update(Exit,0);
             Good=Tennis.Lobby && !Viewer.Active() && !Game.AutoNear;

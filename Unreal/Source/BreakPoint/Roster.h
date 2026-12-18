@@ -84,6 +84,8 @@ struct Player
     float Shortfall{}; // visible space between hoop and a missed wide ball
     float ServeBias{}; // signed release error shared by the grip and the ball
     float RestTime{},Reaction{},Effort{};
+    float WalkYaw{},Gather{};
+    bool ToServe{},Walking{};
     float HighPose{},VolleyPose{};
     float Alert{},SplitClock=.5f,SplitAge=.5f,Pivot{},ReturnLoad{};
     Stroke Swing=Stroke::Drive;
@@ -119,6 +121,7 @@ struct Player
         // toward the service box. A running stride here would spread the
         // feet enough to yank the hips down just before the toss.
         if (ServingStance) return 2*(.347f+.093f*std::min(2.8f,pace))*Scale();
+        if (Walking) return 2*(.485f+.111f*std::min(3.f,pace))*Scale();
         const float step=.53f+.149f*std::min(8.8f,pace);
         return 2*step*Scale()*(Footwork==1?.934f:Footwork==2?1.025f:1.f);
     }

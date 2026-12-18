@@ -112,6 +112,7 @@ public:
     Settings Setup;
     MatchTV TV;
     bool CanBroadcast() const {return Setup.ModeSelected()==Event::Exhibition;}
+    bool Walking() const {return TV.Active() && Game.State==Phase::Point && !History.Active();}
     PlayerSelection Selection;
     StrokeStudio Studio,Partner;
     PointView Viewing;
@@ -249,6 +250,7 @@ public:
             Lobby || Viewing.Active() || Studio.Active() || History.Active() || Highlight.Pending() ||
             Game.State!=Phase::Point || Game.InPractice()) return -1;
         if (Game.Clock<(Game.Fault ? .92f : .69f)) return -1;
+        if (Walking() && Game.Clock>=2.1f) return -1;
         return Game.Fault ? 1-Game.LastWinner : Game.LastWinner;
     }
     int CameraPlayer() const
@@ -597,6 +599,11 @@ public:
             swallowStroke=true;
         }
         if (Paused) return cues;
+        if (keys.Accept && Walking())
+        {
+            Game.ReturnWalk.Skip=true;
+            Highlight.Dismiss();
+        }
         if (keys.Panels && Game.State!=Phase::Finished) CourtOnly=!CourtOnly;
         if (!keys.Any() && !keys.Second.Any()) swallowStroke=false;
         if (keys.NextBounce && !Game.Computer(Game.Server) && !keys.Any() && !keys.Second.Any())
@@ -622,15 +629,16 @@ public:
                 Game.SecondPressed=keys.Second.Held(Game,1) && !swallowStroke;
             }
             const bool cord=Game.Cord;
+            const bool continuous=previous==Phase::Point && TV.Active() && !Game.ReturnWalk.Skip;
             Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !swallowStroke,keys.Select(Game));
             TV.Step(Game,previous);
             // A button held while watching must not start the toss
             // on the first tick of a point the viewer asked to play.
             if (previous==Phase::Point && Game.State==Phase::Ready && TV.Playing())
                 swallowStroke=keys.Any();
-            // A new service position is a camera cut, even on the same
-            // mount. Latch it through the rest of this display frame.
-            if (Game.State==Phase::Ready && (previous==Phase::Point || previous==Phase::Retry))
+            // In TV the players can arrive in the next service stance
+            // without a cut. A skip still needs to reset the camera.
+            if (!continuous && Game.State==Phase::Ready && (previous==Phase::Point || previous==Phase::Retry))
                 ReplaySeek=true;
             if (MotionRig)
                 for (auto& player:Game.Players) BodyPose::Record(*MotionRig,player);

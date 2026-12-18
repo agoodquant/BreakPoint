@@ -70,6 +70,10 @@ struct Moment
             p.VolleyPose=mix(p.VolleyPose,next.VolleyPose);
             p.Effort=mix(p.Effort,next.Effort);
             p.RestTime=mix(p.RestTime,next.RestTime);
+            p.WalkYaw=mix(p.WalkYaw,next.WalkYaw);
+            p.Gather=mix(p.Gather,next.Gather);
+            p.ToServe=next.ToServe;
+            p.Walking=next.Walking;
             p.Stride=std::fmod(mix(p.Stride,next.Stride+float(next.Stride+.5f<p.Stride)),1.f);
             if (p.Motion>=0 && p.Motion==next.Motion)
             {

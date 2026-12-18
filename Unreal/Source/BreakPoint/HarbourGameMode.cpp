@@ -82,6 +82,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     K.Second.Slice=Down(EKeys::Five) || Down(EKeys::NumPadFive);
     K.Accept=Tap(EKeys::Enter) || (Menu && Tap(EKeys::Gamepad_FaceButton_Bottom));
     K.Accept|=(Play.Introducing() || Play.Highlight.Active()) && Tap(EKeys::SpaceBar);
+    K.Accept|=Play.Walking() && !Menu && (Tap(EKeys::SpaceBar) || Tap(EKeys::Gamepad_FaceButton_Bottom));
     K.Back=Tap(EKeys::Escape) || Tap(EKeys::BackSpace) || (Menu && Tap(EKeys::Gamepad_FaceButton_Right));
     K.Pause=Tap(EKeys::P) || Tap(EKeys::Gamepad_Special_Right);
     K.Review=Tap(EKeys::R) || Tap(EKeys::Gamepad_Special_Left);

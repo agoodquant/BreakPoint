@@ -51,8 +51,11 @@ plays the next one. Compare where you split, when you start the turn and
 how far you get back towards the centre before the next shot.
 
 For a continuous view, turn off **Auto Replays** in **F2** and hide the
-panels with **F5**. Try **Q** for the moving camera, then **Q** again to
-see how the players use the whole court. Press **Esc** twice to leave.
+panels with **F5**. Watch how the player coming back from the net turns
+to face the baseline, then takes a couple of short steps to get set.
+**Space** skips the walk and keeps your place in the next point.
+Try **Q** for the moving camera, then **Q** again to see how the players
+use the whole court. Press **Esc** twice to leave.
 
 ## Four moments to inspect
 

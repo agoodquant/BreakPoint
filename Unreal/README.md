@@ -89,8 +89,13 @@ as soon as the point ends. Rematches stay in Match TV. The results leave
 your saved record and cup untouched. Press **Esc** twice to leave a live
 match or once at the result screen.
 
+Players walk to their next positions, turning from the net and setting
+one foot at a time. Press **Space** or click **Next serve** to skip the
+walk. A point reserved with **F7** stays reserved. During a slow replay
+**Space** skips just the replay. Regular matches retain the quick reset.
+
 Try **F5** to clear the screen and **Q** to follow the near player.
-For uninterrupted play turn off **Auto Replays** in **F2**.
+To keep the same camera on the walk, turn off **Auto Replays** in **F2**.
 Capture number **44** in `Tools/CaptureWindows.ps1` follows a live
 first rally, the request to play and the return to TV after the next point.
 
@@ -315,6 +320,10 @@ directory. The test runs have their own profiles.
   or grass. Add `-NextPoint` to measure two consecutive points with the
   score change, replay, walk and next serve. Use `-TransitionOnly` instead
   to time just the interval between the call and the next service stance.
+  Use `-Clip 44 -Width 2560 -Height 1440 -Quality Performance -Smoothing FXAA -Limit 30`
+  to test Match TV. It watches the first point, requests the next one,
+  follows both players to the baseline, plays through the return using
+  scripted inputs and checks the handoff to the computer.
   `ByView` separates live play, the end of a point, replays, line calls
   and reactions. In the CSV, `microseconds` covers the whole frame.
   `update_us` measures the simulation and scene update on the game
@@ -335,6 +344,8 @@ directory. The test runs have their own profiles.
   Both sets of comparisons pause at impact. Clips 32 to 41 alternate
   full points with slow replays of reaching shots, attacks and volleys.
   Clips 42 and 43 follow the last two strikes of the long clay rally.
+  Use `-First 44 -Last 44` for the uninterrupted Match TV handoff.
+  Keep this two-point capture separate from the Film Room input.
   To record two consecutive points, choose a fresh recording folder and
   use `-First 32 -Last 32 -Routine -NextPoint`. The second point keeps
   the score and camera direction from the first. Use the resulting

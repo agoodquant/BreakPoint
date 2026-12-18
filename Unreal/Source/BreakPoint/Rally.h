@@ -15,6 +15,7 @@
 #include "ShotJournal.h"
 #include "RallyPulse.h"
 #include "CourtCoverage.h"
+#include "WalkBack.h"
 
 namespace Harbour
 {
@@ -31,6 +32,7 @@ struct Rally : Scoreboard, PracticeSession
     Stroke LastStroke{}, ServeChoice{}, SecondShot{};
     bool Local{}, Fault{}, LateReturn{}, RisingDrive{}, LastVolley{}, LastSmash{};
     bool AutoNear{};
+    WalkBack ReturnWalk;
     bool Computer(int player) const { return player==0 ? AutoNear : !Local; }
     ReturnPlan Incoming;
     bool Playable() const
@@ -112,6 +114,7 @@ struct Rally : Scoreboard, PracticeSession
 
     void ResetPoint()
     {
+        ReturnWalk={};
         Server=InPractice() ? int(Practice!=Exercise::Serve) : ServerForPoint();
         Approached[0]=Approached[1]=SecondServe=DoubleFault=Cord=Let=false;
         Closing[0]=Closing[1]=false;
@@ -142,6 +145,8 @@ struct Rally : Scoreboard, PracticeSession
             p.SwingTime=-10;
             p.Shortfall=0;
             p.Effort=p.RestTime=p.Reaction=p.Pivot=p.ReturnLoad=p.ServeBias=0;
+            p.WalkYaw=p.Gather=0;
+            p.Walking=p.ToServe=false;
             p.SplitClock=p.SplitAge=.5f;
             p.Steps={};
             p.Sole[0]=p.Sole[1]={};
@@ -600,6 +605,12 @@ struct Rally : Scoreboard, PracticeSession
             p.Reaction=retry || InPractice() ? 0.f : i==LastWinner ? response : -disappointed;
             // Carry momentum through the call. The server keeps the chosen
             // baseline position across first and second serves.
+            if (AutoNear && State==Phase::Point && Clock>.57f)
+            {
+                const Position mark=ServiceMark(i,ServerForPoint(),ServiceHalf());
+                ReturnWalk.Advance(p,i,mark.X-p.X,mark.Z-p.Z,Clock,dt);
+                continue;
+            }
             const bool walk=!retry && !InPractice() && Clock>.57f && Clock<1.87f;
             if (walk)
             {
@@ -690,7 +701,7 @@ struct Rally : Scoreboard, PracticeSession
 
         if (State == Phase::Point)
         {
-            if (Clock > (InPractice()?1.29f:2.1f))
+            if (AutoNear ? ReturnWalk.AtLine(Players,ServerForPoint(),Clock,dt) : Clock > (InPractice()?1.29f:2.1f))
                 ResetPoint();
             return;
         }

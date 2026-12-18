@@ -10,9 +10,12 @@ param(
     [ValidateSet('Performance','Balanced','Native')][string]$Quality='Balanced',
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
     [ValidateSet(0,30,45,60,90,120)][int]$Limit=60,
-    [switch]$Tracking
+    [switch]$Tracking,
+    [switch]$NextPoint,
+    [switch]$TransitionOnly
 )
 $ErrorActionPreference='Stop'
+if ($NextPoint -and $TransitionOnly) {throw 'Choose two full points or just the walk between them.'}
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
 $Bin=Join-Path $GameDirectory 'BreakPoint\Binaries\Win64'
 $Program=Get-ChildItem -LiteralPath $Bin -Filter 'BreakPoint*.exe' |
@@ -30,6 +33,8 @@ $Flags=@('-BreakPointVerify','-BreakPointFilm','-BPFrameTimes','-RenderOffscreen
     '-d3d11','-unattended','-nosplash','-NoSound','-NoAnalytics','-NoSteam','-NoScreenMessages',
     ('-UserDir="'+$Destination+'"'),('-AbsLog="'+$Destination+'\Benchmark.log"'))
 if ($Tracking) { $Flags+='-BPTrack' }
+if ($NextPoint) { $Flags+='-BPNextPoint' }
+if ($TransitionOnly) { $Flags+='-BPTransition' }
 $Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
 $Process.WaitForExit()
 if ($Process.ExitCode) {throw "Benchmark exited with code $($Process.ExitCode)"}
@@ -50,22 +55,48 @@ if (($WideRows -and $Saved -le 0) -or (!$WideRows -and $Saved -ne 0)) {
     throw "Unexpected crowd geometry for $Quality"
 }
 $Frame=0
-$Us=@(Import-Csv -LiteralPath $CSV.FullName | ForEach-Object {
+$Samples=@(Import-Csv -LiteralPath $CSV.FullName)
+$Us=@($Samples | ForEach-Object {
     ++$Frame
     if ([int]$_.frame -ne $Frame -or [int]$_.microseconds -le 0) {throw "Invalid sample $Frame"}
+    if ($_.view -notin 'Court','End','Reaction','Call','Replay' -or [int]$_.update_us -le 0) {
+        throw "Missing camera timings on frame $Frame"
+    }
     [int]$_.microseconds
 } | Sort-Object)
 $Count=$Us.Count
-if ($Count -lt 360) {throw 'Point ended too early to benchmark.'}
+if ($Count -lt 120 -or (!$TransitionOnly -and $Count -lt 360)) {throw 'Point ended too early to benchmark.'}
+if ($TransitionOnly -and ($Samples[0].view -ne 'End' -or $Samples[-1].view -ne 'Court' -or
+    [int]$Samples[-1].hit -ne 0)) {throw 'The transition did not return to the service line.'}
+if ($NextPoint) {
+    $Ended=$false
+    $Reset=$false
+    foreach ($Sample in $Samples) {
+        if ($Sample.view -eq 'End') { $Ended=$true }
+        if ($Ended -and $Sample.view -eq 'Court' -and [int]$Sample.hit -eq 0) { $Reset=$true }
+    }
+    if (!$Reset -or $Samples[-1].view -eq 'Court') {throw 'Missing service change or second finish.'}
+}
 $Rate=1e6/($Us | Measure-Object -Average).Average
 if ([math]::Abs($Reported-$Rate) -gt .1) {throw 'Frame timing disagrees with game report.'}
 $Tail=($Us | Select-Object -Last ([int][math]::Ceiling($Count*.01)) | Measure-Object -Average).Average
 [pscustomobject]@{
     Clip=$Clip; Display="$Width x $Height"; Quality=$Quality; Smoothing=$Smoothing; Frames=$Count
-    Limit=$Limit; FewerCrowdTriangles=$Saved
+    Limit=$Limit; FewerCrowdTriangles=$Saved; Points=1+[int]$NextPoint.IsPresent-[int]$TransitionOnly.IsPresent
     AverageFPS=[math]::Round($Rate,1); OnePercentLowFPS=[math]::Round(1e6/$Tail,1)
     MedianMS=[math]::Round($Us[[int][math]::Ceiling($Count*.50)-1]/1000,2)
     P95MS=[math]::Round($Us[[int][math]::Ceiling($Count*.95)-1]/1000,2)
     P99MS=[math]::Round($Us[[int][math]::Ceiling($Count*.99)-1]/1000,2)
     FrameTimes=$CSV.FullName
+    ByView=@($Samples | Group-Object view | ForEach-Object {
+        $Times=@($_.Group | ForEach-Object {[int]$_.microseconds} | Sort-Object)
+        $Work=@($_.Group | ForEach-Object {[int]$_.update_us} | Sort-Object)
+        $P95=[int][math]::Ceiling($Times.Count*.95)-1
+        [pscustomobject]@{
+            View=$_.Name; Frames=$Times.Count
+            FPS=[math]::Round(1e6/($Times | Measure-Object -Average).Average,1)
+            P95MS=[math]::Round($Times[$P95]/1000,2)
+            UpdateP95MS=[math]::Round($Work[$P95]/1000,2)
+        }
+    })
 }

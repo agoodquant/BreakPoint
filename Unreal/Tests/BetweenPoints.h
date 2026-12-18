@@ -72,6 +72,144 @@ void CheckRecovery(const Rig& rig)
     Check(longest<.91f && ankle<.012f && maxDelta<.19f,"anatomical post-point motion");
 }
 
+void CheckWalkToServe(const Rig& rig)
+{
+    // Let the call stand, then follow play through the time the camera
+    // comes back from a winner. Test both halves of the service rotation.
+    int samples=0;
+    for (int id=0;id<TourSize;++id)
+    for (int total:{1,2,3,4})
+    {
+        Rally g;
+        g.FirstServer=id%2;
+        g.Score[0]=total;
+        g.Players[0]=Player::Select(id);
+        g.Players[1]=Player::Select((id+1)%TourSize);
+        g.ResetPoint();
+        const Rally ready=g;
+        g.State=Phase::Point;
+        g.Hits=8;
+        g.LastWinner=total%2;
+        for (auto& p:g.Players)
+        {
+            p.ServingStance=false;
+            p.X=0;
+            p.Stride=.51f;
+        }
+        PlayerFocus focus[2];
+        for (int step=1;step<=192;++step)
+        {
+            g.Step(Dt,0,0,false,Stroke::Drive);
+            for (int side:{0,1})
+            {
+                auto& p=g.Players[side];
+                BodyPose::Record(rig,p);
+                Pose pose;
+                pose.Sample(rig,p);
+                auto& eyes=focus[side];
+                eyes.Track(p,pose,{},false,side==1,false,g.Clock,Dt);
+                if (step!=192) continue;
+                const auto& next=ready.Players[side];
+                Check(p.X*next.X>0 && std::abs(next.X-p.X)<std::abs(next.X),
+                      "the walk approaches the next service position");
+                if (side==g.LastWinner)
+                {
+                    const float height=pose.joint[12].y;
+                    const auto finish=p.Description().Finish;
+                    Check(height>.94f && height<1.69f && eyes.Reaction>.6f,
+                          "carry the reaction through the replay cut");
+                    if (finish==Celebration::Lift) Check(height>1.38f,"lift the fist clear of the shoulder");
+                    if (finish==Celebration::LowPull || finish==Celebration::Nod)
+                        Check(height<1.25f,"keep the low gesture at the waist");
+                    if (finish==Celebration::Turn) Check(eyes.Yaw<-.18f,"turn to the box");
+                }
+                else
+                {
+                    const Vec strings=pose.StringCentre()-pose.joint[3];
+                    Check(pose.StringCentre().y>.95f && eyes.Pitch>.27f &&
+                          eyes.Vergence>.62f && eyes.Orientation().front.Dot(strings.Unit())>.79f,
+                          "lift the strings and follow them with the eyes on a loss");
+                }
+                ++samples;
+            }
+        }
+    }
+    std::printf("Service positions and reactions checked for %d players and calls\n",samples);
+}
+
+void CheckPostPointHands(const Rig& rig)
+{
+    int measured=0,contacts=0,players=0;
+    float wristStep=0,nearest=1;
+    for (int id=0;id<TourSize;++id)
+    {
+        Rally ace;
+        ace.ResetPoint();
+        ace.State=Phase::Point;
+        ace.LastWinner=0;
+        ace.Players[0]=Player::Select(id);
+        ace.Hits=1;
+        ace.Clock=1.12f;
+        ace.Recover(Dt);
+        const RecoveryPose quiet(ace.Players[0]);
+        Check(quiet.Fist==0 && quiet.Nod>.35f,"acknowledge a routine point with a nod");
+        ace.Pulse.Stakes=1;
+        ace.Recover(Dt);
+        Check(RecoveryPose(ace.Players[0]).Fist>.8f,"react to the same serve on match point");
+
+        // Fitted hands are local authoring assets. The timing and
+        // gesture tests above also run on a source-only checkout.
+        const std::string path=std::string("Saved/Players/")+Profile(id).Slot+".skin";
+        std::ifstream stream(LocalFile(path.c_str()),std::ios::binary);
+        if (!stream) continue;
+        std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(stream),{});
+        BodyMesh hand;
+        Check(hand.Load({bytes.data(),bytes.size()}),"load the player's own hand");
+        ++players;
+        for (int side:{0,1})
+        for (int direction:{-1,1})
+        {
+            Rally g;
+            g.Players[side]=Player::Select(id);
+            g.Players[1-side]=Player::Select((id+1)%TourSize);
+            g.ResetPoint();
+            g.State=Phase::Point;
+            g.Hits=6;
+            g.Fault=true;
+            g.LastWinner=1-side;
+            auto& p=g.Players[side];
+            p.ServingStance=false;
+            p.VelocityX=direction*4.7f;
+            Vec last{};
+            int held=0;
+            for (int i=0;i<238;++i)
+            {
+                g.Step(Dt,0,0,false,Stroke::Drive);
+                BodyPose::Record(rig,p);
+                if (p.RestTime<1.f) continue;
+                Pose pose;
+                pose.Sample(rig,p);
+                BodyPose body(pose,p);
+                hand.SettleFingertips(pose,p,body);
+                const Vec wrist=body.Parts[12].Origin;
+                if (last.y>0) wristStep=std::max(wristStep,(wrist-last).Length());
+                last=wrist;
+                const auto rest=RecoveryPose(p);
+                if (rest.Touch<.03f) continue;
+                const float gap=hand.FingerGap(pose,body);
+                nearest=std::min(nearest,gap);
+                ++measured;
+                if (gap<.003f && rest.Touch>.97f) ++held;
+            }
+            Check(held>=10,"fingers settle against the strings during the glance");
+            contacts+=held;
+        }
+    }
+    std::printf("Free hand %d players, %d samples, %d touching, min %.2f mm, max step %.1f mm\n",
+                players,measured,contacts,nearest*1000,wristStep*1000);
+    Check(nearest>-.0001f && wristStep<.045f,"no crossing the strings or jumping on release");
+}
+
 void CheckFieldAudio()
 {
     SampleRack bank;

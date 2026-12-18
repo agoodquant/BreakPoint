@@ -6,6 +6,7 @@
 #include "Menu.h"
 #include "WatchPoints.h"
 #include "CourtsideLens.h"
+#include "ReactionLens.h"
 #include "HarbourGameMode.generated.h"
 
 class ACameraActor;
@@ -120,6 +121,8 @@ private:
     int32 PreviousSubject=INDEX_NONE;
     Harbour::BaselineRig TrackingRig;
     Harbour::CourtsideRig CloseRig;
+    Harbour::ReactionLens ReactionRig;
+    bool bWasReaction=false;
     int32 TestFrame=INDEX_NONE;
     int32 ReplayContacts=0;
     double SampleStart=0,SamplePose=0;

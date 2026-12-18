@@ -13,12 +13,16 @@ param(
     [switch]$Tracking,
     [switch]$CourtOnly,
     [switch]$Routine,
+    [switch]$NextPoint,
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
     [ValidateRange(0,120)][int]$FrameCap=0
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
 if ($First -gt $Last) {throw 'Clip order is reversed.'}
+if ($NextPoint -and ($First -ne $Last -or $First -notin 0,1,2,10,12,14,32,36,39)) {
+    throw 'Choose one full point with the same First and Last to include the following point.'
+}
 $Bin=Join-Path $GameDirectory 'BreakPoint\Binaries\Win64'
 $Program=Get-ChildItem -LiteralPath $Bin -Filter 'BreakPoint*.exe' |
     Sort-Object Name | Select-Object -First 1 -ExpandProperty FullName
@@ -38,6 +42,7 @@ if ($FrameFormat -eq 'bmp') { $Flags+='-BPFilmBmp' }
 if ($Tracking) { $Flags+='-BPTrack' }
 if ($CourtOnly) { $Flags+='-BPCourtOnly' }
 if ($Routine) { $Flags+='-BPRoutine' }
+if ($NextPoint) { $Flags+='-BPNextPoint' }
 if ($Smoothing -eq 'FXAA') { $Flags+='-BPSmooth=0' }
 if ($FrameCap) { $Flags+="-BPFrameCap=$FrameCap" }
 $Other=if ($FrameFormat -eq 'png') { 'bmp' } else { 'png' }

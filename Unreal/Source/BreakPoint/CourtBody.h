@@ -40,6 +40,46 @@ struct BodyMesh
 {
     std::vector<BodyVertex> Vertices;
     std::vector<int32_t> Indices;
+
+    // The wrist is the control point. At a string check the fingertips
+    // are what should meet the racket, and hands differ between players.
+    // Measure travel along the normal, allowing for the curved rim.
+    float FingerGap(const Pose& pose,const BodyPose& body) const
+    {
+        using Hoop=RacketGeometry;
+        const auto& frame=pose.bone[16];
+        const Vec centre=pose.StringCentre();
+        float gap=1.f;
+        for (const auto& v:Vertices)
+        {
+            if (v.Segment!=11 || v.Weight<.99f) continue;
+            const Vec local=Mix(v.PositionB,v.Fist,body.Close[11]);
+            const Vec point=body.Parts[12].Point(local)-centre;
+            const float x=point.Dot(frame.right)/Hoop::HalfWidth;
+            const float y=point.Dot(frame.up)/Hoop::HalfLength;
+            const float edge=Hoop::HalfWidth*(std::sqrt(x*x+y*y)-1);
+            if (edge>Hoop::Rim) continue;
+            const float rim=std::sqrt(std::max(0.f,Hoop::Rim*Hoop::Rim-edge*edge));
+            gap=std::min(gap,-point.Dot(frame.front)-rim);
+        }
+        return gap;
+    }
+
+    void SettleFingertips(const Pose& pose,const Player& player,BodyPose& body) const
+    {
+        if (player.RestTime<=1 || player.Reaction>=0) return;
+        const float touch=RecoveryPose(player).Touch;
+        if (touch<=.39f) return;
+        const float gap=FingerGap(pose,body);
+        // Stop on contact throughout the approach. At full reach,
+        // close the remaining gap without pulling on a passing hand.
+        const float reach=gap<.001f ? 1.f : Ease(.77f,.988f,touch)*(1-Ease(.042f,.08f,gap));
+        const Vec shift=pose.bone[16].front*(std::clamp(gap-.001f,-.032f,.024f)*reach);
+        auto& wrist=body.Parts[12];
+        wrist.Origin=wrist.Origin+shift;
+        body.Parts[11].Segment(pose.joint[11],wrist.Origin,pose.ElbowAxis[0]);
+    }
+
     void FitSleeve(int arm)
     {
         // The reference skeleton can sit several cm away from the

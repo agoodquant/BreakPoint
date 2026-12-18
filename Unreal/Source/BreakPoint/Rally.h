@@ -94,9 +94,22 @@ struct Rally : Scoreboard, PracticeSession
         Clock = 0;
     }
 
+    int ServiceHalf() const
+    {
+        const int total=InPractice() ? CompletedFeeds : Score[0]+Score[1];
+        return total%2==0 ? 1 : -1;
+    }
+
+    struct Position {float X,Z;};
+    static Position ServiceMark(int player,int server,int half)
+    {
+        const float end=player==0 ? 1.f : -1.f;
+        const bool serving=player==server;
+        return {end*half*(serving ? 1.16f : 2.1f),-end*(serving ? 12.21f : 11.6f)};
+    }
+
     void ResetPoint()
     {
-        int total=InPractice() ? CompletedFeeds : Score[0]+Score[1];
         Server=InPractice() ? int(Practice!=Exercise::Serve) : ServerForPoint();
         Approached[0]=Approached[1]=SecondServe=DoubleFault=Cord=Let=false;
         Closing[0]=Closing[1]=false;
@@ -105,7 +118,7 @@ struct Rally : Scoreboard, PracticeSession
         Cover={};
         Brakes[0]=Brakes[1]={};
         PointServer = Server;
-        side = total % 2 == 0 ? 1 : -1;
+        side=ServiceHalf();
         Hits = bounces = 0;
         Grade=Feedback::None;
         SetupLead=LastLead=0;
@@ -120,9 +133,9 @@ struct Rally : Scoreboard, PracticeSession
         for (int i = 0; i < 2; i++)
         {
             Player& p = Players[i];
-            int s = i == 0 ? 1 : -1;
-            p.X = s * side * (i == Server ? 1.16f : 2.1f);
-            p.Z = -s * (i == Server ? 12.21f : 11.6f);
+            const auto mark=ServiceMark(i,Server,side);
+            p.X=mark.X;
+            p.Z=mark.Z;
             p.Motion = -1;
             p.SwingTime=-10;
             p.Shortfall=0;
@@ -573,16 +586,24 @@ struct Rally : Scoreboard, PracticeSession
             auto& p=Players[i];
             p.RestTime=Clock;
             const float response=State==Phase::Finished ? 1.f :
-                Fault ? .18f+.42f*Pulse.Response : Hits==1 ? .81f :
+                Fault ? .18f+.42f*Pulse.Response : Hits==1 ? .46f+.48f*Pulse.Stakes :
                 .462f+std::max(.538f*Pulse.Response,.364f*Ease(2,8,float(Hits)));
-            const float disappointed=.56f+.381f*Pulse.Response;
+            const float disappointed=Fault ? .77f+.217f*Pulse.Response :
+                .27f+.41f*Ease(2,7,float(Hits))+.294f*Pulse.Response;
             p.Reaction=retry || InPractice() ? 0.f : i==LastWinner ? response : -disappointed;
             // Carry momentum through the call. The server keeps the chosen
             // baseline position across first and second serves.
-            const bool walk=!retry && !InPractice() && Clock>.57f && Clock<1.73f;
-            const float mark=i==0 ? -11.72f : 11.72f;
+            const bool walk=!retry && !InPractice() && Clock>.57f && Clock<1.87f;
             if (walk)
-                PlayerMovement::Move(p,-p.X,mark-p.Z,dt,.172f);
+            {
+                // Start walking to the next box as soon as the score is
+                // known. Do not bring both players to rest on the centre
+                // mark before cutting to the opposite side of the line.
+                const Position goal=State==Phase::Point ? ServiceMark(i,ServerForPoint(),ServiceHalf()) :
+                    Position{0.f,i==0 ? -11.72f : 11.72f};
+                const float speed=.193f*Ease(.57f,.78f,Clock)*(1-Ease(1.43f,1.87f,Clock));
+                PlayerMovement::Move(p,goal.X-p.X,goal.Z-p.Z,dt,speed);
+            }
             else
                 PlayerMovement::Stride(p,0,0,dt,false);
         }

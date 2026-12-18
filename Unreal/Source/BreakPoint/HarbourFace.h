@@ -35,13 +35,18 @@ struct FHarbourExpression
     TArray<FBrowPoint> BrowRoots;
     TArray<FVector> BrowVertices;
     void AttachHair(UProceduralMeshComponent* Head,int32 Section);
-    // Keep the original index space for the facial controls and hair
-    // roots. Only upload the small collar section in a wide shot.
-    int32 NeckSection=INDEX_NONE;
-    TArray<int32> NeckIndices;
-    TArray<FVector> Nape,NapeNormals;
-    void BindNeck(UProceduralMeshComponent* Head,TConstArrayView<float> Weights);
-    void UpdateNeck(UProceduralMeshComponent* Head);
+    // Each patch takes whole triangles with their original UVs and
+    // pigment. The rig and hair roots retain the original index space.
+    struct FSkinPatch
+    {
+        int32 Section=INDEX_NONE;
+        TArray<int32> Indices;
+        TArray<FVector> Points,Directions;
+        void Bind(UProceduralMeshComponent* Head,int32 Source,TConstArrayView<float> Weights,bool RotateNormals);
+        void Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals);
+    };
+    FSkinPatch Collar,Features;
+    void FinishSkin(UProceduralMeshComponent* Head);
     void Bind(UProceduralMeshComponent* Head,int32 Face,int32 Left,int32 Right,
               TConstArrayView<float> NeckWeights);
     void Animate(UProceduralMeshComponent* Head,const Harbour::Pose& Pose,Harbour::Vec NeckAnchor,bool Close,bool Evening);

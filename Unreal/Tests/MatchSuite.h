@@ -24,6 +24,7 @@
 #include "../Source/BreakPoint/FinishControls.h"
 #include "../Source/BreakPoint/MatchPilot.h"
 #include "../Source/BreakPoint/CourtsideLens.h"
+#include "../Source/BreakPoint/ReactionLens.h"
 #include "../Source/BreakPoint/BaselineLens.h"
 #include "../Source/BreakPoint/NetGame.h"
 #include "CameraTrace.h"
@@ -383,6 +384,7 @@ void CheckToss(const Rig& rig)
 }
 
 #include "BaselineLensTest.h"
+#include "ReactionLensTest.h"
 #include "TrackingTest.h"
 
 void CheckCourtsideLens()
@@ -631,12 +633,15 @@ void CheckMotion()
     }
     const Rig& rig=athlete.rig;
     CheckRecovery(rig);
+    CheckWalkToServe(rig);
+    CheckPostPointHands(rig);
     CheckFieldAudio();
     CheckCover();
     CheckImpact();
     CheckGait(rig);
     CheckSplitStep(rig);
     CheckBaselineLenses();
+    CheckReactionLens();
     TrackingAudit{}.Run(rig);
     CheckCourtsideLens();
     CheckCourtsideMotion();

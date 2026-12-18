@@ -7,8 +7,8 @@ START
   Click a name or use the arrows to change options. Choose a player, a
   court, an opponent and a format. Click PLAY MATCH or press Enter.
   F11 switches fullscreen. F1 opens controls. Esc pauses or goes back.
-  If you see stutter, try F2, Performance, FXAA and a 60 fps cap.
-  For lower GPU load, step left from 60 to 45 or 30 fps. The game
+  If you see stutter, try F2, Performance, FXAA and a 45 fps cap.
+  For lower GPU load, step left again to 30 fps. The game
   uses at most 45 fps in menus and 15 when the window loses focus.
 
 CHOOSING PLAYERS
@@ -137,6 +137,9 @@ MOUSE AND DISPLAY
 
 REPLAY
   F2 sets automatic highlights to off, best points or all winners.
+  With highlights on, the main camera also shows a player's reaction
+  on the walk back. For an uninterrupted view use C, Q or turn off
+  auto replays. Each new serve starts with the camera in position.
   Space skips a highlight. Press R to inspect the same moment manually.
   R opens or closes the last point, up to 36 seconds. Play resumes
   from the same moment. Replay has its own camera and speed settings.

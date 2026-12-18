@@ -46,7 +46,7 @@ void FMatchCanvas::Configure()
         TEXT("Racket, ball, shoes and menu effects."),
         TEXT("Applause and ambient crowd noise."),
         TEXT("Show the frame rate in the corner of the court."),
-        TEXT("Replay winners and close calls. Space skips.")};
+        TEXT("Replays and main camera reactions. Space skips replay.")};
     static_assert(UE_ARRAY_COUNT(Labels)==Pref::Count && UE_ARRAY_COUNT(Notes)==Pref::Count);
     Rect(0,0,W,H,FLinearColor(.001f,.003f,.009f,.56f));
     Rect(X,Y,878,690,Navy);

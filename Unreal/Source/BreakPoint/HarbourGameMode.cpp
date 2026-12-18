@@ -419,6 +419,7 @@ void AHarbourGameMode::Equip(int32 I,int32 Identity)
     Expression.AttachHair(Head,PlayerLook::Groom(Head,Expression.SkinSection,Identity,KitMaterial));
     if (Harbour::Profile(Identity).Hair==Harbour::Haircut::Cap)
         HarbourFace::AddCap(Head,Fabric ? Fabric.Get() : Paint.Get(),Expression.SkinSection,Identity);
+    Expression.FinishSkin(Head);
     Head->RegisterComponent();
     Heads[I]=Head;
 }
@@ -582,7 +583,10 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const int32 Subject=IntroShot>0 ? IntroShot-1 : StudioFrame!=INDEX_NONE || Studio ? 0 :
         FeaturedPlayer!=INDEX_NONE ? FeaturedPlayer :
         Tennis.CameraPlayer();
-    const bool Cut=IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject || Lobby!=bShowWasLobby || Tennis.ReplaySeek;
+    const bool Reaction=Subject!=INDEX_NONE && Tennis.ReactionSide()==Subject;
+    const bool Cut=IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject ||
+                   Lobby!=bShowWasLobby || Tennis.ReplaySeek || Reaction!=bWasReaction;
+    bWasReaction=Reaction;
     LastIntro=IntroShot;
     if (Tennis.ReplaySeek)
         for (auto& Person:View->Expressions) Person.Focus.Initialized=false;
@@ -604,11 +608,11 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const bool Baseline=!Lobby && Subject==INDEX_NONE && !Tennis.Introducing() && !Tennis.History.LineView();
     const bool Track=Baseline && Tennis.Camera==Harbour::BaselineLens::Tracking;
     const int32 Quality=Tennis.Options[Harbour::Preferences::Quality];
-    // Looking down the court from behind the runner, the front row is
-    // at the far fence. Keep every spectator and their animation, using
-    // the simpler seated mesh for distant figures on Balanced too.
-    View->SetWideRows((Quality==0 && Subject==INDEX_NONE && !Lobby && !Tennis.History.LineView()) ||
-                      (Quality==1 && Track));
+    // A replay should spend the extra detail on the athlete. Switching
+    // every seat back to the full mesh in the same frame as the close
+    // face and kit costs over a million extra triangles on this court.
+    // Keep the audience's positions, gestures and reaction clocks.
+    View->SetWideRows((Quality==0 && !Lobby && !Studio) || (Quality==1 && Track));
     View->WatchPoint(React,M.Hits,MotionDelta,Cut,Watching ? M.Attention : 0.f,Tennis.Game.Pulse.Response);
     View->FlexNet(Arena,M.Response.Net);
     View->Delta=MotionDelta;
@@ -617,6 +621,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     // The rail sees the back of the head. Reserve individual eyelashes
     // and full facial uploads for cameras that can actually resolve them.
     View->NearKit=Track;
+    View->CompactKit=Quality==0 && !Lobby && !Studio;
     View->ClosePlayer=View->Portrait ? Featured : Subject;
     if (PortraitLight)
     {
@@ -626,16 +631,29 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     }
     View->SetSurface(Arena,Tennis.Game.Surface);
     View->Skyline.Select(Tennis.Game.Surface,bNight);
-    const double Begin=FPlatformTime::Seconds();
-    const auto Performance=Tennis.Studio.Performance();
-    const auto OtherEyes=Tennis.Partner.Performance();
-    for (int32 I=0;I<2;++I)
+    const bool Follow=Subject!=INDEX_NONE && !Studio && !Tennis.Introducing();
+    const bool Courtside=Follow && !Lobby && StudioFrame==INDEX_NONE && !Tennis.History.LineView();
+    auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction)
     {
-        if (View->Portrait && I!=Featured && Bodies[I]->GetNumSections()) continue;
-        View->DrawPlayer(Bodies[I],Heads[I],M.Players[I],I==1,RacquetPaint,Skin,Fabric,KitMaterial,
-                         Studio && I==0 ? &Performance : Paired ? &OtherEyes : nullptr);
-    }
-    if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
+        const double Begin=FPlatformTime::Seconds();
+        const auto Performance=Tennis.Studio.Performance();
+        const auto OtherEyes=Tennis.Partner.Performance();
+        for (int32 I=0;I<2;++I)
+        {
+            if (View->Portrait && I!=Featured && Bodies[I]->GetNumSections()) continue;
+            const auto& P=M.Players[I];
+            // Test against the final lens, including a manual orbit. Keep
+            // six metres for a fully extended racket and the longest court
+            // shadow. Resume updating well before either can enter view.
+            const FVector Chest(P.Z*100.,P.X*100.,125.);
+            const bool Behind=Courtside && I!=Subject && FVector::DotProduct(Chest-Eye,Direction)<-600.;
+            View->DrawPlayer(Bodies[I],Heads[I],P,I==1,RacquetPaint,Skin,Fabric,KitMaterial,
+                             Studio && I==0 ? &Performance : Paired ? &OtherEyes : nullptr,Behind);
+        }
+        if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
+    };
+    // Portraits and the studio need the head location to place the camera.
+    if (!Courtside) DrawPlayers(FVector::ZeroVector,FVector::ZeroVector);
     const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
     PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
     auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot)
@@ -656,16 +674,6 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         Ball->SetWorldLocation(FVector(Server.Z+Hold.z*Dir,Server.X+Dir*Server.Hand*Hold.x,Hold.y)*100);
     }
 
-    if (!Lobby)
-    {
-        auto ContactBall=B;
-        FVector WorldBall=Ball->GetComponentLocation()*.01;
-        ContactBall.X=WorldBall.Y;
-        ContactBall.Y=WorldBall.Z;
-        ContactBall.Z=WorldBall.X;
-        View->Contact(Ground,ContactBall,Paired ? &Companion->Ball : nullptr);
-        View->FloorLights.Render(Ground,bNight);
-    }
     FVector Origin=FVector::ZeroVector;
     FVector Focus=FVector::ZeroVector;
     float Fov=0;
@@ -726,7 +734,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         const bool Serving=Subject==M.Server && M.Hits<=1;
         const FVector CourtOrigin=Paired ? Pivot : FVector(P.Z*100.,P.X*100.,0.);
         const float High=bFeaturedSmash ? 1.f : P.HighPose*(1-Harbour::Ease(.6f,1.f,P.MotionTime));
-        const auto Shot=CloseRig.Update(P,Subject,Serving,High,MotionDelta,Cut || DeltaSeconds<=0);
+        const bool Reset=Cut || DeltaSeconds<=0;
+        const auto Shot=Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
+            CloseRig.Update(P,Subject,Serving,High,MotionDelta,Reset);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
         Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
         Fov=Shot.Fov;
@@ -809,11 +819,21 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
         Fov=Shot.Fov;
     }
-    const bool Follow=Subject!=INDEX_NONE && !Studio && !Tennis.Introducing();
     const float PanRate=(Tennis.History.Active() || Studio) ? 18.f : Subject==INDEX_NONE ? 4.2f : 10.f;
     FVector Eye=(DeltaSeconds>0 && !Cut && !Baseline && !Follow) ?
         FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
-    if (!Lobby) View->Disturbance(Ground,M.Response,Eye,bNight);
+    if (Courtside) DrawPlayers(Eye,(Focus-Eye).GetSafeNormal());
+    if (!Lobby)
+    {
+        auto ContactBall=B;
+        const FVector WorldBall=Ball->GetComponentLocation()*.01;
+        ContactBall.X=WorldBall.Y;
+        ContactBall.Y=WorldBall.Z;
+        ContactBall.Z=WorldBall.X;
+        View->Contact(Ground,ContactBall,Paired ? &Companion->Ball : nullptr);
+        View->FloorLights.Render(Ground,bNight);
+        View->Disturbance(Ground,M.Response,Eye,bNight);
+    }
     if (Paired) View->Disturbance(Ground,Companion->Response,Eye,bNight,true);
     PreviousSubject=Subject;
     bShowWasLobby=Lobby;

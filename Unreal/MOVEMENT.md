@@ -32,6 +32,15 @@ contact and **N** switches to the next hitter. Drag to orbit or use the
 wheel to zoom. At the end you drop back into the original view where you
 left it. **Z** or **Esc** returns early.
 
+Stay on the main camera for the end of a point. A routine ace can
+bring just a nod. Win a long exchange and compare Noel's low fist
+with Rios lifting his hand to shoulder height. When Salas misses,
+watch his eyes follow the racket up before his free hand reaches the
+strings. The players start walking towards the next service position
+as they recover. The next serve starts at the usual time. To stay
+wide, turn off **Auto Replays** in **F2**. A low, high or tracking
+camera skips reactions but still allows automatic replays.
+
 ## Four moments to inspect
 
 - **Chase and counter**. Follow the last two shots of the opening point.
@@ -146,6 +155,7 @@ curves and ball paths are original to the game.
 | --- | --- |
 | [Hard-court matchplay, 8:57](https://www.youtube.com/watch?v=9Dl84UYDks0&t=537s) | The server lands, splits and runs wide. At 9:00 the legs are already crossing back while the racket drops in front. |
 | [Indian Wells, opening exchange](https://www.youtube.com/watch?v=5_HudkbYe-s) | Compare the compact steps between strokes with the longer step out to the ball. The sideline view holds steady through each exchange. |
+| [US Open final, 0:26](https://www.youtube.com/watch?v=AlJFsGQpsas&t=26s) and [0:45](https://www.youtube.com/watch?v=AlJFsGQpsas&t=45s) | The racket hangs loosely on the first walk. On the next point the player lifts it, looks down and brings the other hand to the strings. |
 | [Madrid final, 0:11](https://www.youtube.com/watch?v=yRu51y7Eod8&t=11s) | The receiver gathers the feet, hops forward, lands wide and carries that movement into the turn. The guide hand extends before the forehand. |
 | [Madrid at court level, 0:28](https://www.youtube.com/watch?v=knIVmEtgAgo&t=28s) | A crossover to one side, then a low brake to the other. Around 0:35 the first recovery step starts before the racket is back in front. |
 | [US Open quarterfinal, 0:04](https://www.youtube.com/watch?v=tMZ4PRxEcp4&t=4s) | Watch the contrast between a small split and a full chase. The attacker progressively takes court and finishes at net. |

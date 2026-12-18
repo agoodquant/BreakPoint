@@ -30,11 +30,23 @@ camera options, replay and the shot map.
 baseline. **C** cycles through main, low, high and tracking views during
 play. **F5** clears or restores the overlays. Pause still shows the menu.
 
+With **Auto Replays** enabled, the main match camera stays with the
+ball through the call, then cuts to a reaction during the walk back.
+Nothing is added to the wait for the next serve. Low, high and tracking
+views skip that reaction. Turn off **Auto Replays** to stay with the
+chosen court view throughout.
+
+The reaction follows the call and the player. Routine points bring a
+small nod. A winner under pressure can bring a low pull, a turn towards
+the box or a raised fist. On an error the player can look down, bring
+up the racket and check the strings. The fit uses the fingertips of
+the selected player and the near edge of the hoop.
+
 **F2** changes graphics and frame limits. On older laptops try
 **Performance**, **FXAA** and the 60 or 45 fps limit. Performance lowers
-the render resolution and uses simpler spectators in the first rows on
-wide camera shots. Balanced also uses simpler spectators on the tracking
-camera. Player close-ups keep the detailed crowd. New profiles start with
+the render resolution and keeps the lighter front-row models throughout
+play, including replays. Balanced uses lighter spectators on the tracking
+camera. Faces keep their close-up detail. New profiles start with
 a 60 fps cap. Menus cap at 45 fps and an unfocused window at 15 fps.
 The ball and stroke simulation stays at 120 Hz.
 
@@ -275,7 +287,15 @@ directory. The test runs have their own profiles.
   default is 1920 by 1080 with Balanced and Temporal and a 60 fps cap.
   Compare with `-Quality Performance -Smoothing FXAA -Limit 45`.
   `-Limit 0` runs uncapped. Use `-Clip 32`, `36` or `39` for hard, clay
-  or grass. Each rendered frame runs two 120 Hz simulation steps. The
+  or grass. Add `-NextPoint` to measure two consecutive points with the
+  score change, replay, walk and next serve. Use `-TransitionOnly` instead
+  to time just the interval between the call and the next service stance.
+  `ByView` separates live play, the end of a point, replays, line calls
+  and reactions. In the CSV, `microseconds` covers the whole frame.
+  `update_us` measures the simulation and scene update on the game
+  thread. It excludes the wait for the cap and does not measure total
+  GPU time. The crowd figure is the peak reduction in triangles.
+  Each rendered frame runs two 120 Hz simulation steps. The
   benchmark checks the actual viewport, preset and lower-tier geometry.
   These offscreen timings exclude audio, screenshot writes and display
   synchronisation. The screenshot suite uses its own 30 fps cap.
@@ -290,6 +310,11 @@ directory. The test runs have their own profiles.
   Both sets of comparisons pause at impact. Clips 32 to 41 alternate
   full points with slow replays of reaching shots, attacks and volleys.
   Clips 42 and 43 follow the last two strikes of the long clay rally.
+  To record two consecutive points, choose a fresh recording folder and
+  use `-First 32 -Last 32 -Routine -NextPoint`. The second point keeps
+  the score and camera direction from the first. Use the resulting
+  frames and Match.wav together. The Film Room guide indexes a single
+  point at a time, so keep this recording separate from its input.
   The sound effects follow the same simulation clock as the video.
   Match and slow-motion clips include `Contacts.csv`. Divide a contact's
   zero-based `tick` by 120 for its time in the video, including slow motion.

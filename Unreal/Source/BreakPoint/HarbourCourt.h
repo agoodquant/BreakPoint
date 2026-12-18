@@ -73,7 +73,21 @@ struct FHarbourView
     Harbour::TrackingKit RailKit;
     Harbour::BroadcastKit Match;
     int32 ClosePlayer=INDEX_NONE;
-    bool NearKit=false;
+    bool NearKit=false,CompactKit=false;
+    // Accumulate both players. Only the offline frame benchmark opts in.
+    struct FPlayerTiming
+    {
+        bool Enabled=false;
+        double Body=0,Clothing=0,Face=0;
+        double Start() const {return Enabled ? FPlatformTime::Seconds() : 0.;}
+        void Mark(double& From,double& Total) const
+        {
+            if (!Enabled) return;
+            const double Now=FPlatformTime::Seconds();
+            Total+=Now-From;
+            From=Now;
+        }
+    } PlayerTiming;
     template<class KitType> void Dress(KitType& Jersey,UProceduralMeshComponent* Model,UMaterialInterface* Material,const Harbour::Pose& Pose,
                bool Away,const Harbour::Player& Player,bool Initial);
     struct FPlayerPart
@@ -111,5 +125,5 @@ struct FHarbourView
     void SetSurface(UProceduralMeshComponent* Club,int32 Index);
     void DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,
         UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
-                    const Harbour::PlayerFocus* Recorded=nullptr);
+        const Harbour::PlayerFocus* Recorded,bool BehindCamera);
 };

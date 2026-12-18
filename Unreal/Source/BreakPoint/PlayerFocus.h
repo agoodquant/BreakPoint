@@ -113,8 +113,18 @@ struct PlayerFocus
         if (after.Rest>0 && !portrait)
         {
             yaw+=(.18f*std::sin(2.3f*after.Time)-yaw)*after.Rest;
-            pitch+=(.051f-pitch)*after.Rest+.32f*after.Loss-.094f*after.Win+
+            yaw-=.564f*after.Carry;
+            pitch+=(.051f-pitch)*after.Rest+.32f*after.Loss-.094f*after.Win+.309f*after.Nod+
                    .103f*after.Exhale+.134f*after.Snap;
+            // Use the posed racket so the eyes follow it down as the
+            // wrist rolls away. Pitch is positive below the horizon.
+            if (after.Strings>0)
+            {
+                const Vec target=pose.StringCentre()-pose.joint[3];
+                yaw+=(std::atan2(target.x,std::max(.24f,target.z))-yaw)*after.Strings;
+                const float down=std::atan2(-target.y,std::max(.24f,std::hypot(target.x,target.z)));
+                pitch+=(std::min(.91f,down)-pitch)*after.Strings;
+            }
         }
         const float drive=player.Motion>=0?1-Ease(.07f,.48f,std::abs(player.MotionTime)):0;
         const float coil=std::atan2(pose.bone[1].front.x,pose.bone[1].front.z);
@@ -141,7 +151,12 @@ struct PlayerFocus
         const bool watching=!portrait && visible && delta.z>-.1f;
         // Record inverse viewing distance in metres. Each eye uses its
         // own measured offset from the midline when aiming at the ball.
-        const float close=watching ? (1-after.Rest)/std::max(.32f,delta.Length()) : .0833f;
+        float close=watching ? (1-after.Rest)/std::max(.32f,delta.Length()) : .0833f;
+        if (after.Strings>0 && !portrait)
+        {
+            const float distance=(pose.StringCentre()-pose.joint[3]).Length()*player.Scale();
+            close+=(1/std::max(.32f,distance)-close)*after.Strings;
+        }
         Vergence=move(Vergence,close,20.f);
         const float tension=portrait?.079f+.027f*habit+.032f*std::sin(1.42f*clock):
             .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win+.047f*player.Effort;

@@ -18,10 +18,18 @@
 struct FHarbourReel
 {
     int32 Clip=0,Through=0,Stride=1,StudyFrames=0;
-    bool Bitmap=false,Timing=false;
+    bool Bitmap=false,Timing=false,NextPoint=false,TransitionOnly=false;
+    int32 SavedTriangles=0;
+    int32 MaxTicks() const {return NextPoint ? 12000 : 4800;}
     // Only the benchmark samples wall time. Match steps stay deterministic
     // and disk writes happen after the final sample.
+    struct FrameCost
+    {
+        const TCHAR* View;
+        int32 GameThreadUs,Hit,BodyUs,ClothingUs,FaceUs;
+    };
     TArray<int32> FrameMicros;
+    TArray<FrameCost> FrameCosts;
     double PreviousTime=0,Duration=0;
     double LastCapture=0;
     bool HeardStroke=false;
@@ -121,8 +129,13 @@ struct FHarbourReel
         return Match.Update(Keys,Harbour::Session::Step);
     }
 
-    bool Finished() const
+    bool Finished(const Harbour::Rally& game) const
     {
+        if (TransitionOnly) return game.State==Harbour::Phase::Ready && game.Clock>=.12f;
+        // Retain the score, walk and real service change between points.
+        // This clock pauses for a replay. Never end inside the replay.
+        if (NextPoint)
+            return game.Points[0]+game.Points[1]>=2 && game.State==Harbour::Phase::Point && game.Clock>=1.86f;
         if (IsStudy()) return Frame>=StudyFrames;
         if (Shot().Line) return Frame>=149;
         return Window.Player==INDEX_NONE ? After>=210 : Playback.Finished(Shot(),Window);
@@ -132,10 +145,14 @@ struct FHarbourReel
     {
         if (Timing)
         {
-            if (FrameMicros.Num()!=Frame || Duration<=0 || SimTick>=4800) return false;
-            FString CSV=TEXT("frame,microseconds\n");
+            if (FrameCosts.Num()!=Frame || FrameMicros.Num()!=Frame || Duration<=0 || SimTick>=MaxTicks()) return false;
+            FString CSV=TEXT("frame,microseconds,view,update_us,hit,body_us,clothing_us,face_us\n");
             for (int32 I=0;I<Frame;++I)
-                CSV.Appendf(TEXT("%d,%d\n"),I+1,FrameMicros[I]);
+            {
+                const auto& Cost=FrameCosts[I];
+                CSV.Appendf(TEXT("%d,%d,%s,%d,%d,%d,%d,%d\n"),I+1,FrameMicros[I],Cost.View,Cost.GameThreadUs,
+                            Cost.Hit,Cost.BodyUs,Cost.ClothingUs,Cost.FaceUs);
+            }
             return FFileHelper::SaveStringToFile(CSV,*(Folder/TEXT("FrameTimes.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
         }
         if (Window.Player!=INDEX_NONE && !HeardStroke) return false;
@@ -145,7 +162,7 @@ struct FHarbourReel
         const auto Wave=Sound.Wave(Count*Stride*2);
         const auto Bytes=MakeArrayView(Wave.data(),int32(Wave.size()));
         const FString Meta=FString::Printf(TEXT("%d %d %d %d\n"),Count,60/Stride,SimTick,Sound.CuesRecorded());
-        return SimTick<4800 && Sound.CuesRecorded()>0 &&
+        return SimTick<MaxTicks() && Sound.CuesRecorded()>0 &&
             FFileHelper::SaveArrayToFile(Bytes,*(Folder/TEXT("Match.wav"))) &&
             FFileHelper::SaveStringToFile(Meta,*(Folder/TEXT("Frames.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
@@ -175,11 +192,22 @@ void AHarbourGameMode::StartReel()
     Reel=MakeShared<FHarbourReel>();
     auto& R=*Reel;
     R.Timing=FParse::Param(FCommandLine::Get(),TEXT("BPFrameTimes"));
-    if (R.Timing) R.FrameMicros.Reserve(2400);
+    R.TransitionOnly=R.Timing && FParse::Param(FCommandLine::Get(),TEXT("BPTransition"));
+    R.NextPoint=R.TransitionOnly || FParse::Param(FCommandLine::Get(),TEXT("BPNextPoint"));
+    if (R.Timing)
+    {
+        R.FrameMicros.Reserve(R.MaxTicks()/2);
+        R.FrameCosts.Reserve(R.MaxTicks()/2);
+    }
     else LoadMatchStands(R.Sound);
     R.Clip=Id;
     R.Through=FMath::Clamp(Through,Id,Last);
     R.Stride=Stride;
+    if (R.NextPoint && (R.Through!=Id || R.IsStudy() || R.Shot().Line || R.Shot().Contact))
+    {
+        FinishDiagnostics(false,TEXT("FILM"));
+        return;
+    }
     R.Bitmap=FParse::Param(FCommandLine::Get(),TEXT("BPFilmBmp"));
     R.Folder=FPaths::ProjectSavedDir()/TEXT("Film")/FString::Printf(TEXT("%02d-%02d"),Id,60/Stride);
     IFileManager::Get().MakeDirectory(*R.Folder,true);
@@ -203,6 +231,8 @@ void AHarbourGameMode::StartReel()
         LightArena();
         Tennis.Lobby=true;
         Tennis.Openings=Id==0;
+        Tennis.AutoReplays=R.NextPoint;
+        if (R.NextPoint) Tennis.Options.Values[Harbour::Preferences::Highlights]=1;
         Tennis.PointerBar=false;
         Tennis.Camera=FParse::Param(FCommandLine::Get(),TEXT("BPTrack")) ?
             Harbour::BaselineLens::Tracking : Shot.Camera;
@@ -215,13 +245,14 @@ void AHarbourGameMode::StartReel()
         // The close-up and its parent rally must share the lead-in so
         // the incoming flight, pose and sound match at the cut.
         if (Routine) Tennis.Game.SettleServe();
-        while (R.SimTick<R.Window.FirstTick || (Shot.Line && R.After<66))
+        while (R.SimTick<R.Window.FirstTick || (Shot.Line && R.After<66) ||
+               (R.TransitionOnly && R.After<0))
         {
             Harbour::Controls Keys;
             const auto Event=R.Advance(Tennis,Keys);
             if (Event.Point) R.After=0;
             else if (R.After>=0) ++R.After;
-            if (R.SimTick>=4800) { FinishDiagnostics(false,TEXT("FILM")); return; }
+            if (R.SimTick>=R.MaxTicks()) { FinishDiagnostics(false,TEXT("FILM")); return; }
         }
         if (Shot.Line)
         {
@@ -250,14 +281,20 @@ void AHarbourGameMode::RunReel()
     auto& R=*Reel;
     R.PaceCapture(DiagnosticLimit);
     if (R.Warm++<(R.Timing ? 60 : 16)) {Present(0);return;}
-    if (R.Timing) R.SampleFrame();
-    if (R.Finished() || R.SimTick>=4800)
+    if (R.Timing)
+    {
+        R.SampleFrame();
+        View->PlayerTiming={};
+        View->PlayerTiming.Enabled=true;
+        if (View->WideRows) R.SavedTriangles=FMath::Max(R.SavedTriangles,View->SavedTriangles);
+    }
+    if (R.Finished(Tennis.Game) || R.SimTick>=R.MaxTicks())
     {
         const bool Passed=R.Save();
         if (Passed && R.Timing)
         {
             MeasuredFPS=R.Frame/R.Duration;
-            const int32 Saved=View->WideRows ? View->SavedTriangles : 0;
+            const int32 Saved=R.SavedTriangles;
             const auto Report=FString::Printf(TEXT("%d %d %d %d %d %d\n"),ViewportSize.X,ViewportSize.Y,
                 Tennis.Options[Harbour::Preferences::Quality],Tennis.Options[Harbour::Preferences::Smoothing],
                 AppliedLimit,Saved);
@@ -270,6 +307,7 @@ void AHarbourGameMode::RunReel()
         return;
     }
     const int32 Rate=R.IsStudy() ? 1 : R.Shot().Slow;
+    bool Cut=false;
     for (int32 I=0;I<2;++I)
     {
         const int32 Tick=R.Frame*2+I;
@@ -301,18 +339,37 @@ void AHarbourGameMode::RunReel()
             if (Events.Point) R.After=0;
             else if (R.After>=0) ++R.After;
         }
+        // The first of two ticks can be the first frame of the serve.
+        // Preserve that cut just as a single live Update would do.
+        Cut|=Tennis.ReplaySeek;
         if (!R.Timing)
         {
             R.Sound.Tick(Tick,Tennis,Keys,Events);
             if (Events.Contact) R.NoteStrike(Tick,Tennis.Game);
         }
     }
+    if (R.NextPoint) Tennis.ReplaySeek=Cut;
     if (R.Window.Player!=INDEX_NONE)
     {
         const auto Exposure=R.Playback.Picture(Tennis,R.Shot());
         Present(1.f/(60*Rate),&Exposure);
     }
     else Present(1.f/60);
+    if (R.Timing)
+    {
+        // SampleFrame records the full interval at the next tick.
+        // This part covers simulation and presentation on the game
+        // thread alone, independent of any wait for the frame cap.
+        const auto Us=[](double Seconds){return FMath::RoundToInt32(Seconds*1000000.);};
+        const int32 Elapsed=Us(FPlatformTime::Seconds()-R.PreviousTime);
+        const TCHAR* Label=Tennis.History.LineView() ? TEXT("Call") :
+            Tennis.History.Active() ? TEXT("Replay") :
+            Tennis.ReactionSide()>=0 ? TEXT("Reaction") :
+            Tennis.Game.State==Harbour::Phase::Point ? TEXT("End") : TEXT("Court");
+        const auto& Cost=View->PlayerTiming;
+        R.FrameCosts.Add(FHarbourReel::FrameCost{Label,Elapsed,Tennis.Game.Hits,
+                         Us(Cost.Body),Us(Cost.Clothing),Us(Cost.Face)});
+    }
     if (!R.Timing && R.Frame%R.Stride==0)
     {
         const auto Filename=FString::Printf(TEXT("BP%06d.%s"),R.Frame/R.Stride,R.Bitmap ? TEXT("bmp") : TEXT("png"));

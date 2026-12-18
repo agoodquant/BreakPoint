@@ -79,7 +79,7 @@ struct BodyPose
             Vec goal=SwingArc::Transport(t,bend,direction);
             direction=SwingArc::Between(follow,goal,clasp);
             t=bend;
-            close=.085f+.915f*clasp+.19f*hold+.17f*rest.Rest+.74f*rest.Win;
+            close=.085f+.915f*clasp+.19f*hold+.17f*rest.Rest+.74f*rest.Fist+.065f*rest.Touch;
         }
         const int slot=int(racket);
         ArmPath::Wrist(player.Arms[slot],t,direction,racket,advance);

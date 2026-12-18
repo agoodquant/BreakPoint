@@ -112,15 +112,28 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         if (Neck>0 || !Blink.IsNearlyZero() || !Effort.IsNearlyZero() || Corner>0 || Nose>0 || Brow>0)
             Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow});
     }
-    BindNeck(Head,NeckWeights);
+    Collar.Bind(Head,SkinSection,NeckWeights,true);
 }
 
-void FHarbourExpression::BindNeck(UProceduralMeshComponent* Head,TConstArrayView<float> Weights)
+void FHarbourExpression::FinishSkin(UProceduralMeshComponent* Head)
 {
-    const auto* Source=Head->GetProcMeshSection(SkinSection);
+    // Fit the hair and cap before splitting the skull. The moving
+    // features must inherit any changes to the hairline or eyebrow mask.
+    TArray<float> Mask;
+    Mask.Init(0.f,Skin.Num());
+    for (const auto& V:Controls)
+        if (V.Neck==0.) Mask[V.Index]=1.f;
+    Features.Bind(Head,SkinSection,Mask,false);
+    UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_SKIN face=%d neck=%d source=%d"),
+           Features.Indices.Num(),Collar.Indices.Num(),Skin.Num());
+}
+
+void FHarbourExpression::FSkinPatch::Bind(UProceduralMeshComponent* Head,int32 Base,TConstArrayView<float> Weights,bool RotateNormals)
+{
+    const auto* Source=Head->GetProcMeshSection(Base);
     check(Source && Weights.Num()==Source->ProcVertexBuffer.Num());
-    FProcMeshSection Face=*Source,Neck;
-    Face.ProcIndexBuffer.Reset();
+    FProcMeshSection Remainder=*Source,Moving;
+    Remainder.ProcIndexBuffer.Reset();
     TArray<int32> Remap;
     Remap.Init(INDEX_NONE,Weights.Num());
     const auto& Index=Source->ProcIndexBuffer;
@@ -128,7 +141,7 @@ void FHarbourExpression::BindNeck(UProceduralMeshComponent* Head,TConstArrayView
     {
         if (!Weights[Index[I]] && !Weights[Index[I+1]] && !Weights[Index[I+2]])
         {
-            Face.ProcIndexBuffer.Append(&Index[I],3);
+            Remainder.ProcIndexBuffer.Append(&Index[I],3);
             continue;
         }
         for (int32 J=I;J<I+3;++J)
@@ -137,32 +150,29 @@ void FHarbourExpression::BindNeck(UProceduralMeshComponent* Head,TConstArrayView
             if (Remap[K]==INDEX_NONE)
             {
                 const auto& V=Source->ProcVertexBuffer[K];
-                Remap[K]=Neck.ProcVertexBuffer.Add(V);
-                Neck.SectionLocalBox+=V.Position;
-                NeckIndices.Add(K);
+                Remap[K]=Moving.ProcVertexBuffer.Add(V);
+                Moving.SectionLocalBox+=V.Position;
+                Indices.Add(K);
             }
-            Neck.ProcIndexBuffer.Add(Remap[K]);
+            Moving.ProcIndexBuffer.Add(Remap[K]);
         }
     }
-    if (NeckIndices.IsEmpty()) return;
-    Nape.SetNumUninitialized(NeckIndices.Num());
-    NapeNormals.SetNumUninitialized(NeckIndices.Num());
-    NeckSection=Head->GetNumSections();
-    Head->SetProcMeshSection(SkinSection,Face);
-    Head->SetProcMeshSection(NeckSection,Neck);
-    Head->SetMaterial(NeckSection,Head->GetMaterial(SkinSection));
+    if (Indices.IsEmpty()) return;
+    check(Moving.ProcIndexBuffer.Num()+Remainder.ProcIndexBuffer.Num()==Index.Num());
+    Points.SetNumUninitialized(Indices.Num());
+    if (RotateNormals) Directions.SetNumUninitialized(Indices.Num());
+    Section=Head->GetNumSections();
+    Head->SetProcMeshSection(Base,Remainder);
+    Head->SetProcMeshSection(Section,Moving);
+    Head->SetMaterial(Section,Head->GetMaterial(Base));
 }
 
-void FHarbourExpression::UpdateNeck(UProceduralMeshComponent* Head)
+void FHarbourExpression::FSkinPatch::Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals)
 {
-    if (NeckSection==INDEX_NONE) return;
-    for (int32 I=0;I<NeckIndices.Num();++I)
-    {
-        const int32 V=NeckIndices[I];
-        Nape[I]=Skin[V];
-        NapeNormals[I]=Normals[V];
-    }
-    Head->UpdateMeshSection(NeckSection,Nape,NapeNormals,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
+    if (Section==INDEX_NONE) return;
+    for (int32 I=0;I<Points.Num();++I) Points[I]=Skin[Indices[I]];
+    for (int32 I=0;I<Directions.Num();++I) Directions[I]=Normals[Indices[I]];
+    Head->UpdateMeshSection(Section,Points,Directions,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
 }
 
 void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::Pose& Pose,Harbour::Vec NeckAnchor,bool Close,bool Evening)
@@ -258,7 +268,6 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
         Skin[V.Index]=P;
     }
     if (Close) Lids.Update(Head,Skin,Focus.Blink+Focus.Squint*(1.-Focus.Blink));
-    UpdateNeck(Head);
-    if (FaceUpdate)
-        Head->UpdateMeshSection(SkinSection,Skin,Normals,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
+    Collar.Update(Head,Skin,Normals);
+    if (FaceUpdate) Features.Update(Head,Skin,Normals);
 }

@@ -175,7 +175,7 @@ void AHarbourGameMode::RunWatchTest(int32 Frame)
 void AHarbourGameMode::RunBroadcastTest()
 {
     constexpr int32 Cuts[]={0,1,2,9};
-    constexpr int32 Period=133;
+    constexpr int32 ReplayFrames=133,Period=ReplayFrames+44;
     constexpr float Step=1.f/48;
     const int32 Clip=BroadcastFrame/Period;
     const int32 Frame=BroadcastFrame%Period;
@@ -203,6 +203,7 @@ void AHarbourGameMode::RunBroadcastTest()
         Tennis.Lobby=true;
         Tennis.Openings=false;
         Tennis.AutoReplays=true;
+        Tennis.Camera=0;
         Tennis.Options.Values[Harbour::Preferences::Highlights]=2;
         Tennis.PointerBar=false;
         Harbour::MatchPilot::Select(Tennis,Scene.Surface,Scene.Variation);
@@ -231,8 +232,17 @@ void AHarbourGameMode::RunBroadcastTest()
     }
     else
     {
-        const auto Events=Tennis.Update({},Step);
-        Present(Step);
+        // A line call lasts longer than a winner. Park the shorter
+        // replays on exit so every court samples the same walk and serve.
+        const bool Hold=Frame<ReplayFrames && !Tennis.Highlight.Active();
+        const auto Prior=Tennis.Game.State;
+        const auto Events=Tennis.Update({},Hold ? 0.f : Step);
+        if (Prior==Harbour::Phase::Point && Tennis.Game.State==Harbour::Phase::Ready && !Tennis.ReplaySeek)
+        {
+            FinishDiagnostics(false,TEXT("BROADCAST"));
+            return;
+        }
+        Present(Hold ? 0.f : Step);
         if (Frame==22) Capture(TEXT("Turn"));
         if (Events.ReplayHit)
         {
@@ -241,8 +251,8 @@ void AHarbourGameMode::RunBroadcastTest()
         }
         if (Frame==90) Capture(TEXT("Finish"));
         if (Events.ReplayBounce && Scene.Line) bCheckedLine=true;
-        if (Frame==Period-3 && Tennis.History.LineView()) Capture(TEXT("Call"));
-        if (Frame==Period-1)
+        if (Frame==ReplayFrames-3 && Tennis.History.LineView()) Capture(TEXT("Call"));
+        if (Frame==ReplayFrames-1)
         {
             // End with a real skip or allow the replay to return by itself.
             Harbour::Controls Skip;
@@ -254,6 +264,17 @@ void AHarbourGameMode::RunBroadcastTest()
                 FinishDiagnostics(false,TEXT("BROADCAST"));
                 return;
             }
+        }
+        if (Frame==ReplayFrames+7 || Frame==Period-4)
+        {
+            const bool Walk=Frame==ReplayFrames+7;
+            if (Walk ? Tennis.ReactionSide()<0 :
+                Tennis.CameraPlayer()!=INDEX_NONE || Tennis.Game.State!=Harbour::Phase::Ready)
+            {
+                FinishDiagnostics(false,TEXT("BROADCAST"));
+                return;
+            }
+            Capture(Walk ? TEXT("Reaction") : TEXT("Service"));
         }
     }
     ++BroadcastFrame;

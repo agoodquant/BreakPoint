@@ -279,11 +279,10 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
             Binding.Wear.Build(Colors.Insert,Colors.Edge);
             Harbour::AtCourtDistance(Binding.Skin,Binding.SmallSkin);
             Harbour::AtCourtDistance(Binding.Wear,Binding.SmallWear);
-            if (!Away)
-            {
-                Harbour::AtCourtDistance(Binding.Skin,Binding.TrackSkin,1.51f);
-                Harbour::AtCourtDistance(Binding.Wear,Binding.TrackWear,1.44f);
-            }
+            // The middle distance mesh can also be used by either
+            // athlete in a Performance replay. Build it before the cut.
+            Harbour::AtCourtDistance(Binding.Skin,Binding.TrackSkin,1.51f);
+            Harbour::AtCourtDistance(Binding.Wear,Binding.TrackWear,1.44f);
             UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BODY player=%d vertices=%d distant=%d shoes=%d"),
                    int32(Away),int32(Binding.Skin.Vertices.size()),int32(Binding.SmallSkin.Vertices.size()),
                    int32(Binding.SmallWear.Vertices.size()));
@@ -296,7 +295,10 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         Buffer.Faces.Append(Source.Indices.data(),int32(Source.Indices.size()));
     }
     if (Source.Vertices.empty()) return false;
-    const Harbour::BodyPose Body(Pose,P);
+    Harbour::BodyPose Body(Pose,P);
+    // Seat the fingertips using the same fitted hand at every camera
+    // distance. The wristband follows the corrected joint below.
+    Binding.Skin.SettleFingertips(Pose,P,Body);
     FitAccessories(Model,Material,Pose,Body,Away,Initial);
     for (int32 I=0;I<Buffer.Points.Num();++I)
     {
@@ -316,7 +318,7 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
 }
 
 void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
-                              const Harbour::PlayerFocus* Recorded)
+                              const Harbour::PlayerFocus* Recorded,bool BehindCamera)
 {
     // During a comparison the visiting slot shares the near baseline.
     const bool Far=Away && !Paired;
@@ -365,26 +367,35 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
     }
     const bool Initial=Model->GetNumSections()==0;
     FloorLights.Capture(Away?1:0,Model->GetComponentTransform(),Pose);
+    // The root, gaze, shoes and projected shadows stay on the same clock
+    // as the visible player. Only skip skinning and vertex uploads. Build
+    // the initial sections even when a point opens on a tight angle.
+    if (BehindCamera && !Initial) return;
     const bool Tailored=KitMaterial && Head;
     auto& BindingForView=Bodies[Away?1:0];
     const bool FaceDetail=Paired || ClosePlayer==int32(Away);
-    const auto Detail=FaceDetail ? Harbour::KitDetail::CloseUp :
+    const auto Detail=FaceDetail ? (CompactKit ? Harbour::KitDetail::Tracking : Harbour::KitDetail::CloseUp) :
         !Away && NearKit ? Harbour::KitDetail::Tracking : Harbour::KitDetail::Broadcast;
     const bool Rebuild=Initial || Detail!=BindingForView.Detail;
     BindingForView.Detail=Detail;
+    double Stamp=PlayerTiming.Start();
     const bool Body=Tailored && FitBody(Model,KitMaterial,Pose,Player,Away,Rebuild);
+    PlayerTiming.Mark(Stamp,PlayerTiming.Body);
     if (Tailored)
     {
         if (Detail==Harbour::KitDetail::CloseUp) Dress(Kit,Model,KitMaterial,Pose,Away,Player,Rebuild);
         else if (Detail==Harbour::KitDetail::Tracking) Dress(RailKit,Model,KitMaterial,Pose,Away,Player,Rebuild);
         else Dress(Match,Model,KitMaterial,Pose,Away,Player,Rebuild);
     }
+    PlayerTiming.Mark(Stamp,PlayerTiming.Clothing);
     if (Head)
     {
         const auto Collar = !Tailored ? Pose.joint[2] :
-            FaceDetail ? Kit.Collar : Detail==Harbour::KitDetail::Tracking ? RailKit.Collar : Match.Collar;
+            Detail==Harbour::KitDetail::CloseUp ? Kit.Collar :
+            Detail==Harbour::KitDetail::Tracking ? RailKit.Collar : Match.Collar;
         Expression.Animate(Head,Pose,Collar,FaceDetail,Evening);
     }
+    PlayerTiming.Mark(Stamp,PlayerTiming.Face);
     auto& Parts=PlayerParts[Away?1:0];
     if (Initial)
     {

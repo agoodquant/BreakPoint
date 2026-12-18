@@ -235,12 +235,24 @@ public:
     ReplayStroke Analysis;
     bool AutoReplays=false;
     PointHighlight Highlight;
+    // Keep the live ball on screen through the call. On the main
+    // broadcast, use the walk back to the line for a short reaction.
+    // A scheduled replay gets the whole lead-in, never a flash of a face.
+    int ReactionSide() const
+    {
+        if (!AutoReplays || !HasCourtside || Camera!=0 || !Options[Preferences::Highlights] ||
+            Lobby || Viewing.Active() || Studio.Active() || History.Active() || Highlight.Pending() ||
+            Game.State!=Phase::Point || Game.InPractice()) return -1;
+        if (Game.Clock<(Game.Fault ? .92f : .69f)) return -1;
+        return Game.Fault ? 1-Game.LastWinner : Game.LastWinner;
+    }
     int CameraPlayer() const
     {
         if (Viewing.Active()) return Viewing.Subject();
         if (History.LineView()) return -1;
         if (Highlight.Active()) return Highlight.Subject;
         if (History.Active() && Analysis.Active() && Courtside) return Analysis.Hitter;
+        if (const int side=ReactionSide();side>=0) return side;
         return Courtside ? History.CameraPlayer() : -1;
     }
     float DisplaySpeed() const
@@ -491,7 +503,11 @@ public:
                 if (Courtside || History.LineView())
                     History.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);
             }
-            if (keys.Review || keys.Back || keys.Accept) History.Toggle();
+            if (keys.Review || keys.Back || keys.Accept)
+            {
+                History.Toggle();
+                ReplaySeek=true;
+            }
             else if (HasCourtside && keys.Trace)
             {
                 if (Analysis.Active()) Analysis.Close();
@@ -537,6 +553,7 @@ public:
         {
             Highlight.Dismiss();
             History.Toggle();
+            ReplaySeek=true;
             return cues;
         }
         else if (keys.Back && (Paused || Game.State==Phase::Finished))
@@ -591,6 +608,10 @@ public:
             }
             const bool cord=Game.Cord;
             Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !swallowStroke,keys.Select(Game));
+            // A new service position is a camera cut, even on the same
+            // mount. Latch it through the rest of this display frame.
+            if (Game.State==Phase::Ready && (previous==Phase::Point || previous==Phase::Retry))
+                ReplaySeek=true;
             if (MotionRig)
                 for (auto& player:Game.Players) BodyPose::Record(*MotionRig,player);
             if (!cord && Game.Cord) cues.Net=true;

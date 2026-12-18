@@ -245,7 +245,19 @@ void FMatchCanvas::PlayControls()
         {
             FString Result=G.DoubleFault ? TEXT("DOUBLE FAULT") : G.Fault ? TEXT("OUT") :
                            G.Hits==1 ? TEXT("ACE") : TEXT("POINT");
-            Banner(Result+TEXT("     /     ")+Family(G.LastWinner));
+            if (Play.ReactionSide()<0)
+                Banner(Result+TEXT("     /     ")+Family(G.LastWinner));
+            else
+            {
+                // Leave the face and the free hand clear. The camera
+                // can be on the player who missed, so name the winner.
+                const FString Call=G.Fault ? Result+TEXT("    /    POINT TO ") : Result+TEXT("    /    ");
+                const FString Label=Call+Family(G.LastWinner);
+                const float Width=FMath::Clamp(Label.Len()*11.f+65,259.f,W-88);
+                Rect(34,H-130,Width,48,Navy);
+                Rect(34,H-130,4,48,Mint);
+                Type(Label,53,H-118,14,White);
+            }
         }
     }
     else if (G.State==Phase::Ready || G.State==Phase::Toss)

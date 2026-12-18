@@ -531,6 +531,7 @@ void CheckGait(const Rig& rig)
 }
 
 #include "BetweenPoints.h"
+#include "MatchTVTest.h"
 #include "BallCoverTest.h"
 #include "ImpactTest.h"
 #include "NetGameTest.h"
@@ -634,6 +635,8 @@ void CheckMotion()
     const Rig& rig=athlete.rig;
     CheckRecovery(rig);
     CheckWalkToServe(rig);
+    CheckMatchTV(rig);
+    CheckTVTiming();
     CheckPostPointHands(rig);
     CheckFieldAudio();
     CheckCover();

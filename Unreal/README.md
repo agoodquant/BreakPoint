@@ -69,6 +69,26 @@ overhead. Early preparation gives a fuller swing, while a late block can
 float short and invite a drive on the rise. A well-placed lob can beat an
 opponent committed to moving forward.
 
+## Match TV
+
+Select **Exhibition** in setup. Pick both players, venue, difficulty and
+match length. Click **Match TV**, press **F7** or squeeze the left trigger.
+Both players use the live match simulation. You can leave it running for
+a complete match, check the stats with **Tab** or join for one point.
+
+Press **F7** before the first toss to play the near side immediately.
+During a rally or automatic replay **F7** reserves the next point.
+Press it again to cancel.
+Your turn includes lets and second serves. The game returns to watch mode
+as soon as the point ends. Rematches stay in Match TV. The results leave
+your saved record and cup untouched. Press **Esc** twice to leave a live
+match or once at the result screen.
+
+Try **F5** to clear the screen and **Q** to follow the near player.
+For uninterrupted play turn off **Auto Replays** in **F2**.
+Capture number **44** in `Tools/CaptureWindows.ps1` follows a live
+first rally, the request to play and the return to TV after the next point.
+
 ## Watch points
 
 Click **Watch Points** or press **F6** in setup. The game plays seven rallies

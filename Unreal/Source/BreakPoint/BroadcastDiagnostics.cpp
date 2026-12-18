@@ -1,6 +1,7 @@
 #include "HarbourGameMode.h"
 #include "HarbourCourt.h"
 #include "MatchFootage.h"
+#include "Menu.h"
 #include "FinishControls.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -25,16 +26,21 @@ void AHarbourGameMode::RunWatchTest(int32 Frame)
     {
         Exhibition.Update(Tennis,Keys,0,bNight);
     };
-    if (Point==Harbour::WatchPoints::Count)
+    if (Point>=Harbour::WatchPoints::Count)
     {
-        Harbour::Controls Exit;
-        Exit.Watch=true;
-        Step(Exit);
-        if (bNight!=Prior) LightArena();
-        Present(0);
-        const bool Good=Tennis.Lobby && !Tennis.Viewing.Active() && !Tennis.Game.Hits;
-        UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BROADCAST %s"),Good?TEXT("PASS"):TEXT("FAIL"));
-        FinishDiagnostics(Good,TEXT("BROADCAST"));
+        const int32 Extra=Frame-Hold*Views*Harbour::WatchPoints::Count;
+        if (!Extra)
+        {
+            Harbour::Controls Exit;
+            Exit.Watch=true;
+            Step(Exit);
+            if (!Tennis.Lobby || Tennis.Viewing.Active() || Tennis.Game.Hits)
+            {
+                FinishDiagnostics(false,TEXT("BROADCAST"));
+                return;
+            }
+        }
+        RunTVTest(Extra);
         return;
     }
     if (Angle==9 && Frame%Hold==0)
@@ -167,6 +173,92 @@ void AHarbourGameMode::RunWatchTest(int32 Frame)
     if (Frame%Hold==Hold-3)
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/
             FString::Printf(TEXT("Watch%02d_%d.png"),Point,Angle),true,false);
+    ++BroadcastFrame;
+}
+
+// Score two live points through the same buttons and shot controls as
+// the player. Keep each screenshot steady while the renderer catches up.
+void AHarbourGameMode::RunTVTest(int32 Frame)
+{
+    using Harbour::Phase;
+    using Example=Harbour::TVExample;
+    constexpr int32 Hold=9;
+    const int32 Stage=Frame/Hold;
+    const auto& Game=Tennis.Game;
+    const auto& Viewer=Tennis.TV;
+    const auto Click=[&]
+    {
+        const Harbour::MenuLayout UI(Tennis,1280,720);
+        const auto Rect=UI[Harbour::MenuAction::Broadcast];
+        if (Rect.W<=0) return false;
+        const auto Hit=UI.HitTest((Rect.X+Rect.W*.5f)*UI.Scale,(Rect.Y+Rect.H*.5f)*UI.Scale);
+        Harbour::Controls Keys;
+        Hit.Apply(Keys,Tennis.Setup,true);
+        if (!Keys.Broadcast) return false;
+        Tennis.Update(Keys,0);
+        return true;
+    };
+    const auto Advance=[&](auto Reached)
+    {
+        for (int Tick=0;Tick<6000 && !Reached();++Tick)
+            Tennis.Update(Example::Input(Tennis),Harbour::Session::Step);
+        return Reached();
+    };
+    if (Frame%Hold==0)
+    {
+        bool Good=false;
+        switch (Stage)
+        {
+        case 0:
+            Example::Select(Tennis);
+            Tennis.Camera=0;
+            Tennis.Options.Values[Harbour::Preferences::Counter]=0;
+            bNight=Example::Cut.Night;
+            LightArena();
+            Good=Tennis.Lobby && !Viewer.Active();
+            break;
+        case 1:
+            Good=Click() && Viewer.Active() && Game.AutoNear && Advance([&] {return Game.Clock>.30f;}) && Viewer.AtLine(Game);
+            break;
+        case 2:
+            Good=Advance([&] {return Example::CanJoin(Tennis);}) && Game.AutoNear;
+            break;
+        case 3:
+            Good=Click() && Viewer.Queued() && Advance([&] {return Game.Hits>=3;}) && Game.AutoNear;
+            break;
+        case 4:
+            Good=Advance([&] {return Viewer.Playing();}) && Viewer.AtLine(Game) && Game.Server==1 && !Game.AutoNear;
+            break;
+        case 5:
+            Good=Advance([&] {return Game.State==Phase::InPlay && Game.Hits>=2;}) && Viewer.Playing();
+            break;
+        case 6:
+            Good=Advance([&] {return Game.State==Phase::Point && Game.Clock>.30f;}) &&
+                Game.Points[0]+Game.Points[1]==2 && Game.AutoNear && !Viewer.Queued() && !Viewer.Playing();
+            break;
+        default:
+            Harbour::Controls Exit;
+            Exit.Back=true;
+            Tennis.Update(Exit,0);
+            Tennis.Update(Exit,0);
+            Good=Tennis.Lobby && !Viewer.Active() && !Game.AutoNear;
+            UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_BROADCAST %s"),Good?TEXT("PASS"):TEXT("FAIL"));
+            FinishDiagnostics(Good,TEXT("BROADCAST"));
+            return;
+        }
+        if (!Good)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_BROADCAST TV stage %d hits %d"),Stage,Game.Hits);
+            FinishDiagnostics(false,TEXT("BROADCAST"));
+            return;
+        }
+        Tennis.PointerBar=true;
+    }
+    Tennis.ReplaySeek=Frame%Hold==0;
+    Present(1.f/60);
+    if (Frame%Hold==Hold-3)
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/
+            FString::Printf(TEXT("BroadcastTV%02d.png"),Stage),true,false);
     ++BroadcastFrame;
 }
 

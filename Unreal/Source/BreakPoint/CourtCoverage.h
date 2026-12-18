@@ -4,7 +4,7 @@
 
 namespace Harbour
 {
-// Baseline play for the far player. All decisions use the ball just
+// Baseline play for either end. All decisions use the ball just
 // struck and visible movement. They never consult the opponent's input.
 struct CourtCoverage
 {
@@ -34,6 +34,7 @@ struct CourtCoverage
         const float retreat=exposed ? .49f : .17f*p.Steps.Load;
         Z=std::min(ReceivingPosition::RearLimit-.23f,home+retreat-.46f*push);
         X=Bisector(x,std::abs(depth)+1.64f,Z)*(.48f+.16f*level);
+        if (p.Z<0) Z=-Z;
         const float gap=std::abs(p.X-X);
         const float drive=Ease(1.16f,4.41f,gap);
         Pace=(p.Footwork==2 ? .566f : .46f)+(.19f+.059f*level)*drive;

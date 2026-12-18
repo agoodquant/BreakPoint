@@ -4,8 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$GameDirectory,
     [Parameter(Mandatory)][string]$ResultFolder,
-    [ValidateRange(0,43)][int]$First=0,
-    [ValidateRange(0,43)][int]$Last=15,
+    [ValidateRange(0,44)][int]$First=0,
+    [ValidateRange(0,44)][int]$Last=15,
     [ValidateSet(5,10,15,20,30,60)][int]$Rate=60,
     [ValidateRange(640,4096)][int]$Width=1280,
     [ValidateRange(360,2160)][int]$Height=720,
@@ -20,7 +20,8 @@ param(
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
 if ($First -gt $Last) {throw 'Clip order is reversed.'}
-if ($NextPoint -and ($First -ne $Last -or $First -notin 0,1,2,10,12,14,32,36,39)) {
+if ($Last -eq 44 -and $Routine) {throw 'Match TV handles the first serve routine automatically.'}
+if ($NextPoint -and ($First -ne $Last -or $First -notin 0,1,2,10,12,14,32,36,39,44)) {
     throw 'Choose one full point with the same First and Last to include the following point.'
 }
 $Bin=Join-Path $GameDirectory 'BreakPoint\Binaries\Win64'

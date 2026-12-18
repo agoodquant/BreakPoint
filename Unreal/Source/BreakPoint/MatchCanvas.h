@@ -47,6 +47,7 @@ struct FMatchCanvas
     void Spectate();
     void PlayFinish();
     void Score();
+    void JoinPoint();
     void PlayControls();
     void Replay();
     void LineDecision();

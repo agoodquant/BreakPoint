@@ -18,7 +18,7 @@
 struct FHarbourReel
 {
     int32 Clip=0,Through=0,Stride=1,StudyFrames=0;
-    bool Bitmap=false,Timing=false,NextPoint=false,TransitionOnly=false;
+    bool Bitmap=false,Timing=false,NextPoint=false,TransitionOnly=false,JoinedTV=false;
     int32 SavedTriangles=0;
     int32 MaxTicks() const {return NextPoint ? 12000 : 4800;}
     // Only the benchmark samples wall time. Match steps stay deterministic
@@ -72,7 +72,9 @@ struct FHarbourReel
     }
     static constexpr int32 MatchCount=UE_ARRAY_COUNT(Harbour::FilmCuts);
     static constexpr int32 LiveStart=MatchCount+UE_ARRAY_COUNT(Harbour::StudyCuts);
-    static constexpr int32 LastCut=LiveStart+UE_ARRAY_COUNT(Harbour::PressureCuts)-1;
+    static constexpr int32 TVCut=LiveStart+UE_ARRAY_COUNT(Harbour::PressureCuts);
+    static constexpr int32 LastCut=TVCut;
+    bool IsTV() const {return Clip==TVCut;}
     static constexpr int32 FreezeTicks=48;
     int32 FreezeFrom=-1;
     bool IsStudy() const {return Clip>=MatchCount && Clip<LiveStart;}
@@ -115,6 +117,7 @@ struct FHarbourReel
     Harbour::ShotPlayback Playback;
     const Harbour::MatchCut& Shot() const
     {
+        if (IsTV()) return Harbour::TVExample::Cut;
         return Clip<MatchCount ? Harbour::FilmCuts[Clip] : Harbour::PressureCuts[Clip-LiveStart];
     }
 
@@ -123,7 +126,12 @@ struct FHarbourReel
         if (Match.Lobby) Keys.Accept=true;
         else if (!Match.Introducing())
         {
-            Keys=Harbour::MatchPilot::Play(Match.Game,Shot().Variation);
+            if (IsTV())
+            {
+                Keys=Harbour::TVExample::Input(Match);
+                JoinedTV|=Match.TV.Playing() && Match.Game.State==Harbour::Phase::InPlay && Match.Game.Hits>=2;
+            }
+            else Keys=Harbour::MatchPilot::Play(Match.Game,Shot().Variation);
             ++SimTick;
         }
         return Match.Update(Keys,Harbour::Session::Step);
@@ -193,7 +201,7 @@ void AHarbourGameMode::StartReel()
     auto& R=*Reel;
     R.Timing=FParse::Param(FCommandLine::Get(),TEXT("BPFrameTimes"));
     R.TransitionOnly=R.Timing && FParse::Param(FCommandLine::Get(),TEXT("BPTransition"));
-    R.NextPoint=R.TransitionOnly || FParse::Param(FCommandLine::Get(),TEXT("BPNextPoint"));
+    R.NextPoint=Id==R.TVCut || R.TransitionOnly || FParse::Param(FCommandLine::Get(),TEXT("BPNextPoint"));
     if (R.Timing)
     {
         R.FrameMicros.Reserve(R.MaxTicks()/2);
@@ -203,7 +211,8 @@ void AHarbourGameMode::StartReel()
     R.Clip=Id;
     R.Through=FMath::Clamp(Through,Id,Last);
     R.Stride=Stride;
-    if (R.NextPoint && (R.Through!=Id || R.IsStudy() || R.Shot().Line || R.Shot().Contact))
+    if ((R.NextPoint && (R.Through!=Id || R.IsStudy() || R.Shot().Line || R.Shot().Contact)) ||
+        (R.IsTV() && (R.TransitionOnly || FParse::Param(FCommandLine::Get(),TEXT("BPRoutine")))))
     {
         FinishDiagnostics(false,TEXT("FILM"));
         return;
@@ -237,9 +246,11 @@ void AHarbourGameMode::StartReel()
         Tennis.Camera=FParse::Param(FCommandLine::Get(),TEXT("BPTrack")) ?
             Harbour::BaselineLens::Tracking : Shot.Camera;
         Tennis.Setup.Cursor=Harbour::Settings::Style;
-        Harbour::MatchPilot::Select(Tennis,Shot.Surface,Shot.Variation);
+        if (R.IsTV()) Harbour::TVExample::Select(Tennis);
+        else Harbour::MatchPilot::Select(Tennis,Shot.Surface,Shot.Variation);
         Harbour::Controls Accept;
-        Accept.Accept=true;
+        Accept.Broadcast=R.IsTV();
+        Accept.Accept=!R.IsTV();
         Tennis.Update(Accept,0);
         Tennis.CourtOnly=FParse::Param(FCommandLine::Get(),TEXT("BPCourtOnly"));
         // The close-up and its parent rally must share the lead-in so
@@ -290,7 +301,7 @@ void AHarbourGameMode::RunReel()
     }
     if (R.Finished(Tennis.Game) || R.SimTick>=R.MaxTicks())
     {
-        const bool Passed=R.Save();
+        const bool Passed=(!R.IsTV() || (R.JoinedTV && Tennis.Game.AutoNear && R.Finished(Tennis.Game))) && R.Save();
         if (Passed && R.Timing)
         {
             MeasuredFPS=R.Frame/R.Duration;

@@ -112,6 +112,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
         }
     }
     K.Watch=Tap(EKeys::F6) || (Play.Lobby && Tap(EKeys::Gamepad_LeftThumbstick));
+    K.Broadcast=Tap(EKeys::F7) || Tap(EKeys::Gamepad_LeftTrigger);
     if (Play.Viewing.Active())
     {
         K.Pause|=Tap(EKeys::SpaceBar);
@@ -522,9 +523,10 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     const bool PriorLight=bNight;
     auto Cues=Watching ? Exhibition.Update(Tennis,Keys,DeltaSeconds,bNight) : Tennis.Update(Keys,DeltaSeconds);
     if (bNight!=PriorLight) LightArena();
-    if (Watching && (Keys.Watch || Keys.Pause || Keys.Camera || Keys.Panels || Keys.Accept || Keys.Back ||
+    const bool ShowPointMenu=Watching && (Keys.Watch || Keys.Pause || Keys.Camera || Keys.Panels || Keys.Accept || Keys.Back ||
                      (!Tennis.Viewing.Trying() && (Keys.Row || Keys.PlaybackRate || Keys.NextHit || Keys.FrameStep ||
-                                                   Keys.Scrub>=0 || Keys.Review))))
+                                                   Keys.Scrub>=0 || Keys.Review)));
+    if (Keys.Broadcast || ShowPointMenu)
     {
         BarTime=2.4f;
         Tennis.PointerBar=true;

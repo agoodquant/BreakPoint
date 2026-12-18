@@ -50,6 +50,34 @@ struct MatchCut
     }
 };
 
+// Two consecutive points in one live exhibition. Join through the
+// ordinary F7 action as soon as the first return leaves the strings.
+struct TVExample
+{
+    inline static constexpr MatchCut Cut{0,7,false};
+    static void Select(Session& session)
+    {
+        session.Lobby=true;
+        session.Openings=false;
+        session.AutoReplays=false;
+        session.PointerBar=true;
+        session.Setup.Options={0,7,Cut.Surface,2,0,0};
+        session.Load(9927);
+    }
+    static bool CanJoin(const Session& session)
+    {
+        const auto& g=session.Game;
+        return !g.Points[0] && !g.Points[1] && g.State==Phase::InPlay && g.Hits>=2 && !session.TV.Queued();
+    }
+    static Controls Input(const Session& session)
+    {
+        if (session.TV.Playing()) return MatchPilot::Play(session.Game,Cut.Variation);
+        Controls keys;
+        keys.Broadcast=CanJoin(session);
+        return keys;
+    }
+};
+
 constexpr MatchCut FilmCuts[]={
     {0,184,true},                     // Costa v Noel under lights
     {1,36,false},                     // Vale v Rios on clay

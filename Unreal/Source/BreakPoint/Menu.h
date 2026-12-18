@@ -5,7 +5,7 @@ namespace Harbour
 {
 // Only the frontmost panel registers buttons. Coordinates are in the same
 // logical units for the canvas and the viewport pointer, including ultrawide.
-enum class MenuAction { None, Options, Accept, Back, Help, Lighting, Fullscreen, Audio, Pause, Replay, Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward, ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter, NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot, Trace, Panels, Compare, CompareShot, Watch, Count };
+enum class MenuAction { None, Options, Accept, Back, Help, Lighting, Fullscreen, Audio, Pause, Replay, Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward, ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter, NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot, Trace, Panels, Compare, CompareShot, Watch, Broadcast, Count };
 
 struct MenuRect
 {
@@ -52,6 +52,7 @@ struct MenuTarget
         {
         case MenuAction::Studio: keys.Studio=true; break;
         case MenuAction::Watch: keys.Watch=true; break;
+        case MenuAction::Broadcast: keys.Broadcast=true; break;
         case MenuAction::Trace: keys.Trace=true; break;
         case MenuAction::Compare: keys.SwitchPlayer=true; break;
         case MenuAction::CompareShot: keys.CompareShot=true; break;
@@ -247,6 +248,7 @@ public:
             put(Action::Roster,{W-787,41,180,51});
             put(Action::Studio,{W-787,101,180,51});
             put(Action::Watch,{W-787,161,180,51});
+            if (play.CanBroadcast()) put(Action::Broadcast,{W-787,221,180,51});
             put(Action::Configure,{W-232,41,176,51});
             if (play.HasSavedCup()) put(Action::ResumeCup,{W-588,106,532,56});
             put(Action::Lighting,{x,y+133,492,43});
@@ -265,6 +267,7 @@ public:
         }
         if (play.Highlight.Active())
         {
+            if (play.TV.CanSwitch(play.Game)) put(Action::Broadcast,{W-647,H-95,212,49});
             put(Action::Replay,{W-427,H-95,187,49});
             put(Action::Accept,{W-232,H-95,194,49});
             return;
@@ -308,8 +311,10 @@ public:
         }
         if (play.Unobstructed()) return;
         if (play.Game.State==Phase::Ready && !play.Game.FromPartner() &&
-            (play.Game.Server==0 || play.Game.Local) && !play.Game.Players[play.Game.Server].Routine.Active())
+            !play.Game.Computer(play.Game.Server) && !play.Game.Players[play.Game.Server].Routine.Active())
             put(Action::Bounce,{252,H-126,144,32});
+        if (play.TV.CanSwitch(play.Game) && (play.PlayBar() || play.PointerBar))
+            put(Action::Broadcast,{W-243,play.Options[Preferences::Counter] ? 145.f : 115.f,209,43});
         if (!play.PlayBar()) return;
         const float x=W-463,y=H-72;
         put(Action::Stats,{x-(play.History.Available()?212:106),y,104,42});

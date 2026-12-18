@@ -102,6 +102,7 @@ private:
     bool bCheckedLine=false;
     void RunBroadcastTest();
     void RunWatchTest(int32 Frame);
+    void RunTVTest(int32 Frame);
     void RunViewerTest();
     bool bVenueCloseup=false;
     void RunTourTest();

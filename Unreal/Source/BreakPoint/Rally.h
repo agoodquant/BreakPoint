@@ -25,11 +25,13 @@ struct Rally : Scoreboard, PracticeSession
     int Server{}, Receiver{}, PointServer{}, Hits{}, LastWinner{};
     int Difficulty=1, Surface=0;
     ShotPlan OpponentShot{};
-    CourtCoverage Cover;
+    CourtCoverage Coverage[2];
     float ServeAim{},ServeSpeed{},ReturnShade{};
     Phase State=Phase::Ready;
     Stroke LastStroke{}, ServeChoice{}, SecondShot{};
     bool Local{}, Fault{}, LateReturn{}, RisingDrive{}, LastVolley{}, LastSmash{};
+    bool AutoNear{};
+    bool Computer(int player) const { return player==0 ? AutoNear : !Local; }
     ReturnPlan Incoming;
     bool Playable() const
     {
@@ -115,7 +117,7 @@ struct Rally : Scoreboard, PracticeSession
         Closing[0]=Closing[1]=false;
         Incoming={};
         Pulse.Begin(*this);
-        Cover={};
+        Coverage[0]=Coverage[1]={};
         Brakes[0]=Brakes[1]={};
         PointServer = Server;
         side=ServiceHalf();
@@ -260,9 +262,13 @@ struct Rally : Scoreboard, PracticeSession
 
     ShotPlan Choose(int i,Stroke shot,float steer,bool serve)
     {
-        const bool cpu=i==1 && !Local;
-        return Controller(cpu).Choose({Players[i],Players[1-i],{shot,steer},Difficulty,
+        const bool cpu=Computer(i);
+        auto plan=Controller(cpu).Choose({Players[i],Players[1-i],{shot,steer},Difficulty,
             Surface,side,serve,SecondServe,service && !serve,Incoming.Short,InPractice(),Incoming.X,Incoming.Y},random);
+        // Serve patterns are relative to the box. Rally targets and
+        // human input already use the horizontal court coordinate.
+        if (!i && cpu && serve) plan.Direction=-plan.Direction;
+        return plan;
     }
 
     // Missing the ideal strike zone costs control before it costs the point.
@@ -315,8 +321,9 @@ struct Rally : Scoreboard, PracticeSession
         Cord=false;
         if (serve) PlaceToss(1);
 
-        float quality = i == 0 || Local ? Release.Quality : .65f + Difficulty * .092f;
-        if (serve && SecondServe && (i==1 && !Local)) quality=std::max(.83f,quality);
+        const bool ai=Computer(i);
+        float quality=ai ? .65f+Difficulty*.092f : Release.Quality;
+        if (serve && SecondServe && ai) quality=std::max(.83f,quality);
         LastStroke = stroke;
         if (!serve)
         {
@@ -325,7 +332,6 @@ struct Rally : Scoreboard, PracticeSession
             p.LastAim = steer;
         }
 
-        const bool ai=i==1 && !Local;
         const Situation atContact{p,Players[1-i],{stroke,steer},Difficulty,Surface,side,
             serve,SecondServe,returningServe,Incoming.Short,InPractice()};
         const BallStrike impact{atContact,dir,ai,RisingDrive,quality,loss};
@@ -348,8 +354,8 @@ struct Rally : Scoreboard, PracticeSession
         Closing[i]=ai && !InPractice() && NetPosition::Follow(p,serve,SecondServe,LateReturn,
             RisingDrive,depth,Surface,Points[0]+Points[1],Hits);
         if (ai && !serve && !Closing[i] && !InPractice() && Difficulty>0)
-            Cover.Start(p,Surface,Difficulty,TargetX,depth,LateReturn);
-        else if (ai) Cover={};
+            Coverage[i].Start(p,Surface,Difficulty,TargetX,depth,LateReturn);
+        else if (ai) Coverage[i]={};
         PredictReturn();
         Hits++;
         Best = std::max(Best, Hits);
@@ -360,16 +366,17 @@ struct Rally : Scoreboard, PracticeSession
             reaction=.17f-.015f*Difficulty+.05f*(float)random.NextDouble();
             if (!InPractice()) reaction-=.0027f*(PlayingStyle::Of(Players[Receiver]).Return-91);
         }
-        if (i == 0 && !serve && p.Repeats > 0)
+        if ((i==0 || AutoNear) && !serve && p.Repeats>0)
             reaction -= std::fmin(.14f, p.Repeats * .042f);
-        if (i == 0 && !serve && std::abs(steer) < .25f)
+        if ((i==0 || AutoNear) && !serve && std::abs(steer)<.25f)
             reaction *= .44f;
-        if (Receiver==1 && !Local)
+        if (Computer(Receiver))
         {
-            if (Incoming.RunBack) reaction=NetPosition::LobReaction(Players[1],Difficulty,reaction);
-            else if (Incoming.TakeVolley) reaction=std::min(reaction,.177f-.024f*Difficulty-.0038f*(Players[1].Net-92));
-            OpponentShot=Choose(1,Stroke::Drive,0,false);
-            Cover.Chosen=false;
+            const auto& reader=Players[Receiver];
+            if (Incoming.RunBack) reaction=NetPosition::LobReaction(reader,Difficulty,reaction);
+            else if (Incoming.TakeVolley) reaction=std::min(reaction,.177f-.024f*Difficulty-.0038f*(reader.Net-92));
+            OpponentShot=Choose(Receiver,Stroke::Drive,0,false);
+            Coverage[Receiver].Chosen=false;
             aim=OpponentShot.Direction;
         }
         Change(Phase::InPlay);
@@ -724,20 +731,21 @@ struct Rally : Scoreboard, PracticeSession
         if (State == Phase::Ready)
         {
             auto& server=Players[Server];
-            if (Server==1 && !Local && !InPractice() && !loose && Clock<=dt) SettleServe();
+            const bool autoServe=Computer(Server);
+            if (autoServe && !InPractice() && (!loose || AutoNear) && Clock<=dt) SettleServe();
             if (server.Routine.Active())
             {
                 server.Routine.Advance(ball,Response,dt,server.Scale(),Surface);
                 if (server.Routine.Active()) return;
             }
-            if (Server == 0 || Local) PositionServer(Server == 0 ? horizontal : SecondX, dt, 1);
-            if (Server == 1 ? (Local ? SecondPressed : Clock > .85f) : pressing)
+            if (!autoServe) PositionServer(Server==0 ? horizontal : SecondX,dt,1);
+            if (autoServe ? Clock>.85f : Server ? SecondPressed : pressing)
             {
                 ShotPlan selected=Choose(Server,Server ? SecondShot : shot,Server ? SecondX : horizontal,true);
                 ServeChoice=ServeType(selected.Shot);
                 ServeAim=selected.Direction;
-                if (Server==0 && !Local && !InPractice())
-                    ReturnShade=ServeReturn::Shade(Journal,SecondServe,Difficulty);
+                if (Computer(1-Server) && !InPractice())
+                    ReturnShade=ServeReturn::Shade(Journal,SecondServe,Difficulty,Server);
                 PrepareBall();
                 Change(Phase::Toss);
             }
@@ -748,17 +756,19 @@ struct Rally : Scoreboard, PracticeSession
         {
             Player& p = Players[Server];
             float u = Toss();
-            if (Server == 0 || Local)
+            const bool autoServe=Computer(Server);
+            if (!autoServe)
                 PositionServer(Server == 0 ? horizontal : SecondX, dt, std::fmax(0.f, 1-u/PlantTime));
-            if (Server == 0 && !Local)
+            if (Computer(1-Server))
             {
                 // Shade toward the wide angle opened by the server's stance.
-                Player& receiver = Players[1];
+                const float end=Server ? -1.f : 1.f;
+                Player& receiver=Players[1-Server];
                 const float readyX=InPractice() ? -side*(2.385f+.105f*std::abs(p.X)) :
                     ServeReturn::ReadyX(p.X,side,ReturnShade);
                 const auto& skill=PlayingStyle::Of(receiver);
                 const float step=!InPractice() && SecondServe ? .704f*Ease(84,97,float(skill.Return)) : 0.f;
-                PlayerMovement::Move(receiver,readyX-receiver.X,11.54f-step-receiver.Z,dt,.62f);
+                PlayerMovement::Move(receiver,end*readyX-receiver.X,end*(11.54f-step)-receiver.Z,dt,.62f);
             }
             p.Motion = 0;
             p.MotionTime = u - 1;
@@ -767,17 +777,17 @@ struct Rally : Scoreboard, PracticeSession
             PlaceToss(u);
             bool held = Server == 1 ? SecondPressed : pressing;
             // A two-key serve can be entered across frames. Keep it latched through release.
-            if (!Release.Locked() && held && ServeChoice == Stroke::Topspin &&
+            if (!autoServe && !Release.Locked() && held && ServeChoice == Stroke::Topspin &&
                 (Server == 0 ? shot : SecondShot) == Stroke::KickSlice)
                 ServeChoice = Stroke::KickSlice;
-            if (Server==0 || Local)
+            if (!autoServe)
             {
                 Release.Register(u,IdealRelease(),ServePath::Duration(p.Delivery),held);
                 p.ServeBias=Release.FaceBias(u,IdealRelease());
             }
 
             if (u >= 1)
-                Hit(Server, Server == 0 ? horizontal : Local ? SecondX : ServeAim, ServeChoice, true);
+                Hit(Server,autoServe ? ServeAim : Server ? SecondX : horizontal,ServeChoice,true);
             return;
         }
 
@@ -790,7 +800,8 @@ struct Rally : Scoreboard, PracticeSession
         {
             Player& p = Players[i];
             int dir = i == 0 ? 1 : -1;
-            bool human = i == 0 || Local;
+            const bool human=!Computer(i);
+            auto& cover=Coverage[i];
             bool held = i == 0 ? pressing : SecondPressed;
             if (std::abs(p.Z)<5.5f) Approached[i]=true;
             bool assist = Receiver == i && (human ? held : age >= reaction);
@@ -821,7 +832,7 @@ struct Rally : Scoreboard, PracticeSession
                 PrepareStroke(p,zone,requested,dt);
                 if (!human && !service && !InPractice())
                 {
-                    Cover.Commit(OpponentShot,p,Players[0],Difficulty);
+                    cover.Commit(OpponentShot,p,Players[1-i],Difficulty);
                     aim=OpponentShot.Direction;
                 }
             }
@@ -840,8 +851,8 @@ struct Rally : Scoreboard, PracticeSession
                         .93f+.034f*Difficulty);
                 else if (!human && Receiver==i && (Incoming.TakeVolley || Incoming.RunBack))
                     PlayerMovement::Move(p,0,Incoming.RunBack ? 0 : ReturnDepth()-p.Z,dt,.65f);
-                else if (!human && Cover.Pace>0)
-                    Cover.Recover(p,dt,Receiver==i);
+                else if (!human && cover.Pace>0)
+                    cover.Recover(p,dt,Receiver==i);
                 else if (!human || held)
                     PlayerMovement::Move(p, -p.X, -dir * ReceivingPosition::Home(p,Surface) - p.Z, dt, p.Footwork == 2 ? .59f : .47f);
                 else

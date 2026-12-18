@@ -16,6 +16,17 @@ CHOOSING PLAYERS
   and counters. Tab changes sides. Picking the other player's portrait
   swaps the pair. Apply Lineup confirms both. Esc cancels your changes.
 
+MATCH TV
+  Select Exhibition, then choose both players, court, level and format.
+  Click MATCH TV or press F7 (left trigger on a controller). Both players
+  compete live. The score and match stats belong to this exhibition only.
+  F7 before the first toss    Take the near side for this point
+  F7 in rally or auto replay  Play the next point, or cancel that request
+  Keep control through lets and second serves. After one point the CPU
+  takes over. Use F7 again to play another. Esc twice returns to setup.
+  F5 hides the panels. Q follows the near player. For continuous play,
+  turn off Auto Replays in F2. Use Enter from setup for a normal match.
+
 WATCH POINTS
   From setup, press F6 or click Watch Points. The first of seven rallies
   starts at full speed. Your match, lineup and cup progress stay intact.

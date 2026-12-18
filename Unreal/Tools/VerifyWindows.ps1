@@ -56,7 +56,7 @@ if ($Check -eq 'Match') {
         }
     }
 }
-$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=91;Viewer=312}[$Check]
+$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=98;Viewer=312}[$Check]
 if (@($Gallery).Count -lt $Minimum) { throw "Missing captures. Expected at least $Minimum." }
 if ($Check -eq 'Viewer') {
     . (Join-Path $PSScriptRoot 'ViewerImage.ps1')

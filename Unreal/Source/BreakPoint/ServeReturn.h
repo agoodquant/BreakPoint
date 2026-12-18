@@ -22,14 +22,14 @@ struct ServeReturn
     // A server who keeps finding the same corner makes the returner's
     // split step easier to place. Use observed landings on both sides,
     // never the pending shot, input direction or future random draws.
-    static float Shade(const ShotJournal& history,bool second,int difficulty)
+    static float Shade(const ShotJournal& history,bool second,int difficulty,int server=0)
     {
         const auto kind=second ? ContactType::SecondServe : ContactType::FirstServe;
         float weight=1.f,lean=0.f;
         for (int i=history.Count()-1; i>=0 && weight>.17f; --i)
         {
             const ShotMark& mark=history[i];
-            if (mark.Contact!=kind || mark.Hitter!=0 || mark.Result!=Placement::In) continue;
+            if (mark.Contact!=kind || mark.Hitter!=server || mark.Result!=Placement::In) continue;
             const float lane=std::clamp((std::abs(mark.X)-207.f)/154.f,-1.f,1.f);
             lean+=weight*lane;
             weight*=.66f;

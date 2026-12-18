@@ -9,6 +9,7 @@
 #include "BodyPose.h"
 #include "Footfall.h"
 #include "MatchClock.h"
+#include "MatchTV.h"
 #include <array>
 #include <vector>
 #include <optional>
@@ -48,7 +49,7 @@ struct Controls : ShotButtons
     int FrameStep{};
     bool Configure{},Defaults{},Draw{},ResumeCup{},ShotMap{};
     int OptionIndex=-1,Tile=-1,Slot=-1;
-    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{};
+    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{},Broadcast{};
 };
 
 struct Cues
@@ -70,10 +71,11 @@ class Session
     float lastSweep[2]{};
     bool swallowStroke=false;
     int seed=391;
-    void Reset(bool advance=false)
+    void Reset(bool advance=false,bool watch=false)
     {
         if (!advance) Cup.Enter(Setup.Options[Settings::Style],Setup.Options[Settings::Rival],seed);
         Setup.Apply(Game,Setup.IsCup()?Cup.Opponent():-1,seed);
+        TV.Begin(Game,watch && CanBroadcast());
         Intro=-1;
         Bracket=CupPage::Hidden;
         ReplaceCup=false;
@@ -108,6 +110,8 @@ public:
         return Intro<0 ? -1 : Intro<VenueSeconds ? 0 : Intro<VenueSeconds+PlayerSeconds ? 1 : 2;
     }
     Settings Setup;
+    MatchTV TV;
+    bool CanBroadcast() const {return Setup.ModeSelected()==Event::Exhibition;}
     PlayerSelection Selection;
     StrokeStudio Studio,Partner;
     PointView Viewing;
@@ -197,6 +201,7 @@ public:
     bool NextRound() const {return Setup.IsCup() && Game.State==Phase::Finished && Game.LastWinner==0 && Cup.Round<3;}
     void RecordFinish()
     {
+        if (TV.Active()) return;
         if (Game.InPractice())
         {
             auto& best=BestDrills[Setup.Options[Settings::Format]];
@@ -457,6 +462,9 @@ public:
             }
             if (!keys.Help)
             {
+                // A TV viewer may reserve the next point during the
+                // broadcast replay. Leave the parked match clock alone.
+                if (keys.Broadcast) TV.Switch(Game);
                 const auto cue=Highlight.Advance(delta,History);
                 cues.ReplayHit=cue.Impact;
                 cues.ReplayBounce=cue.Bounce;
@@ -539,8 +547,9 @@ public:
                 Setup.Navigate(keys.Row,keys.Adjust);
                 Reset();
             }
-            if (!keys.Accept && !keys.Held(Game)) return cues;
-            Reset();
+            const bool watching=keys.Broadcast && CanBroadcast();
+            if (!keys.Accept && !keys.Held(Game) && !watching) return cues;
+            Reset(false,watching);
             if (Setup.IsCup()) { Bracket=CupPage::New; return cues; }
             Lobby=false;
             if (Openings && Options[Preferences::Introductions] && !Game.InPractice() && !keys.Any())
@@ -569,22 +578,27 @@ public:
             else
             {
                 seed=HarbourCup::NextSeed(seed);
-                Reset();
+                Reset(false,TV.Active());
                 if (Setup.IsCup()) { Lobby=true; Bracket=CupPage::New; }
             }
             return cues;
         }
         else if (Paused && keys.Restart)
         {
-            Reset(Setup.IsCup());
+            Reset(Setup.IsCup(),TV.Active());
             if (Setup.IsCup()) WriteCheckpoint();
             return cues;
         }
         else if ((keys.Pause || keys.Back) && Game.State!=Phase::Finished) Paused=!Paused;
+        else if (keys.Broadcast && !Paused && TV.CanSwitch(Game))
+        {
+            TV.Switch(Game);
+            swallowStroke=true;
+        }
         if (Paused) return cues;
         if (keys.Panels && Game.State!=Phase::Finished) CourtOnly=!CourtOnly;
         if (!keys.Any() && !keys.Second.Any()) swallowStroke=false;
-        if (keys.NextBounce && (Game.Server==0 || Game.Local) && !keys.Any() && !keys.Second.Any())
+        if (keys.NextBounce && !Game.Computer(Game.Server) && !keys.Any() && !keys.Second.Any())
             Game.SettleServe();
         clock.Advance(delta);
         while (clock.TakeStep())
@@ -608,6 +622,11 @@ public:
             }
             const bool cord=Game.Cord;
             Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !swallowStroke,keys.Select(Game));
+            TV.Step(Game,previous);
+            // A button held while watching must not start the toss
+            // on the first tick of a point the viewer asked to play.
+            if (previous==Phase::Point && Game.State==Phase::Ready && TV.Playing())
+                swallowStroke=keys.Any();
             // A new service position is a camera cut, even on the same
             // mount. Latch it through the rest of this display frame.
             if (Game.State==Phase::Ready && (previous==Phase::Point || previous==Phase::Retry))

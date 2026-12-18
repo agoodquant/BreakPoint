@@ -16,6 +16,10 @@ void FMatchCanvas::Pause()
     {
         Info=FString::Printf(TEXT("SCORE    %d / %d       /       BEST STREAK    %d"),G.Goals,G.CompletedFeeds,G.BestStreak);
     }
+    else if (Play.TV.Active())
+    {
+        Info=TEXT("MATCH TV     /     NO CHANGE TO RECORD");
+    }
     else if (Play.NextRound() && !Play.Paused)
     {
         Info=FString::Printf(TEXT("NEXT     /     %s     /     %s"),Play.Cup.Round==1?TEXT("SEMIFINAL"):TEXT("FINAL"),
@@ -33,7 +37,8 @@ void FMatchCanvas::Pause()
     if (Play.Setup.IsCup()) Button(Action::Draw,TEXT("T   Tournament draw"),12);
     else Type(Info,W/2,Y+92,12,Mint,true);
     if (Play.Paused) Button(Action::Pause,TEXT("P     RESUME"),15,true);
-    else Button(Action::Accept,Play.NextRound()?TEXT("ENTER     NEXT ROUND"):G.InPractice()?TEXT("ENTER     TRAIN AGAIN"):
+    else Button(Action::Accept,Play.TV.Active()?TEXT("ENTER     WATCH REMATCH"):
+                Play.NextRound()?TEXT("ENTER     NEXT ROUND"):G.InPractice()?TEXT("ENTER     TRAIN AGAIN"):
                 Play.Setup.IsCup()?TEXT("ENTER     NEW CUP"):TEXT("ENTER     REMATCH"),15,true);
     Button(Action::Stats,TEXT("Tab    Statistics"));
     Button(Action::Help,TEXT("F1    Controls"));
@@ -80,7 +85,9 @@ void FMatchCanvas::Help()
     Type(TEXT("Serve     B to bounce. Hold a shot, aim and release in the green zone."),X+56,Y+410,12,Mint);
     Type(TEXT("Rally     Run first. Hold to turn, then aim. Late contact produces a high, short ball."),X+56,Y+442,12,White);
     Type(TEXT("C   Camera     Q   Track     R   Replay     P   Pause     N   Next hit     Tab   Statistics"),X+40,Y+503,12,White);
-    Type(TEXT("X   Lighting      F11   Fullscreen      M   Sound      Esc   Back      Mouse   Click or scroll"),X+40,Y+546,12,Cool);
+    if (Play.TV.Active() || (Play.Lobby && Play.CanBroadcast()))
+        Type(TEXT("F7   Match TV or play a point      F5   Hide panels      F11   Fullscreen      Esc   Back"),X+40,Y+546,12,Cool);
+    else Type(TEXT("X   Lighting      F11   Fullscreen      M   Sound      Esc   Back      Mouse   Click or scroll"),X+40,Y+546,12,Cool);
 }
 
 void FMatchCanvas::Stats()

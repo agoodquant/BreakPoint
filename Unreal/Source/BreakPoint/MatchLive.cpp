@@ -93,6 +93,14 @@ void FMatchCanvas::Score()
         Rect(Left,Top+78,Width,26,Tile);
         Type(Situation,Left+16,Top+82,11,Mint);
     }
+    if (Play.TV.Active() && G.State!=Phase::Finished)
+    {
+        const float Y=Top+(Situation.IsEmpty()?78:104);
+        const FString Label=Play.TV.Playing() ? FString(TEXT("YOU    /    "))+Family(0) :
+            Play.TV.Queued() ? TEXT("YOU PLAY NEXT") : TEXT("MATCH TV");
+        Rect(Left,Y,Width,27,Play.TV.Playing()?Mint:Navy);
+        Type(Label,Left+16,Y+5,11,Play.TV.Playing()?Navy:Mint);
+    }
 }
 
 void FMatchCanvas::PracticeTarget()
@@ -225,8 +233,18 @@ void FMatchCanvas::TrainingCue()
     Rect(49+Bar*(1-FMath::Clamp(Remaining,0.f,1.f)),H-64,4,17,White);
 }
 
+void FMatchCanvas::JoinPoint()
+{
+    if (!Play.TV.CanSwitch(G)) return;
+    const TCHAR* Label=Play.TV.Queued() ? TEXT("F7    CANCEL ENTRY") :
+        Play.TV.Playing() ? TEXT("F7    BACK TO TV") :
+        Play.TV.AtLine(G) ? TEXT("F7    PLAY THIS POINT") : TEXT("F7    PLAY NEXT POINT");
+    Button(Action::Broadcast,Label,11,Play.TV.Queued());
+}
+
 void FMatchCanvas::PlayControls()
 {
+    JoinPoint();
     Button(Action::Stats,TEXT("Tab   Stats"),10);
     Button(Action::Replay,TEXT("R    Replay"),10);
     const TCHAR* Cameras[]={TEXT("C    Main"),TEXT("C    Low"),TEXT("C    High"),TEXT("C    Track")};
@@ -262,7 +280,14 @@ void FMatchCanvas::PlayControls()
     }
     else if (G.State==Phase::Ready || G.State==Phase::Toss)
     {
-        if (G.FromPartner())
+        if (G.AutoNear)
+        {
+            const FString Serve=G.SecondServe ? TEXT("SECOND SERVE") : TEXT("SERVING");
+            Rect(W-243,32,209,68,Navy);
+            Type(Family(G.Server),W-224,41,14,White);
+            Type(Serve,W-224,72,10,Mint);
+        }
+        else if (G.FromPartner())
         {
             Rect(34,H-104,405,74,Navy);
             Type(TEXT("PARTNER FEED"),49,H-93,11,Mint);
@@ -439,7 +464,7 @@ void FMatchCanvas::Match()
         Rect(W-243,32,209,68,Navy);
         Type(FString::Printf(TEXT("%d km/h     /     %02d"),FMath::RoundToInt(G.LastSpeed),G.Hits),W-224,41,14,White);
         Type(StrokeCaption(G),W-224,72,10,G.LateReturn?Warning:Mint);
-        if (G.Hits==1 && G.Release.Locked() && G.State!=Phase::Finished)
+        if (G.Hits==1 && G.Release.Locked() && G.State!=Phase::Finished && !G.AutoNear)
         {
             Rect(W-243,102,209,29,Tile);
             Type(ReleaseHint(G.Release),W-224,108,10,
@@ -450,7 +475,7 @@ void FMatchCanvas::Match()
     else
     {
         PracticeTarget();
-        BounceGuide();
+        if (!G.AutoNear) BounceGuide();
         TrainingCue();
         PlayControls();
     }
@@ -477,6 +502,7 @@ void FMatchCanvas::Replay()
         Rect(39,Y+14,4,74,Side?Teal:Mint);
         Type(Text,62,Y+15,12,Side?Teal:Mint);
         Type(Name.ToUpper(),61,Y+40,25,White,false,true);
+        JoinPoint();
         Button(Action::Replay,TEXT("R    Inspect"),12);
         Button(Action::Accept,TEXT("Space    Skip"),12,true);
         if (LineCall) LineDecision();

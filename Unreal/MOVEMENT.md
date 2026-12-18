@@ -41,6 +41,19 @@ as they recover. The next serve starts at the usual time. To stay
 wide, turn off **Auto Replays** in **F2**. A low, high or tracking
 camera skips reactions but still allows automatic replays.
 
+## Take the next return
+
+Pick **Exhibition** and press **F7** for **Match TV**. With a tiebreak
+selected, watch through the opening serve and press **F7** during the
+first rally. The scoreboard changes to **You play next**. The far player
+will serve the next two points. You get the first return, then the CPU
+plays the next one. Compare where you split, when you start the turn and
+how far you get back towards the centre before the next shot.
+
+For a continuous view, turn off **Auto Replays** in **F2** and hide the
+panels with **F5**. Try **Q** for the moving camera, then **Q** again to
+see how the players use the whole court. Press **Esc** twice to leave.
+
 ## Four moments to inspect
 
 - **Chase and counter**. Follow the last two shots of the opening point.

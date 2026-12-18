@@ -55,6 +55,7 @@ void FMatchCanvas::Configure()
     Type(TEXT("SETTINGS"),X+97,Y+26,28,White,false,true);
     Type(TEXT("W  S     Select      A  D     Change      /      Click arrows or scroll"),X+39,Y+82,11,Cool);
     Button(Action::Audio,Play.Muted ? TEXT("M    SOUND OFF") : TEXT("M    SOUND ON"),11);
+    Button(Action::Preset30,P.CanUndoPreset() ? TEXT("F8    UNDO PRESET") : TEXT("F8    30 FPS PRESET"),11,P.CanUndoPreset());
     for (int32 I=0;I<Pref::Count;++I)
     {
         const bool Over=Hot(Action::PreferencesList) && Hover.Row==I;

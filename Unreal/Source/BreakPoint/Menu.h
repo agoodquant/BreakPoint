@@ -5,7 +5,14 @@ namespace Harbour
 {
 // Only the frontmost panel registers buttons. Coordinates are in the same
 // logical units for the canvas and the viewport pointer, including ultrawide.
-enum class MenuAction { None, Options, Accept, Back, Help, Lighting, Fullscreen, Audio, Pause, Replay, Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward, ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter, NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot, Trace, Panels, Compare, CompareShot, Watch, Broadcast, Count };
+enum class MenuAction
+{
+    None, Options, Accept, Back, Help, Lighting, Fullscreen, Audio, Pause, Replay,
+    Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward,
+    ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter,
+    NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot,
+    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Preset30, Count
+};
 
 struct MenuRect
 {
@@ -69,6 +76,7 @@ struct MenuTarget
         case MenuAction::ResumeCup:  keys.ResumeCup=true; break;
         case MenuAction::Configure:  keys.Configure=true; break;
         case MenuAction::Defaults:   keys.Defaults=true; break;
+        case MenuAction::Preset30:   keys.Preset30=true; break;
         case MenuAction::Rate:       keys.PlaybackRate=true; break;
         case MenuAction::Bounce:     keys.NextBounce=true; break;
         case MenuAction::Timeline:   keys.Scrub=Cursor; break;
@@ -209,6 +217,7 @@ public:
         {
             const float x=(W-878)*.5f,y=(H-690)*.5f;
             put(Action::Audio,{x+683,y+25,158,48});
+            put(Action::Preset30,{x+455,y+25,218,48});
             put(Action::PreferencesList,{x+37,y+119,804,PreferenceHeight*int(Preferences::Count)});
             put(Action::Back,{x+613,y+612,228,49});
             put(Action::Defaults,{x+37,y+612,238,49});

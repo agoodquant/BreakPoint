@@ -134,6 +134,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
         Tap(EKeys::Gamepad_RightShoulder));
     K.Configure=Tap(EKeys::F2) || (Play.Lobby && Tap(EKeys::Gamepad_Special_Left));
     K.Defaults=Play.Options.Shown && Tap(EKeys::Home);
+    K.Preset30=Play.Options.Shown && Tap(EKeys::F8);
     K.Sound=Tap(EKeys::M);
     K.Help=Tap(EKeys::F1);
     K.Lighting=Tap(EKeys::X);
@@ -533,7 +534,7 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     }
     ConfigureGraphics(Width,Height);
     if (!Tennis.Viewing.Active() && (Watching || Applied || Keys.Adjust || Keys.Camera || Keys.Sound ||
-        Keys.Lighting || Keys.Defaults || Tennis.Revision!=Saved || Tennis.ExitRequested)) SaveRecords();
+        Keys.Lighting || Keys.Defaults || Keys.Preset30 || Tennis.Revision!=Saved || Tennis.ExitRequested)) SaveRecords();
     if (Tennis.ExitRequested)
     {
         FPlatformMisc::RequestExit(false);

@@ -323,7 +323,8 @@ void AHarbourGameMode::RunCourtTest(APlayerController* PC)
     Hover={};
     const Harbour::MenuLayout Layout(Tennis,1280,720);
     struct TestClick { int32 Frame; Action Id; };
-    constexpr TestClick Clicks[]={{17,Action::Configure},{22,Action::Back},{30,Action::Accept},{33,Action::Pause},{38,Action::Help},
+    constexpr TestClick Clicks[]={{17,Action::Configure},{19,Action::Preset30},{21,Action::Preset30},{23,Action::Back},
+                                  {30,Action::Accept},{33,Action::Pause},{38,Action::Help},
                                   {42,Action::Back},{46,Action::Pause}};
     auto Pointer=[&](Action Id)
     {
@@ -352,7 +353,8 @@ void AHarbourGameMode::RunCourtTest(APlayerController* PC)
         if (!Keys.Flat && FMath::Abs(Gap)>.12f) Keys.Horizontal=float(Harbour::Sign(Gap));
     }
     const auto Events=Tennis.Update(Keys,Harbour::Session::Step);
-    if ((TestFrame==20 && !Tennis.Options.Shown) || (TestFrame==23 && Tennis.Options.Shown) ||
+    if ((TestFrame==20 && (!Tennis.Options.Shown || Tennis.Options.MaxFPS()!=30 || !Tennis.Options.CanUndoPreset())) ||
+        (TestFrame==23 && (Tennis.Options.Shown || Tennis.Options.CanUndoPreset())) ||
         (TestFrame==24 && (!PC->ShouldShowMouseCursor() || PC->CurrentMouseCursor!=EMouseCursor::Hand)) ||
         (TestFrame==30 && Tennis.Lobby) || (TestFrame==35 && !Tennis.Paused) ||
         (TestFrame==40 && !Tennis.Help) || (TestFrame==43 && (Tennis.Help || !Tennis.Paused)) ||

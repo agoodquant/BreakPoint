@@ -1203,8 +1203,48 @@ void CheckPointer(float width,float height)
     Check(match.ExitRequested,"confirmed exit");
 }
 
+void CheckSmoothPreset()
+{
+    Session s;
+    s.Options.Values={2,1,2,2,0,0,7,3,1,0};
+    s.Camera=2;
+    const auto prior=PlayerRecords::Encode(s,true);
+    const auto& p=s.Options;
+    Controls preset,settings;
+    settings.Configure=true;
+    preset.Preset30=true;
+    s.Update(preset,0);
+    Check(p.MaxFPS()==120 && !p.CanUndoPreset(),"preset belongs to settings");
+    s.Update(settings,0);
+    const MenuLayout ui(s,2560,1440);
+    const auto area=ui[MenuAction::Preset30];
+    const auto target=ui.HitTest((area.X+.5f*area.W)*ui.Scale,(area.Y+.5f*area.H)*ui.Scale);
+    Controls click;
+    target.Apply(click,s.Setup,true);
+    s.Update(click,0);
+    Check(click.Preset30 && p.CanUndoPreset() && p.MaxFPS()==30 && p[Preferences::Smoothing]==0 &&
+          p[Preferences::Quality]==0 && p.Shown,"one click selects the performance profile");
+    Check(p.Resolution(2560,1440)==50 && std::abs(p.Resolution(3840,2160)*21.6f-720)<.01f &&
+          p.Resolution(1280,720)==100 && p.Resolution(960,540)==100,"limit internal resolution through 4K");
+    bool night=false;
+    Session restored;
+    Check(PlayerRecords::Decode(restored,night,PlayerRecords::Encode(s,true)) &&
+          restored.Options.Values==p.Values && !restored.Options.CanUndoPreset(),"profile survives a restart without stale undo");
+    s.Update(preset,0);
+    Check(!p.CanUndoPreset() && PlayerRecords::Encode(s,true)==prior,"undo restores all display preferences");
+    s.Update(preset,0);
+    s.Options.Change(0,-1,Preferences::Crowd);
+    s.Update(preset,0);
+    Check(p[Preferences::Crowd]==2 && p.MaxFPS()==120 && s.Camera==2,"undo keeps subsequent changes to sound");
+    s.Update(preset,0);
+    s.Options.Change(0,1,Preferences::Smoothing);
+    Check(!p.CanUndoPreset() && p[Preferences::Smoothing]==1,"manual display edits end the preset trial");
+    std::printf("30 fps display preset, undo, 4K scaling and record round trip passed\n");
+}
+
 void CheckMouseMenus()
 {
+    CheckSmoothPreset();
     CheckPointer(1280,720);
     CheckPointer(1920,1080);
     CheckPointer(1024,768);

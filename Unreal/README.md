@@ -42,9 +42,14 @@ the box or a raised fist. On an error the player can look down, bring
 up the racket and check the strings. The fit uses the fingertips of
 the selected player and the near edge of the hoop.
 
-**F2** changes graphics and frame limits. On older laptops try
-**Performance**, **FXAA** and the 60 or 45 fps limit. Performance lowers
-the render resolution and keeps the lighter front-row models throughout
+**F2** changes graphics and frame limits. For a 30 Hz display, click
+**30 FPS Preset** in Settings or press **F8** there. This selects
+**Performance**, **FXAA** and the 30 fps limit. Press **F8** in Settings
+again to undo, until you edit a display setting or restart the game.
+On faster displays try a 45 or 60 fps limit.
+
+Performance targets 720p on screens up to 4K, draws the score and menus
+at display resolution and keeps the lighter front-row models throughout
 play, including replays. Balanced uses lighter spectators on the tracking
 camera. Faces keep their close-up detail. New profiles start with
 a 60 fps cap. Menus cap at 45 fps and an unfocused window at 15 fps.

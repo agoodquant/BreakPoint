@@ -7,9 +7,10 @@ START
   Click a name or use the arrows to change options. Choose a player, a
   court, an opponent and a format. Click PLAY MATCH or press Enter.
   F11 switches fullscreen. F1 opens controls. Esc pauses or goes back.
-  If you see stutter, try F2, Performance, FXAA and a 45 fps cap.
-  For lower GPU load, step left again to 30 fps. The game
-  uses at most 45 fps in menus and 15 when the window loses focus.
+  For a 30 Hz screen, open F2 and click 30 FPS PRESET or press F8.
+  This selects Performance, FXAA and 30 fps. Press F8 again in Settings
+  to undo before editing graphics or quitting. For faster displays try
+  a 45 or 60 fps limit. Menus run at up to 45 fps and background at 15.
 
 CHOOSING PLAYERS
   Click a player name or press F3. Select a portrait to preview strengths

@@ -47,7 +47,7 @@ struct Controls : ShotButtons
     bool PlaybackRate{},NextBounce{},ResetLens{};
     float Scrub=-1.f,Orbit{},Tilt{},Zoom{};
     int FrameStep{};
-    bool Configure{},Defaults{},Draw{},ResumeCup{},ShotMap{};
+    bool Configure{},Defaults{},Preset30{},Draw{},ResumeCup{},ShotMap{};
     int OptionIndex=-1,Tile=-1,Slot=-1;
     bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{},Broadcast{};
 };
@@ -383,6 +383,7 @@ public:
         {
             if (keys.Back || keys.Configure || keys.Accept) Options.Shown=false;
             else if (keys.Defaults) Options.Reset();
+            else if (keys.Preset30) Options.Toggle30FPS();
             else Options.Change(keys.Row,keys.Adjust,keys.OptionIndex);
             if (keys.Sound) Muted=!Muted;
             return cues;

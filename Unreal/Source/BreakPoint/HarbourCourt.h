@@ -121,7 +121,7 @@ struct FHarbourView
         TWeakObjectPtr<UInstancedStaticMeshComponent> Full,Wide;
     };
     TArray<FLowerTier> LowerRows;
-    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> FrontRow;
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> FrontRow,NearOfficials;
     bool WideRows=false,ShowFrontRow=false;
     int32 SavedTriangles=0;
     void SetWideRows(bool Wide,bool FromStand);

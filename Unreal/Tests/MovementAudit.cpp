@@ -116,7 +116,7 @@ int CameraAudit()
     std::printf("Clay score clearance: %d approaches, %d balls\n",scoreFeet,scoreBall);
     bool pass=points==300 && !scoreFeet && !scoreBall &&
               score.Opacity(117,112)==0 && score.Opacity(212,168)==1 && score.Opacity(326,82)==1 &&
-              score.Opacity(290,82)>.39f && score.Opacity(290,82)<.58f;
+              score.Opacity(290,82)==1 && score.Opacity(275,82)>.39f && score.Opacity(275,82)<.58f;
     constexpr const char* names[]={"Main","Low","High","Track","Clay"};
     constexpr float steady[]={.4f,.55f,.31f,1.7f,.4f};
     constexpr float peak[]={1.f,1.3f,.86f,4.2f,1.f};

@@ -969,6 +969,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     Lens->SetAspectRatioAxisConstraint(EAspectRatioAxisConstraint::AspectRatio_MaintainXFOV);
     int32 ScreenW=0,ScreenH=0;
     GetWorld()->GetFirstPlayerController()->GetViewportSize(ScreenW,ScreenH);
+    TV->Rise=FromStand ? Harbour::SolanaLens::Rise(ScreenW,ScreenH) : 0.f;
     if (ScreenH>0 && ScreenW*9>ScreenH*16)
     {
         const float Scale=float(ScreenW)*9.f/(float(ScreenH)*16.f);

@@ -12,6 +12,17 @@ void CheckSolanaLens()
     Check(std::abs(2*nearLine.x-1-.626f)<.001f && std::abs(nearLine.y-.7856f)<.001f &&
           std::abs(2*farLine.x-1-.342f)<.001f && std::abs(farLine.y-.3196f)<.001f,
           "Solana main keeps both baseline widths and heights at 16:9");
+    for (const auto size:{std::array<int,2>{1024,768},{1280,800},{1920,1080},{2560,1080}})
+    {
+        const float ratio=9.f*size[0]/(16.f*size[1]);
+        const float height=std::min(1.f,ratio);
+        const float rise=SolanaLens::Rise(size[0],size[1]);
+        const auto pad=[height,rise](float v) {return .5f+height*(v-.5f)+.5f*rise;};
+        Check(std::abs(pad(1.f)-1.f)<.00001f && pad(0)>=-.00001f &&
+              std::abs((1.f-pad(nearLine.y))-height*(1.f-nearLine.y))<.00001f,
+              "the upper tier keeps its lower crop on narrow and ultrawide displays");
+    }
+    Check(SolanaLens::Rise(0,0)==0.f,"a minimized game has no lens offset");
     for (float x:{-2.f,0.f,2.f})
     {
         runner.X=x;
@@ -32,10 +43,14 @@ void CheckSolanaLens()
               "upper tier leaves room for the trailing foot and a wide slide");
         Check(view({-x,3.15f,12.2f}).y>.07f && view({x,height,1.f}).y>.025f,
               "high camera covers the far serve and lob");
-        for (float side:{-7.f,7.f})
+        for (float side:{-11.f,-7.f,0.f,7.f,11.f})
         {
+            const auto crown=view({side,.72f,SolanaLens::SeatsZ-.14f});
+            const auto clay=view({side,0,SolanaLens::SeatsZ+.24f});
             Check(view({side,3.45f,-19.9f}).z<SolanaLens::NearPlane &&
-                  view({side,0,-18.f}).z<SolanaLens::NearPlane,"the entire sight line clears the near staff");
+                  view({side,2.5f,-18.75f}).z<SolanaLens::NearPlane,"the stand clears the back wall");
+            Check((crown.y>1.f || crown.z>SolanaLens::NearPlane) && crown.y>.923f && clay.y>1.f,
+                  "the rail stays below play and the clay cannot cut off heads");
         }
         const auto hold=rig.Update(runner,{0,0,0},0,false);
         Check((hold.Focus-shot.Focus).Length()<.00001f && std::abs(hold.Fov-shot.Fov)<.00001f,"upper tier pauses on frame");

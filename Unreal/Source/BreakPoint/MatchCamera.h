@@ -19,11 +19,13 @@ public:
     }
 
     float NearPlaneCm=-1.f;
+    float Rise=0.f;
     UCameraComponent* GetCameraComponent() const {return Lens;}
     void CalcCamera(float DeltaTime,FMinimalViewInfo& Out) override
     {
         Lens->GetCameraView(DeltaTime,Out);
         Out.PerspectiveNearClipPlane=NearPlaneCm;
+        Out.OffCenterProjectionOffset.Y=Rise;
     }
 private:
     UPROPERTY() TObjectPtr<UCameraComponent> Lens;

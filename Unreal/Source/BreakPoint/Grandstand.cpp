@@ -1,6 +1,7 @@
 #include "HarbourCourt.h"
 #include "VenueModel.h"
 #include "SpectatorPortrait.h"
+#include "SolanaLens.h"
 #include "StandCast.h"
 #include "OfficialKit.h"
 #include "ProceduralMeshComponent.h"
@@ -454,6 +455,7 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
     Stands.Reset();
     LowerRows.Reset();
     FrontRow.Reset();
+    NearOfficials.Reset();
     ShowFrontRow=false;
     SavedTriangles=0;
     WideRows=false;
@@ -521,28 +523,28 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
             SavedTriangles+=Sections[I].Num()*((Model.Triangles.Num()-Light.Triangles.Num())/3);
         }
     }
-    // The high camera clips the wall below the lens. Reproject the
-    // visible tops of the first seats along the same rays, just inside
-    // the near plane. Their meshes share the real audience's attention
-    // and applause and cannot cast a shadow on the playing surface.
+    // Reproject the first row into the high camera's frustum. The
+    // heads must stay clear of both the clay and the clip plane all
+    // the way through a tilt. The same spectator material animates
+    // these seats without casting extra shadows on the court.
     FRandomStream Seats(19715);
-    constexpr int32 Gallery[]={0,2,4,6,9,11,16,22,27};
+    constexpr int32 Gallery[]={3,14,11,24,26,17,20,9,7,12,1,22,18,0,27,25,6};
     for (int32 I=0;I<int32(UE_ARRAY_COUNT(Gallery));++I)
     {
         const int32 Style=Gallery[I];
-        const FStandFace* Profile=Select((5*Style+11)%FStandFace::Count);
-        FMember Fan(Style,ERole::Spectator,true,Profile);
+        FMember Fan(Style,ERole::Spectator,false);
         TArray<FTransform> Places;
-        for (int32 Seat=I-10;Seat<=10;Seat+=int32(UE_ARRAY_COUNT(Gallery)))
+        for (int32 Seat=I-18;Seat<=18;Seat+=int32(UE_ARRAY_COUNT(Gallery)))
         {
-            if (Seat==-6 || Seat==5) continue;
-            const double Height=Seats.FRandRange(1.067f,1.268f);
-            const double Offset=Seat*67.+Seats.FRandRange(-7.f,7.f);
-            const double Top=Seats.FRandRange(10.8f,27.1f);
+            if (Seat==-7 || Seat==5 || Seat==12) continue;
+            const double Height=Seats.FRandRange(1.146f,1.414f);
+            const double Offset=Seat*64.+Seats.FRandRange(-7.f,7.f);
+            const double Top=Seats.FRandRange(44.f,61.f);
             const double Yaw=Seats.FRandRange(-10.7f,10.7f)-Offset*.018;
-            Places.Emplace(FRotator(0.,Yaw,0.),FVector(-1705.,Offset,Top-Height*88.),FVector(Height));
+            const double Elevation=Top-Height*(Fan.Head.Z+12.);
+            Places.Emplace(FRotator(0.,Yaw,0.),FVector(100.*Harbour::SolanaLens::SeatsZ,Offset,Elevation),FVector(Height));
         }
-        if (auto* Group=Fan.Place(Arena,Material(Profile),Places))
+        if (auto* Group=Fan.Place(Arena,Instance,Places))
         {
             Group->SetVisibility(false);
             FrontRow.Add(Group);
@@ -553,7 +555,10 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
     {
         const auto* Profile=Select(Identity);
         FMember Person(Design,Job,false,Profile);
-        Person.Place(Arena,Material(Profile),{FTransform(Facing,Where,FVector(Scale))},true);
+        auto* Group=Person.Place(Arena,Material(Profile),{FTransform(Facing,Where,FVector(Scale))},true);
+        // The shoulders of the near officials lie between the main
+        // camera and the front seats. Other cameras see the full crew.
+        if (Group && Where.X<-1700.) NearOfficials.Add(Group);
     };
     Crew(7,13,ERole::Chair,{0,-90,0},{0,733,212},1.);
     int32 Index=0;
@@ -582,6 +587,8 @@ void FHarbourView::SetWideRows(bool Wide,bool FromStand)
         ShowFrontRow=FromStand;
         for (auto& Group:FrontRow)
             if (auto* Row=Group.Get()) Row->SetVisibility(FromStand);
+        for (auto& Group:NearOfficials)
+            if (auto* Official=Group.Get()) Official->SetVisibility(!FromStand);
     }
     if (Wide==WideRows) return;
     WideRows=Wide;

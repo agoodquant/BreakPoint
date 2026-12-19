@@ -16,7 +16,9 @@ struct SolanaScore
 
     float Opacity(float left,float aboveBottom) const
     {
-        const float side=Ease(X+Width+1,X+Width+62,left);
+        // Keep the score steady through a routine crosscourt exchange.
+        // Only a shoe within the last 28 logical pixels needs a fade.
+        const float side=Ease(X+Width+1,X+Width+28,left);
         const float top=Ease(YFromBottom+Strap+1,YFromBottom+Strap+28,aboveBottom);
         return 1-(1-side)*(1-top);
     }

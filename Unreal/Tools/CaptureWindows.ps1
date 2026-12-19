@@ -17,6 +17,7 @@ param(
     [switch]$NextPoint,
     [switch]$ImpactReplay,
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
+    [ValidateSet('Performance','Balanced','Native')][string]$Quality='Native',
     [ValidateRange(0,120)][int]$FrameCap=0
 )
 $ErrorActionPreference='Stop'
@@ -36,8 +37,9 @@ if (!$Program) {throw 'Packaged game executable missing.'}
 [void](New-Item -ItemType Directory -Force -Path $ResultFolder)
 $ResultFolder=(Resolve-Path -LiteralPath $ResultFolder).Path
 $Stride=60/$Rate
+$Tier=@{Performance=0;Balanced=1;Native=2}[$Quality]
 $Flags=@('-BreakPointVerify','-BreakPointFilm','-RenderOffscreen','-ForceRes','-windowed',
-    "-ResX=$Width","-ResY=$Height",'-BPQuality=2','-UseFixedTimeStep','-FPS=60',
+    "-ResX=$Width","-ResY=$Height","-BPQuality=$Tier",'-UseFixedTimeStep','-FPS=60',
     "-BPStride=$Stride","-BPClip=$First","-BPThrough=$Last",'-d3d11','-unattended',
     '-nosplash','-NoSound','-NoAnalytics','-NoSteam','-NoScreenMessages',
     ('-UserDir="'+$ResultFolder+'"'),('-AbsLog="'+$ResultFolder+'\Film.log"'))

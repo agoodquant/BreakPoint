@@ -213,6 +213,7 @@ void AHarbourGameMode::RunTVTest(int32 Frame)
             Example::Select(Tennis);
             Tennis.Camera=0;
             Tennis.Options.Values[Harbour::Preferences::Counter]=0;
+            Tennis.Options.Values[Harbour::Preferences::Pace]=0;
             bNight=Example::Cut.Night;
             LightArena();
             Good=Tennis.Lobby && !Viewer.Active();
@@ -268,11 +269,14 @@ void AHarbourGameMode::RunTVTest(int32 Frame)
             Tennis.Update(Options,0);
             const Harbour::MenuLayout UI(Tennis,1280,720);
             const auto Rows=UI[Harbour::MenuAction::PreferencesList];
-            const auto Hit=UI.HitTest((Rows.X+775)*UI.Scale,
-                (Rows.Y+Rows.H-.5f*UI.PreferenceHeight)*UI.Scale);
+            using Pref=Harbour::Preferences;
+            const int32 Vibration=Tennis.Options[Pref::Vibration];
+            const float PaceY=Rows.Y+(int32(Pref::Pace)+.5f)*UI.PreferenceHeight;
+            const auto Hit=UI.HitTest((Rows.X+775)*UI.Scale,PaceY*UI.Scale);
             Hit.Apply(Change,Tennis.Setup,true);
             Tennis.Update(Change,0);
-            Good=Good && Tennis.Options.Shown && Tennis.Options[Harbour::Preferences::Pace]==1;
+            Good=Good && Hit.Action==Harbour::MenuAction::PreferencesList && Hit.Row==Pref::Pace &&
+                Tennis.Options.Shown && Tennis.Options[Pref::Pace]==1 && Tennis.Options[Pref::Vibration]==Vibration;
             break;
         }
         case 12:

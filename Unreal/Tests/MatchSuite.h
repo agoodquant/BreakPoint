@@ -619,6 +619,7 @@ void CheckMotion()
     CheckMatchPaths(athlete.rig);
     CheckKineticChain(athlete.rig);
     CheckDriveRelease(athlete.rig);
+    CheckLimbMotion(athlete.rig);
     CheckStringContact(athlete);
     CheckDriveAudio(athlete.rig);
     CheckPointInspection(athlete.rig);

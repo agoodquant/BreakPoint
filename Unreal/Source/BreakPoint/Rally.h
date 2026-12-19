@@ -157,6 +157,7 @@ struct Rally : Scoreboard, PracticeSession
             p.Trunk={};
             p.Arms[0]=p.Arms[1]={};
             p.Cloth={};
+        p.Tissue={};
             p.Routine={};
             p.Alert=float(i!=Server);
             p.Swing=Stroke::Drive;

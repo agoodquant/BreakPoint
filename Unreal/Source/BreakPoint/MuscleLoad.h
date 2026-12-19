@@ -8,7 +8,12 @@ namespace Harbour
 // seek, two players in the viewer and a mirrored left-handed stance.
 struct MuscleLoad
 {
-    struct Pair { float Flex{},Extend{}; };
+    struct Pair
+    {
+        float Flex{},Extend{};
+        Vec Travel{};
+        float Roll{};
+    };
     Pair Limb[16]{};
     float Shoulder[2]{},Reach[2]{};
 
@@ -71,6 +76,21 @@ struct MuscleLoad
                 std::min(1.f,.17f*stance+.56f*up+.57f*run*stance+
                                   (rear ? .68f*push : .51f*brake+.26f*drive)),
                 std::min(1.f,.11f+.28f*crouch+.34f*run+.22f*stance*pressing)};
+            for (int bone:{arm,arm+1,leg,leg+1})
+            {
+                auto& muscle=load.Limb[bone];
+                muscle.Travel=p.Tissue.Offset(bone,(j[bone]-j[bone+1]).Unit(),
+                                               std::max(muscle.Flex,muscle.Extend));
+            }
+            // The elbow steers the ulna, the grip rolls the radius.
+            // Use a signed projection instead of an angle with a wrap
+            // discontinuity when the wrist turns over after a serve.
+            if (p.Arms[side].Tracked())
+            {
+                const Vec along=(j[arm+1]-j[arm+2]).Unit();
+                const float turn=along.Dot(pose.ElbowAxis[side].Cross(p.Arms[side].Knuckles));
+                load.Limb[arm+1].Roll=.172f*turn;
+            }
         }
         return load;
     }

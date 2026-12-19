@@ -1,5 +1,5 @@
 #pragma once
-#include "TennisRig.h"
+#include "AttachedMass.h"
 #include <array>
 
 namespace Harbour
@@ -9,40 +9,7 @@ namespace Harbour
 // root in court space. Rendering only reads the resulting displacements.
 struct ClothMotion
 {
-    struct Spring
-    {
-        Vec Anchor{},Offset{},Velocity{};
-
-        // Implicit Euler for a mass attached to a moving support. The
-        // damper follows the support, air resistance acts in world space.
-        void Step(Vec next,Vec stride,float omega,float drag,float limit,bool cold)
-        {
-            constexpr float dt=1.f/120;
-            const Vec move=next-Anchor+stride;
-            Anchor=next;
-            if (cold || move.Dot(move)>.16f)
-            {
-                Offset={};
-                Velocity=stride*(1.f/dt);
-                return;
-            }
-            const float c=1.05f*omega;
-            const float k=omega*omega;
-            const Vec start=Offset-move;
-            Velocity=(Velocity+move*c-start*(dt*k))*(1.f/(1+dt*(c+drag+dt*k)));
-            Offset=start+Velocity*dt;
-            // The seam checks the last few millimetres of stretch. Remove
-            // only the outward component at the stop to retain the swing.
-            const float d=Offset.Length();
-            const float room=limit*.29f;
-            if (d<limit-room) return;
-            const float force=std::tanh((d-limit+room)/room);
-            const Vec dir=Offset*(1.f/d);
-            Offset=dir*(limit-room+room*force);
-            const float out=std::max(0.f,dir.Dot(Velocity-move*(1.f/dt)));
-            Velocity=Velocity-dir*(out*force*force);
-        }
-    };
+    using Spring=AttachedMass;
     enum Panel { LeftHem,RightHem,LeftSleeve,RightSleeve,LeftShort,RightShort,Back,Count };
     std::array<Spring,Count> Bands{};
     float Clock{};
@@ -72,13 +39,7 @@ struct ClothMotion
         ClothMotion m=a;
         m.Clock+=u*(b.Clock-a.Clock);
         for (int i=0;i<Count;++i)
-        {
-            const auto& next=b.Bands[i];
-            auto& v=m.Bands[i];
-            v.Offset=Mix(v.Offset,next.Offset,u);
-            v.Velocity=Mix(v.Velocity,next.Velocity,u);
-            v.Anchor=Mix(v.Anchor,next.Anchor,u);
-        }
+            m.Bands[i]=Spring::Blend(a.Bands[i],b.Bands[i],u);
         return m;
     }
 };

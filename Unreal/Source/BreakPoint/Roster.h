@@ -5,6 +5,7 @@
 #include "FootworkState.h"
 #include "TorsoGuide.h"
 #include "ClothMotion.h"
+#include "MuscleMotion.h"
 #include "ServeBounce.h"
 #include <cstdint>
 
@@ -96,6 +97,7 @@ struct Player
     FootworkState Steps{};
     TorsoGuide Trunk{};
     ClothMotion Cloth{};
+    MuscleMotion Tissue{};
     ServeBounce Routine{};
     static Player Select(int id)
     {

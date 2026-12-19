@@ -35,6 +35,7 @@ struct MuscleShape
         }
     };
     Target Flex,Extend;
+    float Yield{},Gradient{};
 
     // Fitted vertices can carry two bones around a knee or elbow. Taper
     // the correction out before that blend switches to the other basis.
@@ -52,6 +53,15 @@ struct MuscleShape
         const Vec radial=Vec{normal.x,0,normal.z}.Unit();
         if (radial.Dot(radial)<.99f) return false;
         const float side=bone==10 || bone==11 || bone==4 || bone==5 ? -1.f : 1.f;
+        // Ease displacement to zero at the two tendons. Local y runs
+        // towards the proximal joint, opposite the direction of u.
+        const auto belly=[&](float middle,float span,float length)
+        {
+            const float along=(u-middle)/span;
+            const float profile=std::max(0.f,1-along*along);
+            Yield=weight*profile*profile;
+            Gradient=-4*weight*along*profile/(length*span);
+        };
         const auto add=[&](Target& group,float x,float z,float middle,float span,
                            float millimetres,float length,float radius)
         {
@@ -61,6 +71,7 @@ struct MuscleShape
         switch (bone)
         {
         case 10: case 13:
+            belly(.629f,.268f,.325f);
             // Local front points into the bend of the elbow. The long
             // head of the triceps lies further back under the sleeve.
             add(Flex,-.18f,1,.645f,.252f,12.4f,.325f,.052f);
@@ -69,17 +80,20 @@ struct MuscleShape
             add(Extend,-.75f,-.59f,.741f,.151f,3.8f,.325f,.047f);
             break;
         case 11: case 14:
+            belly(.452f,.389f,.278f);
             // Forearm ridges pass obliquely from elbow toward the grip.
             add(Flex,.96f-u,1,.334f,.318f,7.9f,.278f,.042f);
             add(Extend,-1,.58f-u,.274f,.274f,8.7f,.278f,.043f);
             add(Extend,-.71f+u,-1,.449f,.352f,4.9f,.278f,.039f);
             break;
         case 4: case 7:
+            belly(.692f,.228f,.44f);
             add(Flex,.58f*side,1,.667f,.216f,8.7f,.44f,.072f);
             add(Flex,-.64f*side,1,.794f,.134f,5.2f,.44f,.065f);
             add(Extend,.22f*side,-1,.629f,.201f,6.5f,.44f,.07f);
             break;
         case 5: case 8:
+            belly(.311f,.267f,.44f);
             add(Flex,-.53f*side,-1,.284f,.243f,9.75f,.44f,.054f);
             add(Flex,.76f*side,-1,.237f,.166f,5.4f,.44f,.056f);
             add(Extend,.411f*side,1,.361f,.247f,4.4f,.44f,.054f);
@@ -88,7 +102,7 @@ struct MuscleShape
         }
         Vertex=index;
         Bone=bone;
-        return Flex.Offset.Dot(Flex.Offset)+Extend.Offset.Dot(Extend.Offset)>1.e-15f;
+        return Yield>0 || Flex.Offset.Dot(Flex.Offset)+Extend.Offset.Dot(Extend.Offset)>1.e-15f;
     }
 
     void Apply(const BodyPose& body,const MuscleLoad& load,Vec& point,Vec& normal) const
@@ -97,6 +111,20 @@ struct MuscleShape
         const auto& axis=body.Parts[Bone].Normal;
         point=point+axis.Apply(Flex.Offset*pulse.Flex+Extend.Offset*pulse.Extend);
         normal=normal+axis.Apply(Flex.Slope*pulse.Flex+Extend.Slope*pulse.Extend);
+        if (Yield<=0) return;
+        Vec travel=pulse.Travel;
+        if (pulse.Roll!=0)
+        {
+            // Small-angle rotation about the solved forearm. The second
+            // order term preserves the radius as the muscles roll.
+            const float theta=Yield*pulse.Roll;
+            const Vec turn=axis.up.Cross(point-body.Parts[Bone].Origin);
+            const Vec slope=axis.up.Cross(normal);
+            travel=travel+(turn+axis.up.Cross(turn)*(.5f*theta))*pulse.Roll;
+            normal=normal+(slope+axis.up.Cross(slope)*(.5f*theta))*theta;
+        }
+        point=point+travel*Yield;
+        normal=normal+axis.up*(Gradient*travel.Dot(normal));
     }
 };
 }

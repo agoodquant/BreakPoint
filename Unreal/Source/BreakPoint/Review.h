@@ -62,6 +62,7 @@ struct Moment
             p.Steps.Blend(next.Steps,t);
             p.Trunk=TorsoGuide::Blend(p.Trunk,next.Trunk,t);
             p.Cloth=ClothMotion::Blend(p.Cloth,next.Cloth,t);
+            p.Tissue=MuscleMotion::Blend(p.Tissue,next.Tissue,t);
             if (p.Routine.Active() && next.Routine.Active())
                 p.Routine.Clock=mix(p.Routine.Clock,next.Routine.Clock);
             if (p.SplitClock<next.SplitClock) p.SplitClock=mix(p.SplitClock,next.SplitClock);

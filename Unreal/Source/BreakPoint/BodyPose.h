@@ -144,6 +144,8 @@ struct BodyPose
         const Vec stride{tick*player.Hand*player.VelocityX,0,tick*player.VelocityZ};
         const Vec travel=player.WalkYaw!=0 ? Frame::Torso(-player.WalkYaw).Apply(stride) : stride;
         player.Cloth.Advance(pose.joint,pose.bone,travel,player.Effort);
+        const float taut=player.Motion>=0 ? 1-Ease(.037f,.213f,std::abs(SwingArc::Seconds(player))) : 0.f;
+        player.Tissue.Advance(pose.joint,travel,taut);
         FootPlant::Record(player,pose.joint,pose.bone);
         player.Trunk.Record(pose.joint[0],pose.joint[1],pose.bone[1],pose.bone[0]);
         for (int side:{0,1}) player.Arms[side].Record(body.Guides[side]);

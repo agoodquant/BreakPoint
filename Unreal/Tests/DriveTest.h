@@ -1,5 +1,62 @@
 #pragma once
 
+void CheckLimbMotion(const Rig& rig)
+{
+    float peak=0,step=0,turn=0;
+    int count=0;
+    for (int id=0;id<TourSize;++id)
+    for (int shot:{0,1,2,8,10,12,13,14,15})
+    {
+        StrokeStudio view;
+        view.Prepare(id,(id+1)%TourSize,id%3,shot,&rig);
+        MuscleLoad prior;
+        for (int i=0;i<=view.End();++i)
+        {
+            view.Clock=float(i);
+            const auto moment=view.Picture();
+            const auto& p=moment.Players[0];
+            Pose pose;
+            pose.Sample(rig,p);
+            const auto load=MuscleLoad::From(pose,p);
+            for (int bone:{4,5,7,8,10,11,13,14})
+            {
+                const auto& layer=load.Limb[bone];
+                const float motion=layer.Travel.Length();
+                const float change=(layer.Travel-prior.Limb[bone].Travel).Length();
+                Check(std::isfinite(motion) && motion<.0048f,"bounded muscle movement");
+                Check(std::abs(layer.Roll)<.173f,"no turn across the grip seam");
+                peak=std::max(peak,motion);
+                step=std::max(step,change);
+                turn=std::max(turn,std::abs(layer.Roll));
+            }
+            if (i==view.Impact)
+            {
+                view.Clock+=.5f;
+                const auto half=view.Picture();
+                view.Clock+=.5f;
+                const auto next=view.Picture();
+                for (int b=0;b<8;++b)
+                {
+                    const auto interpolated=Mix(p.Tissue.Mass[b].Offset,next.Players[0].Tissue.Mass[b].Offset,.5f);
+                    Check((half.Players[0].Tissue.Mass[b].Offset-interpolated).Length()<1.e-6f,
+                          "the same tissue motion is available on a subframe seek");
+                }
+            }
+            prior=load;
+            ++count;
+        }
+        auto p=view.Reply().Players[0];
+        Pose pose;
+        pose.Sample(rig,p);
+        for (int i=0;i<96;++i) p.Tissue.Advance(pose.joint,{},0);
+        for (const auto& mass:p.Tissue.Mass)
+            Check(mass.Offset.Length()<.00001f && mass.Velocity.Length()<.0001f,"no vibration at rest");
+    }
+    std::printf("Limb motion: %d frames, peak %.3f mm, max step %.3f mm, rotation %.2f deg\n",
+                count,1000*peak,1000*step,turn*180/Pi);
+    Check(peak>.002f && step<.0079f && turn>.12f,"moves and settles with wrist and elbow");
+}
+
 // Measure the final pose, including elbow constraints, grip correction and
 // the two-handed support arm. A beautiful curve that fails to survive the
 // solve should fail the test. Time is in 120 Hz ticks relative to contact.

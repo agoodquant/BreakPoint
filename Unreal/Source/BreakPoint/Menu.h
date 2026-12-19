@@ -286,8 +286,9 @@ public:
         }
         if (play.Highlight.Active())
         {
-            if (play.MotionRig) put(Action::ImpactCam,{W-812,H-95,157,49});
-            if (play.TV.CanSwitch(play.Game)) put(Action::Broadcast,{W-647,H-95,212,49});
+            // Leave the centre of the court clear for the landing foot.
+            if (play.MotionRig) put(Action::ImpactCam,{W-195,32,157,49});
+            if (play.TV.CanSwitch(play.Game)) put(Action::Broadcast,{W-(play.MotionRig?415.f:250.f),32,212,49});
             put(Action::Replay,{W-427,H-95,187,49});
             put(Action::Accept,{W-232,H-95,194,49});
             return;

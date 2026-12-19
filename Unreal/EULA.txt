@@ -1,0 +1,11 @@
+BREAK POINT    /    HARBOUR CLUB
+
+End user license for the Windows playtest
+
+You may install and play this build of Break Point, record gameplay and share your own match footage. Please share the project download link so other players get the original game and its updates.
+
+Unreal Engine and the other licensed technology from Epic Games may be used, reproduced, displayed and publicly performed only as integrated object code in this game, as needed to use the game. You may not incorporate that technology into another product, service or project under this license.
+
+To the extent allowed by applicable law, all representations, warranties, conditions and liabilities relating to Unreal Engine and Epic's other licensed technology are expressly disclaimed. This does not limit rights that cannot legally be waived.
+
+Third-party components retain their respective terms. See CREDITS.txt and NOTICES.txt. This license applies to the packaged game.

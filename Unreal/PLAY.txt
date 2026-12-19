@@ -2,8 +2,10 @@ BREAK POINT     /     HARBOUR CLUB
 Windows x64    |    Unreal Engine 5.9    |    Offline singles
 
 START
-  Extract the entire folder, then open BreakPoint.exe. Keep Engine and
+  After setup, open Break Point in the Windows Start menu. For the ZIP,
+  extract the entire folder and open BreakPoint.exe. Keep Engine and
   BreakPoint beside it. The game runs without Unreal Editor or a sign-in.
+  See EULA.txt for play terms and CREDITS.txt for production credits.
   Click a name or use the arrows to change options. Choose a player, a
   court, an opponent and a format. Click PLAY MATCH or press Enter.
   F11 switches fullscreen. F1 opens controls. Esc pauses or goes back.

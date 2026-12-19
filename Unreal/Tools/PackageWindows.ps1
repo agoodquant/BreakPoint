@@ -78,7 +78,7 @@ if (!$StageOnly) { $Arguments+=@('-archive', "-archivedirectory=$Destination") }
 & "$Batch\RunUAT.bat" @Arguments
 if ($LASTEXITCODE) { throw "Packaging failed ($LASTEXITCODE)." }
 if (!(Test-Path -LiteralPath "$Destination\Windows\BreakPoint.exe")) { throw 'Missing Windows launcher.' }
-foreach ($TextFile in @('PLAY.txt','CREDITS.txt','TECHNIQUE.md','MOVEMENT.md')) {
+foreach ($TextFile in @('PLAY.txt','CREDITS.txt','EULA.txt','TECHNIQUE.md','MOVEMENT.md')) {
     Copy-Item -LiteralPath (Join-Path $Root $TextFile) -Destination "$Destination\Windows\$TextFile"
 }
 Write-Output "Ready at $Destination\Windows\BreakPoint.exe"

@@ -1,0 +1,102 @@
+#pragma once
+#include "MuscleLoad.h"
+#include "BodyPose.h"
+
+namespace Harbour
+{
+// Precompute two small, signed shape changes in the local basis of the
+// fitted limb. Only vertices between the cuffs and joints have a binding.
+// The shoulder, elbow, patella, wristband, socks and hand grips stay put.
+struct MuscleShape
+{
+    int Vertex{},Bone{};
+    struct Target
+    {
+        Vec Offset{},Slope{};
+        void Add(Vec radial,Vec normal,float u,float length,float radius,
+                 Vec facing,float middle,float span,float size)
+        {
+            const float along=(u-middle)/span;
+            if (std::abs(along)>=1) return;
+            const Vec around{radial.z,0,-radial.x};
+            const float cross=radial.Dot(facing);
+            const float cosine=.5f+.5f*cross;
+            const float profile=1.f-along*along;
+            const float roll=cosine*cosine-.236f;
+            // Redistribute fullness around the circumference. Remove
+            // some bulk at the flanks with no discontinuity at either
+            // end of the muscle. Local up is opposite increasing u.
+            const float h=size*profile*profile;
+            Offset=Offset+radial*(roll*h);
+            const float side=h*cosine*around.Dot(facing)/radius;
+            const float axial=4*size*profile*along*roll/(length*span);
+            const Vec gradient=around*side+Vec{0,axial,0};
+            Slope=Slope+normal*gradient.Dot(normal)-gradient;
+        }
+    };
+    Target Flex,Extend;
+
+    // Fitted vertices can carry two bones around a knee or elbow. Taper
+    // the correction out before that blend switches to the other basis.
+    template<typename VertexType>
+    bool Bind(int index,const VertexType& v)
+    {
+        const bool next=v.Weight>.5f;
+        const int bone=int(v.Segment)+int(next);
+        if (bone==12 || bone==15) return false;
+        const Vec q=next ? v.PositionB : v.PositionA;
+        const float u=-q.y;
+        if (u<0 || u>1) return false;
+        const float weight=Ease(.5f,.952f,next ? v.Weight : 1-v.Weight);
+        const Vec normal=(next ? v.NormalB : v.NormalA).Unit();
+        const Vec radial=Vec{normal.x,0,normal.z}.Unit();
+        if (radial.Dot(radial)<.99f) return false;
+        const float side=bone==10 || bone==11 || bone==4 || bone==5 ? -1.f : 1.f;
+        const auto add=[&](Target& group,float x,float z,float middle,float span,
+                           float millimetres,float length,float radius)
+        {
+            group.Add(radial,normal,u,length,radius,Vec{x,0,z}.Unit(),middle,span,
+                      .001f*weight*millimetres);
+        };
+        switch (bone)
+        {
+        case 10: case 13:
+            // Local front points into the bend of the elbow. The long
+            // head of the triceps lies further back under the sleeve.
+            add(Flex,-.18f,1,.645f,.252f,12.4f,.325f,.052f);
+            add(Flex,.92f,.32f,.764f,.156f,3.5f,.325f,.049f);
+            add(Extend,.19f,-1,.626f,.283f,10.9f,.325f,.052f);
+            add(Extend,-.75f,-.59f,.741f,.151f,3.8f,.325f,.047f);
+            break;
+        case 11: case 14:
+            // Forearm ridges pass obliquely from elbow toward the grip.
+            add(Flex,.96f-u,1,.334f,.318f,7.9f,.278f,.042f);
+            add(Extend,-1,.58f-u,.274f,.274f,8.7f,.278f,.043f);
+            add(Extend,-.71f+u,-1,.449f,.352f,4.9f,.278f,.039f);
+            break;
+        case 4: case 7:
+            add(Flex,.58f*side,1,.667f,.216f,8.7f,.44f,.072f);
+            add(Flex,-.64f*side,1,.794f,.134f,5.2f,.44f,.065f);
+            add(Extend,.22f*side,-1,.629f,.201f,6.5f,.44f,.07f);
+            break;
+        case 5: case 8:
+            add(Flex,-.53f*side,-1,.284f,.243f,9.75f,.44f,.054f);
+            add(Flex,.76f*side,-1,.237f,.166f,5.4f,.44f,.056f);
+            add(Extend,.411f*side,1,.361f,.247f,4.4f,.44f,.054f);
+            break;
+        default: return false;
+        }
+        Vertex=index;
+        Bone=bone;
+        return Flex.Offset.Dot(Flex.Offset)+Extend.Offset.Dot(Extend.Offset)>1.e-15f;
+    }
+
+    void Apply(const BodyPose& body,const MuscleLoad& load,Vec& point,Vec& normal) const
+    {
+        const auto& pulse=load.Limb[Bone];
+        const auto& axis=body.Parts[Bone].Normal;
+        point=point+axis.Apply(Flex.Offset*pulse.Flex+Extend.Offset*pulse.Extend);
+        normal=normal+axis.Apply(Flex.Slope*pulse.Flex+Extend.Slope*pulse.Extend);
+    }
+};
+}

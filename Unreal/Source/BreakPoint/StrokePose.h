@@ -140,7 +140,8 @@ struct Pose
         // both the foot placement and the ready grip continuous across
         // the first and last frames of every stroke.
         const CompactStroke compact(p,t);
-        const ForehandDrive forehand(p,t,compact.Weight);
+        const DriveTiming timing(p);
+        const ForehandDrive forehand(p,t,compact.Weight,timing);
         const float engage=p.Motion<0 ? 0.f : Ease(-1.f,-.706f+compact.Block*.41f,t)*(1-Ease(.66f,1.f,t));
         auto sample=[&rig](float f,int j)
         {
@@ -167,7 +168,7 @@ struct Pose
         }
         bool single=p.Motion==2 && !p.Backhand && !p.Slice;
         float chest=-joint[17].x, hips=chest*.48f;
-        const BackhandDrive backhand(p,t,compact.Weight);
+        const BackhandDrive backhand(p,t,compact.Weight,timing);
         const float ground=1-p.HighPose;
         if (p.Motion>0 && ground>0)
         {
@@ -226,6 +227,7 @@ struct Pose
             joint[2]=joint[2]+tilt;
             joint[3]=joint[3]+tilt;
         }
+        timing.Roll(bone[1]);
         StrikeZone::SetBase(p,joint,bone[1]);
         const float seconds=p.Motion<0 ? (serve ? -1.f : 1.f) : SwingArc::Seconds(p);
         const PoseInertia mass(p.Motion<0 && !serve,serve,p.Feeding,seconds);
@@ -271,7 +273,8 @@ struct Pose
                 knee=Mix(knee,Frame::Torso(face*.85f).front,delivery.Strength*.86f);
             }
             Limb(leg,.44f,running.Knee(side,knee));
-            joint[side<0?10:13]=joint[1]+bone[1].Apply({side*.205f,.25f,0});
+            const Vec socket=Vec{side*.205f,.25f,0}+timing.Shoulder(side);
+            joint[side<0?10:13]=joint[1]+bone[1].Apply(socket);
         }
         if (p.Motion>0 && ground>0)
         {

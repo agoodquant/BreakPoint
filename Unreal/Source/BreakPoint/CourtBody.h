@@ -1,6 +1,7 @@
 #pragma once
 #include "ClubAssets.h"
 #include "BodyPose.h"
+#include "MuscleShape.h"
 
 namespace Harbour
 {
@@ -40,6 +41,34 @@ struct BodyMesh
 {
     std::vector<BodyVertex> Vertices;
     std::vector<int32_t> Indices;
+    std::vector<MuscleShape> Shapes;
+
+    void BindMuscles()
+    {
+        Shapes.clear();
+        Shapes.reserve(Vertices.size()/3);
+        for (int index=0;index<int(Vertices.size());++index)
+        {
+            MuscleShape shape;
+            if (shape.Bind(index,Vertices[index])) Shapes.push_back(shape);
+        }
+    }
+
+    // The authoring vertex format stays unchanged. Each level of detail
+    // owns a sparse list of corrections in the same order as its vertices.
+    template<class Sink>
+    void Skin(const BodyPose& body,const MuscleLoad& load,Sink&& write) const
+    {
+        size_t next=0;
+        for (int i=0;i<int(Vertices.size());++i)
+        {
+            Vec point,normal;
+            Vertices[i].Sample(body,point,normal);
+            if (next<Shapes.size() && Shapes[next].Vertex==i)
+                Shapes[next++].Apply(body,load,point,normal);
+            write(i,point,normal);
+        }
+    }
 
     // The wrist is the control point. At a string check the fingertips
     // are what should meet the racket, and hands differ between players.
@@ -163,6 +192,7 @@ struct BodyMesh
         for (int arm:{10,13}) body.FitSleeve(arm);
         for (int leg:{4,7}) body.FitLeg(leg);
         for (auto& i:body.Indices) if (!data.Take(i) || i<0 || i>=n) return false;
+        body.BindMuscles();
         *this=std::move(body);
         return true;
     }

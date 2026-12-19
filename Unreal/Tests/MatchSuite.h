@@ -117,7 +117,7 @@ template<class Fabric> void CheckKit(const Rig& rig)
         player.Stride=step/41.f;
         Pose pose;
         pose.Sample(rig,player);
-        kit.Fit(pose,step%2==0,step*.1f,player.Run);
+        kit.Fit(pose,step%2==0,step*.1f,player.Run,-1,player.Cloth,0.f,MuscleLoad::From(pose,player));
         for (size_t i=0;i<kit.Triangles.size();i+=3)
         for (int j=0;j<3;++j)
         {
@@ -248,6 +248,8 @@ void CheckGaze(const Rig& rig)
     std::puts("Gaze, blink and impact checks passed");
 }
 
+#include "DriveTest.h"
+
 void CheckBody(const Rig& rig)
 {
     int tested=0;
@@ -301,6 +303,11 @@ void CheckBody(const Rig& rig)
             Pose pose;
             pose.Sample(rig,p);
             BodyPose body(pose,p);
+            if (frame%4==0)
+            {
+                const auto load=MuscleLoad::From(pose,p);
+                for (const auto* detail:{&mesh,&closer,&reduced}) CheckMuscleFit(*detail,body,load);
+            }
             Check((body.Parts[15].Point(BodyPose::Handle)-pose.joint[16]).Length()<.0001f,
                   "hitting hand follows handle");
             for (int j:{4,5,7,8,10,11,12,13,14,15})
@@ -607,6 +614,7 @@ void CheckMotion()
     CheckArmReplay(athlete.rig);
     CheckMatchPaths(athlete.rig);
     CheckKineticChain(athlete.rig);
+    CheckDriveRelease(athlete.rig);
     CheckStrokeViewer(athlete.rig);
     CheckPursuit(athlete.rig);
     CheckPulse();

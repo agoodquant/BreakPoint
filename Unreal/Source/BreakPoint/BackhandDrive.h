@@ -1,5 +1,6 @@
 #pragma once
 #include "PlayingStyle.h"
+#include "DriveTiming.h"
 #include "SwingArc.h"
 
 namespace Harbour
@@ -11,7 +12,7 @@ struct BackhandDrive
 {
     bool Single{},Cut{};
     float Load{},Step{},Turn{},Transfer{},Trail{},Reach{},Rise{},Compact{};
-    explicit BackhandDrive(const Player& p,float phase,float block)
+    explicit BackhandDrive(const Player& p,float phase,float block,const DriveTiming& timing)
     {
         if (p.Motion!=2) return;
         Single=!p.Backhand && !p.Slice;
@@ -27,6 +28,7 @@ struct BackhandDrive
         // through a slice. The guide arm opens in the opposite direction.
         Turn=Cut ? Ease(-.196f,.576f,phase) : Ease(-.302f,Single?.442f:.324f,phase);
         Rise=Ease(-.267f,.242f,phase);
+        timing.Sequence(Transfer,Turn,Rise);
         Trail=Ease(Single?.132f:.052f,Single?.621f:.572f,phase);
         Reach=(shortBall?0.f:1.f)*full*Ease(.014f,Single?.282f:.251f,phase)*
               (1-Ease(Single?.483f:Cut?.47f:.434f,.987f,phase));

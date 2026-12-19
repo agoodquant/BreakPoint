@@ -1,0 +1,109 @@
+#pragma once
+
+// Measure the final pose, including elbow constraints, grip correction and
+// the two-handed support arm. A beautiful curve that fails to survive the
+// solve should fail the test. Time is in 120 Hz ticks relative to contact.
+void CheckDriveRelease(const Rig& rig)
+{
+    struct Sample
+    {
+        float Hips{},Chest{},Elbow{};
+        Vec Wrist{},Strings{},Tip{};
+        MuscleLoad Load;
+    };
+    struct Peak
+    {
+        float Value{};
+        int Tick{};
+        void Visit(float value,int tick)
+        {
+            if (value>Value) { Value=value; Tick=tick; }
+        }
+    };
+    float lowestSpeed=100.f,highestSpeed=0.f,shortestCarry=1.f;
+    for (int id=0;id<TourSize;++id)
+    for (int shot:{0,1,2})
+    {
+        StrokeStudio studio;
+        studio.Prepare(id,(id+1)%TourSize,0,shot,&rig);
+        Sample samples[43]{};
+        auto at=[&](int t)->Sample& { return samples[t+23]; };
+        for (int i=-23;i<=19;++i)
+        {
+            studio.Clock=float(studio.Impact+i);
+            const auto moment=studio.Picture();
+            const auto& p=moment.Players[0];
+            Pose pose;
+            pose.Sample(rig,p);
+            const auto& j=pose.joint;
+            auto& s=at(i);
+            const auto yaw=[](const Vec& v){ return std::atan2(-v.z,v.x); };
+            s.Hips=yaw(pose.bone[0].right);
+            s.Chest=yaw(pose.bone[1].right);
+            s.Elbow=std::acos(std::clamp((j[13]-j[14]).Unit().Dot((j[15]-j[14]).Unit()),-1.f,1.f));
+            const Vec root{p.X*p.Hand,0,p.Z};
+            s.Wrist=root+BodyPose(pose,p).Parts[15].Origin*p.Scale();
+            s.Strings=root+pose.StringCentre()*p.Scale();
+            s.Tip=s.Strings+pose.bone[16].up*(RacketGeometry::HalfLength*p.Scale());
+            s.Load=MuscleLoad::From(pose,p);
+        }
+        Peak hips,chest,wrist,tip,elbow;
+        const auto speed=[](Vec v){ return std::sqrt(v.x*v.x+v.z*v.z)/(2*Session::Step); };
+        for (int i=-17;i<=5;++i)
+        {
+            const auto& a=at(i-1);
+            const auto& b=at(i+1);
+            hips.Visit(std::abs(b.Hips-a.Hips),i);
+            chest.Visit(std::abs(b.Chest-a.Chest),i);
+            wrist.Visit(speed(b.Wrist-a.Wrist),i);
+            tip.Visit(speed(b.Tip-a.Tip),i);
+            if (i>=-10) elbow.Visit(std::abs(b.Elbow-a.Elbow)/(2*Session::Step),i);
+        }
+        const float through=at(8).Strings.z-at(0).Strings.z;
+        Check(hips.Tick<chest.Tick && chest.Tick<0 && hips.Tick<=-5,
+              "the belt leads the chest into a prepared drive");
+        Check(std::abs(tip.Tick)<=1 && tip.Value>22 && tip.Value<36 && tip.Value>wrist.Value*2,
+              "the tip overtakes the hand and peaks within one tick of impact");
+        Check(at(4).Elbow>at(-6).Elbow+.24f && through>(shot?.395f:.58f),
+              "extension and forward carry survive the grip solve");
+        if (shot==2 && studio.Reply().Players[0].TwoHands())
+            Check(at(0).Elbow<2.56f && at(4).Elbow>at(0).Elbow+.08f && elbow.Value<19.f,
+                  "a two-handed backhand retains some elbow extension for the follow-through");
+        const auto& load=at(0).Load;
+        Check(load.Limb[13].Extend>at(-23).Load.Limb[13].Extend+.28f &&
+              load.Limb[14].Flex>at(19).Load.Limb[14].Flex+.39f,
+              "the upper arm drives and the forearm releases after the strike");
+        if (shot!=0) continue;
+        Check(chest.Tick<=wrist.Tick && wrist.Tick<=-2 && at(19).Elbow<at(4).Elbow-.15f,
+              "forehand hand speed peaks early, then the elbow wraps");
+        lowestSpeed=std::min(lowestSpeed,tip.Value);
+        highestSpeed=std::max(highestSpeed,tip.Value);
+        shortestCarry=std::min(shortestCarry,through);
+    }
+    std::printf("Drive timing: %d players, horizontal tip %.1f to %.1f m/s, flat carry >=%.1f cm at +67 ms\n",
+                TourSize,lowestSpeed,highestSpeed,shortestCarry*100.f);
+}
+
+// Each LOD indexes its own sparse targets. No part of the grip can move
+// relative to the handle and no surface can fold back onto its underside.
+void CheckMuscleFit(const BodyMesh& mesh,const BodyPose& body,const MuscleLoad& load)
+{
+    size_t next=0;
+    float peak=0;
+    mesh.Skin(body,load,[&](int i,Vec point,Vec normal)
+    {
+        Vec source,original;
+        mesh.Vertices[i].Sample(body,source,original);
+        const float distance=(point-source).Length();
+        Check(std::isfinite(distance) && distance<.013f && normal.Dot(original)>0,
+              "muscle displacement and normal stay on the outside of the limb");
+        if (next<mesh.Shapes.size() && mesh.Shapes[next].Vertex==i)
+        {
+            const int bone=mesh.Shapes[next++].Bone;
+            Check(bone>=4 && bone<=14 && bone%3!=0,"no corrections on the hands or shoes");
+            peak=std::max(peak,distance);
+        }
+        else Check(distance<.000001f,"unbound joints retain their solved positions");
+    });
+    Check(next==mesh.Shapes.size() && peak>.001f,"body detail binds and moves with the athlete");
+}

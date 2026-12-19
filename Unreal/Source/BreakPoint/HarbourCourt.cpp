@@ -190,7 +190,8 @@ template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMesh
     auto& Garment=Bodies[Away?1:0].Clothing;
     const int32 Identity=Player.Identity;
     const float Damp=Harbour::Ease(.04f,.58f,Player.Fatigue);
-    Jersey.Fit(Pose,Away,Time,FMath::Max(Player.Run,Player.Effort),Identity,Player.Cloth,Damp);
+    Jersey.Fit(Pose,Away,Time,FMath::Max(Player.Run,Player.Effort),Identity,Player.Cloth,Damp,
+               Bodies[Away?1:0].Tension);
     const int32 Index=int32(Athlete.parts.size());
     const int32 N=int32(Jersey.Vertices.size());
     if (Initial)
@@ -300,13 +301,11 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
     // distance. The wristband follows the corrected joint below.
     Binding.Skin.SettleFingertips(Pose,P,Body);
     FitAccessories(Model,Material,Pose,Body,Away,Initial);
-    for (int32 I=0;I<Buffer.Points.Num();++I)
+    Source.Skin(Body,Binding.Tension,[&](int I,Vec Pos,Vec N)
     {
-        Vec Pos,N;
-        Source.Vertices[I].Sample(Body,Pos,N);
         Buffer.Points[I]=Court(Pos)*100;
         Buffer.Normals[I]=Court(N).GetSafeNormal();
-    }
+    });
     const int32 Index=int32(Athlete.parts.size())+1;
     if (Initial)
     {
@@ -379,6 +378,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
         !Away && NearKit ? Harbour::KitDetail::Tracking : Harbour::KitDetail::Broadcast;
     const bool Rebuild=Initial || Detail!=BindingForView.Detail;
     BindingForView.Detail=Detail;
+    BindingForView.Tension=Harbour::MuscleLoad::From(Pose,Player);
     double Stamp=PlayerTiming.Start();
     const bool Body=Tailored && FitBody(Model,KitMaterial,Pose,Player,Away,Rebuild);
     PlayerTiming.Mark(Stamp,PlayerTiming.Body);

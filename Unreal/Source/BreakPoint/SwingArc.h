@@ -1,5 +1,6 @@
 #pragma once
 #include "PlayingStyle.h"
+#include "DriveRelease.h"
 #include "StrikeZone.h"
 #include "ServiceSwing.h"
 
@@ -151,7 +152,7 @@ struct SwingArc
         if (fore && !p.Slice)
         {
             const float style=p.Forehand==1?.198f:p.Forehand==2?-.138f:0.f;
-            brush+=style*(p.Volley?1.f:lift?.89f:.62f);
+            brush+=style*(p.Volley?1.f:lift?.89f:.62f)+full*(lift?.043f:.076f);
         }
         const auto& technique=PlayingStyle::Of(p);
         brush+=technique.Brush(p)*p.Preparation;
@@ -183,7 +184,11 @@ struct SwingArc
             const float block=StrikeZone::LateBlock(p,target);
             const float rear=Ease(.196f,-.297f,target.z);
             const Vec defence{side*(.812f-.306f*rear),-.424f+.168f*rear,-.564f-.297f*rear};
-            Vec intended=Mix({side,p.Volley?.342f:-.12f,p.Volley?.11f:.26f},defence,block).Unit();
+            // A two-handed drive swings the upper hand through the
+            // contact. Leave space for the lower elbow to keep opening
+            // after impact as the shoulders turn away from the ball.
+            const float leadHand=p.TwoHands() ? .26f-.064f*full*Ease(.43f,.766f,-target.x) : .26f;
+            Vec intended=Mix({side,p.Volley?.342f:-.12f,p.Volley?.11f:leadHand},defence,block).Unit();
             if (fore && !p.Slice && !p.Volley)
             {
                 // For a low return straight at the body, drop the head
@@ -208,7 +213,7 @@ struct SwingArc
             if (extension>0)
             {
                 const Vec lead=prefer+Vec{0,.059f,.221f}*extension;
-                const float reach=p.Forehand==0 ? .61f : p.Forehand==1 ? .586f : .527f;
+                const float reach=p.Forehand==0 ? .627f : p.Forehand==1 ? .602f : .568f;
                 const float held=std::clamp(length,.268f,.643f);
                 wrist=StrikeZone::Grip(shoulder,target,lead,held+std::max(0.f,reach-held)*extension);
             }
@@ -237,7 +242,8 @@ struct SwingArc
         if (p.Volley) limit=drop?.25f:lift?.79f:.439f;
         // Shorten the take-back on a compact counter. Changing angular
         // excursion still preserves the centre and speed at impact.
-        if (time<0) limit*=technique.TakeBack(p);
+        const float takeBack=time<0 ? technique.TakeBack(p) : 1.f;
+        if (time<0) limit*=takeBack;
         else if (full>0) limit+=full*((one?1.76f:fore?2.016f:1.798f)-limit);
         limit*=1-.39f*jam;
         float angle=limit*std::tanh(time*speed/(radius*limit));
@@ -251,8 +257,10 @@ struct SwingArc
             const float up=4.22f+2.56f*delivery.Kick+.64f*delivery.Slice;
             arm=arm+arm.Unit()*(range*std::tanh(up*time/range));
         }
-        wrist=shoulder+Rotate(arm,hinge,angle*carry);
-        shaft=Rotate(shaft,hinge,angle*snap).Unit();
+        const DriveRelease release(p,target,time,full,takeBack,angle*carry,angle*snap,arm.Length());
+        if (release.Reach!=0) arm=arm+arm.Unit()*release.Reach;
+        wrist=shoulder+Rotate(arm,hinge,release.Arm);
+        shaft=Rotate(shaft,hinge,release.Head).Unit();
 
         // An open face for underspin, a nearly vertical face on drives
         // and a closing wrist over the ball on a heavy forehand.

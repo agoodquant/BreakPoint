@@ -1,5 +1,6 @@
 #pragma once
 #include "PlayingStyle.h"
+#include "DriveTiming.h"
 #include "SwingArc.h"
 
 namespace Harbour
@@ -10,7 +11,7 @@ namespace Harbour
 struct ForehandDrive
 {
     float Weight{},Load{},Open{},Rise{},Follow{},Settle{},Wrap{},Lift{},Compact{},Push{},Running{};
-    explicit ForehandDrive(const Player& p,float phase,float block)
+    explicit ForehandDrive(const Player& p,float phase,float block,const DriveTiming& timing)
     {
         if (p.Motion!=1 || p.Slice) return;
         const auto plan=PlayingStyle::Of(p).Plan;
@@ -24,6 +25,7 @@ struct ForehandDrive
         Push=Ease(-.481f,.204f,phase);
         Open=Ease(-.312f,.294f,phase);
         Rise=Ease(-.234f,.243f,phase);
+        timing.Sequence(Push,Open,Rise);
         Follow=Ease(.015f,.517f,phase);
         Settle=Ease(.11f,.64f,phase);
         Wrap=Ease(.003f,.23f,phase)*(1-Ease(.532f,.989f,phase))*Weight;

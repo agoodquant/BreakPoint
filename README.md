@@ -2,6 +2,20 @@
 
 ## Harbour Club for Windows
 
+**[Download Break Point for Windows x64](https://github.com/agoodquant/BreakPoint/releases/latest/download/BreakPoint-Setup.exe)** ·
+[Portable ZIP](https://github.com/agoodquant/BreakPoint/releases/latest/download/BreakPoint-Windows.zip) ·
+[Release notes and checksums](https://github.com/agoodquant/BreakPoint/releases/latest)
+
+Run **BreakPoint-Setup.exe** and open **Break Point** from the Start menu.
+No Unreal Editor or account is required. The Windows playtest is unsigned.
+With the portable ZIP, extract the whole folder before opening **BreakPoint.exe**.
+The GitHub source archives are for development. See the
+[installer build guide](Unreal/Tools/Installer/README.md) for the release workflow.
+
+Press **Enter** for a match. Move with **W A S D**. Hold **H** to drive,
+**J** for topspin, **K** for a drop shot, **L** to lob or **I** for slice.
+**F1** shows controls and **F11** switches full screen.
+
 [The current game](Unreal/README.md) runs on Unreal Engine 5.9. It includes
 12 original athletes, three stadiums, four CPU levels, local two-player
 singles, an eight-player cup and eight training drills. Matches use a

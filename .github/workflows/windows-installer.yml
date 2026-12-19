@@ -1,0 +1,93 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Numeric ID of a draft release targeting this main commit
+        required: true
+        type: string
+      package_sha256:
+        description: SHA-256 of the locally verified BreakPoint-Windows.zip
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-installer-${{ inputs.release_id }}
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_ID: ${{ inputs.release_id }}
+      ZIP_HASH: ${{ inputs.package_sha256 }}
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: Unreal/Tools/Installer
+
+      - name: Validate draft and download the Windows Shipping build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./Unreal/Tools/Installer/Draft.ps1
+          $release = Get-VerifiedDraft
+          $tag = $release.tag_name
+          $zip = Join-Path $env:RUNNER_TEMP 'BreakPoint-Windows.zip'
+          gh release download $tag -R $env:GITHUB_REPOSITORY -p 'BreakPoint-Windows.zip' -O $zip
+          if ($LASTEXITCODE) { throw 'Release download failed.' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $env:ZIP_HASH) {
+              throw 'The downloaded game does not match the dispatch checksum.'
+          }
+          "GAME_VERSION=$($tag.Substring(1))" >> $env:GITHUB_ENV
+
+      - name: Install pinned Inno Setup compiler
+        run: ./Unreal/Tools/Installer/Install-Compiler.ps1
+
+      - name: Build offline installer
+        run: |
+          ./Unreal/Tools/Installer/Build-Setup.ps1 `
+            -Archive "$env:RUNNER_TEMP\BreakPoint-Windows.zip" -SHA256 $env:ZIP_HASH `
+            -GameVersion $env:GAME_VERSION -Compiler "$env:RUNNER_TEMP\Inno\ISCC.exe" `
+            -Destination "$env:RUNNER_TEMP\Build"
+
+      - name: Test install, shortcuts, repair and uninstall
+        run: ./Unreal/Tools/Installer/Test-Setup.ps1 -Build "$env:RUNNER_TEMP\Build" -GameVersion $env:GAME_VERSION
+
+      - name: Attach verified installer and checksums to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./Unreal/Tools/Installer/Draft.ps1
+          $release = Get-VerifiedDraft
+          if ($release.tag_name -cne "v$env:GAME_VERSION") { throw 'Draft version changed.' }
+          $build = Join-Path $env:RUNNER_TEMP 'Build'
+          $setup = Join-Path $build 'BreakPoint-Setup.exe'
+          $hashes = Join-Path $build 'SHA256SUMS.txt'
+          gh release upload $release.tag_name $setup $hashes -R $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE) { throw 'Release asset upload failed.' }
+          $draft = Get-VerifiedDraft
+          foreach ($path in $setup, $hashes) {
+              $file = Get-Item -LiteralPath $path
+              $asset = @($draft.assets | Where-Object name -CEQ $file.Name)
+              if ($asset.Count -ne 1 -or $asset[0].size -ne $file.Length -or
+                  $asset[0].digest -ne "sha256:$((Get-FileHash -LiteralPath $path).Hash)") {
+                  throw "GitHub could not verify $($file.Name)."
+              }
+          }
+          "## Break Point $env:GAME_VERSION" >> $env:GITHUB_STEP_SUMMARY
+          "Install, repair and removal passed. The release is still a draft." >> $env:GITHUB_STEP_SUMMARY
+          Get-Content -LiteralPath $hashes | ForEach-Object { "    $_" >> $env:GITHUB_STEP_SUMMARY }

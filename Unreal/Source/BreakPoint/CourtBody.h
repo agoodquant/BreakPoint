@@ -31,6 +31,7 @@ struct BodyVertex
         float close=pose.Close[j];
         Vec local=close ? Mix(PositionB,Fist,close) : PositionB;
         Vec facing=close ? Mix(NormalB,FistNormal,close) : NormalB;
+        if (j==14 || j==11) pose.Fingers[j==14].Apply(PositionB,local,facing);
         Vec endpoint=b.Point(local),face=b.Normal.Apply(facing);
         if (Weight>=1.f) { point=endpoint; normal=face; }
         else { point=Mix(point,endpoint,Weight); normal=Mix(normal,face,Weight); }

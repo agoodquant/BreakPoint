@@ -1,5 +1,5 @@
 #pragma once
-#include "StrokePose.h"
+#include "GripPose.h"
 
 namespace Harbour
 {
@@ -21,16 +21,11 @@ struct MuscleLoad
     {
         MuscleLoad load;
         const auto& j=pose.joint;
-        const float t=p.Motion<0 ? 1.f : SwingArc::Seconds(p);
-        const bool service=p.Motion==0 || p.Overhead;
-        const bool contact=p.Motion>=0 && !p.Feeding;
-        const float prep=service ? 1.f : .31f+.69f*p.Preparation;
-        const float intent=p.Swing==Stroke::Drop ? .37f : p.Volley ? .61f : p.Slice ? .65f : 1.f;
-        const float effort=contact ? prep*intent : 0.f;
+        const StrokeTension pulse(p);
+        const float t=pulse.Time,effort=pulse.Effort;
         const float set=effort*Ease(-.45f,-.201f,t)*(1-Ease(-.147f,.036f,t));
         const float push=effort*Ease(-.213f,-.09f,t)*(1-Ease(-.056f,.132f,t));
         const float drive=effort*Ease(-.168f,-.037f,t)*(1-Ease(.018f,.159f,t));
-        const float grip=effort*Ease(-.128f,-.013f,t)*(1-Ease(.03f,.17f,t));
         const float brake=effort*Ease(.008f,.117f,t)*(1-Ease(.147f,.354f,t));
         const float run=std::clamp(p.Run,0.f,1.f);
         auto bend=[&](int k)
@@ -48,7 +43,7 @@ struct MuscleLoad
                 (p.ServingStance ? .68f : .72f*set+.4f*drive);
             const float tension=share*drive+.46f*guide;
             const float stop=share*brake;
-            const float tight=share*grip;
+            const float tight=share*pulse.Squeeze;
             const float reach=Ease(.18f,.955f,bend(arm));
             // The biceps shortens as the elbow folds, then checks the
             // returning hand. The opposite surface drives the extension.

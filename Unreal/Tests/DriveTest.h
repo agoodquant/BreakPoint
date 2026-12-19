@@ -1,5 +1,74 @@
 #pragma once
 
+// Test the final skin against the actual shaft. A palm origin at the
+// correct location doesn't prevent curled fingers from crossing the wrap.
+void CheckGripContact(const Rig& rig)
+{
+    int hands=0,poses=0,supports=0;
+    float worst=0.f,leastGive=1.f;
+    for (int id=0;id<TourSize;++id)
+    {
+        const std::string path=std::string("Saved/Players/")+Profile(id).Slot+".skin";
+        std::ifstream stream(LocalFile(path.c_str()),std::ios::binary);
+        if (!stream) continue;
+        std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(stream),{});
+        BodyMesh mesh;
+        Check(mesh.Load({bytes.data(),bytes.size()}),"read authored grips");
+        ++hands;
+        for (int shot:{0,1,2,6,8,10,12,14,16})
+        {
+            StrokeStudio view;
+            view.Prepare(id,(id+1)%TourSize,0,shot,&rig);
+            float rest=0.f;
+            for (int tick:{-36,-27,-18,-12,-8,-5,-2,0,2,5,8,12,18,26,34})
+            {
+                view.Clock=std::clamp(float(view.Impact+tick),0.f,float(view.End()));
+                const auto m=view.Picture();
+                const auto& player=m.Players[0];
+                Pose pose;
+                pose.Sample(rig,player);
+                BodyPose body(pose,player);
+                const Vec shaft=pose.bone[16].up;
+                for (int bone:{14,11})
+                {
+                    if (bone==11 && (!player.TwoHands() || tick!=0)) continue;
+                    if (bone==11) ++supports;
+                    int touch=0,distal=0;
+                    float gap=0;
+                    for (const auto& v:mesh.Vertices)
+                    {
+                        if (v.Segment!=bone || v.Weight<.99f) continue;
+                        Vec point,normal;
+                        v.Sample(body,point,normal);
+                        const Vec r=point-pose.joint[15];
+                        const float clearance=(r-shaft*shaft.Dot(r)).Length()-.0172f;
+                        Check(std::isfinite(clearance) && normal.Dot(normal)<=1.001f,"finite curled grip");
+                        worst=std::max(worst,-clearance);
+                        if (std::abs(clearance)<.001f) ++touch;
+                        if (v.PositionB.x+.39f*v.PositionB.z>.161f)
+                        {
+                            gap+=clearance;
+                            ++distal;
+                        }
+                    }
+                    Check(touch>=32,"finger pads make a patch of contact");
+                    if (shot==0 && bone==14)
+                    {
+                        Check(distal>100,"the fingers have physical endpoints");
+                        if (tick==-36) rest=gap/distal;
+                        if (tick==0) leastGive=std::min(leastGive,rest-gap/distal);
+                    }
+                    ++poses;
+                }
+            }
+        }
+    }
+    if (!hands) return;
+    std::printf("Grip: %d athletes, %d poses, %d upper hands, peak overlap %.3f mm, squeeze >=%.3f mm\n",
+                hands,poses,supports,1000*worst,1000*leastGive);
+    Check(worst<.00095f && leastGive>.00135f,"grasp moves with the shaft through release");
+}
+
 void CheckLimbMotion(const Rig& rig)
 {
     float peak=0,step=0,turn=0;

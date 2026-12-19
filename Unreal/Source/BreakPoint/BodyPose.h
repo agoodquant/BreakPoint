@@ -1,5 +1,5 @@
 #pragma once
-#include "StrokePose.h"
+#include "GripPose.h"
 
 namespace Harbour
 {
@@ -29,7 +29,8 @@ struct BodyPose
     LimbBasis Parts[16];
     ArmGuide Guides[2];
     float Close[16]{};
-    static constexpr Vec Handle{.067f,.019f,.034f};
+    GripPose Fingers[2];
+    static constexpr Vec Handle=GripPose::Handle;
     static Vec Perpendicular(Vec v,Vec axis,Vec preferred)
     {
         Vec result=v-axis*v.Dot(axis);
@@ -38,7 +39,7 @@ struct BodyPose
         return result.Dot(result)<1.e-6f ? Frame::Along(axis).front : result.Unit();
     }
 
-    void Arm(const Pose& pose,const Player& player,int j,bool advance)
+    void Arm(const Pose& pose,const Player& player,int j,bool advance,float squeeze)
     {
         const bool racket=j==13;
         const float side=racket ? 1.f : -1.f;
@@ -94,7 +95,7 @@ struct BodyPose
         Guides[slot]={(grip-shoulder).Unit(),pose.ElbowAxis[slot],t,direction,grip,pose.bone[16].front};
         // The handle lies diagonally across the base of the fingers. Let the
         // wrist incline along it while preserving the centre of the grasp.
-        const float lean=clasp*.633f*approach.Dot(direction);
+        const float lean=clasp*(.105f+.24f*approach.Dot(direction));
         const float u=std::cos(lean),v=std::sin(lean);
         const Vec across=t*u+direction*v;
         direction=direction*u-t*v;
@@ -105,6 +106,7 @@ struct BodyPose
         Guides[slot].Thumb=direction;
         Vec inward=t.Cross(direction)*side;
         Frame hand{t,direction,inward};
+        Fingers[slot].Set(hand,shaft,clasp,squeeze);
         Vec palmPoint=Mix({.082f,.017f,.007f},Handle,close);
         Vec wrist=grip-hand.Apply(palmPoint);
         // The preferred elbow plane also works on a straight arm (the cross
@@ -124,8 +126,9 @@ struct BodyPose
             Parts[j].Segment(pose.joint[j],pose.joint[j+1],x);
             Parts[j+1].Segment(pose.joint[j+1],pose.joint[j+2],x);
         }
-        Arm(pose,player,10,advance);
-        Arm(pose,player,13,advance);
+        const StrokeTension load(player);
+        Arm(pose,player,10,advance,load.Squeeze);
+        Arm(pose,player,13,advance,load.Squeeze);
     }
 
     // Capture the new anatomical axes once per simulation step. A hand pose

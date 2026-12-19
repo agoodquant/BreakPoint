@@ -4,8 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$GameDirectory,
     [Parameter(Mandatory)][string]$ResultFolder,
-    [ValidateRange(0,44)][int]$First=0,
-    [ValidateRange(0,44)][int]$Last=15,
+    [ValidateRange(0,52)][int]$First=0,
+    [ValidateRange(0,52)][int]$Last=15,
     [ValidateSet(5,10,15,20,30,60)][int]$Rate=60,
     [ValidateRange(640,4096)][int]$Width=1280,
     [ValidateRange(360,2160)][int]$Height=720,
@@ -72,7 +72,7 @@ foreach ($Id in $First..$Last) {
     $Files=Get-ChildItem -LiteralPath $Directory -Filter "BP*.$FrameFormat" |
         Where-Object {$_.Length -gt 40KB -and $_.LastWriteTimeUtc -ge $Started.AddSeconds(-1)}
     if (@($Files).Count -ne $Count) {throw "Incomplete capture for clip $Id"}
-    if ($Id -ge 16 -and $Id -lt 32) {
+    if (($Id -ge 16 -and $Id -lt 32) -or $Id -ge 45) {
         foreach ($Frame in 0,[int]($Count*.5),($Count-1)) {
             Assert-ViewerImage -Path (Join-Path $Directory ("BP{0:d6}.$FrameFormat" -f $Frame))
         }
@@ -81,7 +81,7 @@ foreach ($Id in $First..$Last) {
     }
     $Audio=Get-Item -LiteralPath "$Directory\Match.wav"
     if ($Audio.Length -ne 44+4*44100*$Count/$Rate) {throw "Audio length mismatch for clip $Id"}
-    if (($Id -lt 16 -and $Id -ne 9) -or $Id -ge 32) {
+    if (($Id -lt 16 -and $Id -ne 9) -or ($Id -ge 32 -and $Id -le 44)) {
         $Impacts=@(Import-Csv -LiteralPath "$Directory\Contacts.csv")
         if (!$Impacts.Count) {throw "No racket contacts in clip $Id"}
         $LastTick=-1

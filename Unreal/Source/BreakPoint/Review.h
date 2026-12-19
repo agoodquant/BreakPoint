@@ -91,6 +91,7 @@ struct Moment
         ball.Y=mix(ball.Y,b.Ball.Y);
         ball.Z=mix(ball.Z,b.Ball.Z);
         auto& response=out.Response;
+        response.Strings=StringImpact::Blend(a.Response.Strings,b.Response.Strings,t,b.Hits==a.Hits+1);
         auto& q=response.Rotation;
         // Integrate a fractional turn, retaining the spin direction even
         // if the ball turns more than half a revolution per recorded frame.

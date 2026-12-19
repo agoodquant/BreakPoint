@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "CourtDetail.h"
+#include "RacketFlex.h"
 #include "MatchKit.h"
 #include "HarbourFace.h"
 #include "VenueDesign.h"
@@ -45,6 +46,8 @@ struct FHarbourView
         }
     };
     FBodyBinding Bodies[2];
+    Harbour::RacketFlex Rackets[2];
+    bool InspectingStrings=false;
     FClubGeometry GroundShades,Marks[2];
     FFloodlightShadows FloorLights;
     bool Dust[2]{};

@@ -351,7 +351,9 @@ struct Rally : Scoreboard, PracticeSession
         const Situation atContact{p,Players[1-i],{stroke,steer},Difficulty,Surface,side,
             serve,SecondServe,returningServe,Incoming.Short,InPractice()};
         const BallStrike impact{atContact,dir,ai,RisingDrive,quality,loss};
+        const BallMotion incident=ball;
         const auto landing=impact.Launch(ball,random,contactError,faceAngle);
+        Response.Strings.Strike(i,incident,ball);
         TargetX=landing.X;
         TargetZ=depth=landing.Depth;
         drop=stroke==Stroke::Drop;

@@ -337,8 +337,10 @@ template<KitDetail Detail> struct PlayerKit
                 const Vec radial=peak*co+front*si;
                 const Vec start=Vertices[Opening(side,i)].Position;
                 const float press=radial.Dot(lag);
-                const float rim=.0697f+.0021f*std::sin(angle*5)+.0028f*force+
-                    std::clamp(press*.4f,-.0023f,.004f);
+                // Ribbed binding follows the upper arm more closely
+                // than the cloth above it. Keep a little ease at rest.
+                const float rim=.0669f+.00104f*std::sin(angle*5)+.00153f*force+
+                    std::clamp(press*.17f,-.00061f,.00126f);
                 const Vec end=cuff+radial*rim;
                 for (int j=0;j<SleeveRows;++j)
                 {
@@ -346,7 +348,7 @@ template<KitDetail Detail> struct PlayerKit
                     const float bunch=4*t*(1-t);
                     const float ridge=.21f*press*std::sin(18*t+angle*3.f);
                     const Vec p=cloth.Deltoid(start,end,axis,outward,spine.up,radial,t,co,angle,j==SleeveRows-2)
-                        +(lag*.32f+radial*(ridge+.0086f*force*(.8f+.2f*co)))*bunch;
+                        +(lag*.32f+radial*(ridge+.0064f*force*(.8f+.2f*co)))*bunch;
                     const float u=2.f*i/Loop;
                     Vec color=Mix(base,insert,Ease(.59f,.71f,t)*.74f);
                     const int cuffBand=(id%3==0 ? 3 : 4);

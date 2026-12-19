@@ -18,6 +18,8 @@
 #include "../Source/BreakPoint/MatchSamples.h"
 #include "../Source/BreakPoint/AudioTrack.h"
 #include "../Source/BreakPoint/BallCover.h"
+#include "../Source/BreakPoint/RacketFlex.h"
+#include "../Source/BreakPoint/ImpactLens.h"
 #include "../Source/BreakPoint/MatchFootage.h"
 #include "../Source/BreakPoint/ShotPlayback.h"
 #include "../Source/BreakPoint/WatchPoints.h"
@@ -542,6 +544,7 @@ void CheckGait(const Rig& rig)
 #include "PaceTest.h"
 #include "BallCoverTest.h"
 #include "ImpactTest.h"
+#include "ImpactCamTest.h"
 #include "NetGameTest.h"
 
 #include "TechniqueTest.h"
@@ -615,6 +618,8 @@ void CheckMotion()
     CheckMatchPaths(athlete.rig);
     CheckKineticChain(athlete.rig);
     CheckDriveRelease(athlete.rig);
+    CheckStringContact(athlete);
+    CheckDriveAudio(athlete.rig);
     CheckStrokeViewer(athlete.rig);
     CheckPursuit(athlete.rig);
     CheckPulse();

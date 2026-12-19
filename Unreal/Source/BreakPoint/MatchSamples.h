@@ -81,7 +81,12 @@ public:
             if (!live.empty()) return live;
         }
         const auto& Pcm=(*this)[Cue];
-        if (Cue.Source) return Cue.Source->Stereo(Pcm,Cue.Type);
+        if (Cue.Source)
+        {
+            auto field=Cue.Source->Stereo(Pcm,Cue.Type);
+            Cue.Stroke.Shape(Cue.Type,field);
+            return field;
+        }
         const int Count=int(Pcm.size());
         std::vector<int16_t> Stereo(size_t(Count)*2);
         const float Left=std::sqrt(1.f-Cue.Balance);
@@ -103,6 +108,7 @@ public:
                 Stereo[I*2+1]=int16_t(std::clamp(Right*Pcm[R],-32767.f,32767.f));
             }
         }
+        Cue.Stroke.Shape(Cue.Type,Stereo);
         return Stereo;
     }
 };

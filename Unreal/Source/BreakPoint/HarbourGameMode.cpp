@@ -1,5 +1,6 @@
 #include "HarbourGameMode.h"
 #include "BaselineLens.h"
+#include "ImpactLens.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #endif
@@ -104,6 +105,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
         {
             K.CompareShot=Tap(EKeys::B) || Tap(EKeys::Gamepad_RightThumbstick);
             K.Trace=Tap(EKeys::T) || Tap(EKeys::Gamepad_FaceButton_Top);
+            K.ImpactCam=Tap(EKeys::G) || Tap(EKeys::Gamepad_RightTrigger);
             K.Panels=Tap(EKeys::F5) || Tap(EKeys::Gamepad_LeftThumbstick);
         }
         else
@@ -140,7 +142,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     K.Help=Tap(EKeys::F1);
     K.Lighting=Tap(EKeys::X);
     K.Stats=Tap(EKeys::Tab);
-    K.ShotMap=Tap(EKeys::G) || (Play.Stats && Tap(EKeys::Gamepad_FaceButton_Top));
+    K.ShotMap=(!Play.Studio.Active() && Tap(EKeys::G)) || (Play.Stats && Tap(EKeys::Gamepad_FaceButton_Top));
     K.Draw=!Play.Studio.Active() && !Play.History.Active() && Tap(EKeys::T);
     K.ResumeCup=Tap(EKeys::U) || (Play.Lobby && Tap(EKeys::Gamepad_FaceButton_Top));
     K.Fullscreen=Tap(EKeys::F11);
@@ -637,6 +639,29 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     View->Skyline.Select(Tennis.Game.Surface,bNight);
     const bool Follow=Subject!=INDEX_NONE && !Studio && !Tennis.Introducing();
     const bool Courtside=Follow && !Lobby && StudioFrame==INDEX_NONE && !Tennis.History.LineView();
+    // Resolve each launch once. In the paired studio both recordings
+    // have a near-side hitter but there are two separate balls.
+    View->Rackets[0]={};
+    View->Rackets[1]={};
+    View->InspectingStrings=Studio && Tennis.Studio.Director.Enabled &&
+        !Tennis.Studio.Director.WholeSwing && Tennis.Studio.Director.Cut(Tennis.Studio.Seconds())==0;
+    auto Strike=[&](const Harbour::Moment& Shot,bool Second)
+    {
+        const auto& Hit=Shot.Response.Strings;
+        const int32 I=Hit.Hitter;
+        if (!Lobby && Shot.Visible && (I==0 || (I==1 && !Paired)) && Hit.Active(I))
+        {
+            const auto& P=Shot.Players[I];
+            Harbour::Pose Pose;
+            Pose.Sample(View->Athlete.rig,P);
+            auto& Racket=View->Rackets[Second ? 1 : I];
+            Racket=Harbour::RacketFlex::Sample(Hit,P,Pose,Shot.Ball,I==1);
+            return Racket.Ball;
+        }
+        return Harbour::BallPocket{};
+    };
+    const auto Pocket=Strike(M,false);
+    const auto OtherPocket=Paired ? Strike(*Companion,true) : Harbour::BallPocket{};
     auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction)
     {
         const double Begin=FPlatformTime::Seconds();
@@ -660,16 +685,16 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     if (!Courtside) DrawPlayers(FVector::ZeroVector,FVector::ZeroVector);
     const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
     PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
-    auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot)
+    auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot,Harbour::Vec Shift)
     {
         const auto& Path=Shot.Ball;
         const auto& Q=Shot.Response.Rotation;
-        Model->SetWorldLocationAndRotation(FVector(Path.Z,Path.X,Path.Y)*100,
+        Model->SetWorldLocationAndRotation(FVector(Path.Z+Shift.z,Path.X+Shift.x,Path.Y+Shift.y)*100,
             FQuat(Q.Z,Q.X,Q.Y,Q.W).GetNormalized());
     };
-    if (Paired) PlaceBall(PartnerBall,*Companion);
+    if (Paired) PlaceBall(PartnerBall,*Companion,OtherPocket.Shift);
     const auto& B=M.Ball;
-    if (M.Visible) PlaceBall(Ball,M);
+    if (M.Visible) PlaceBall(Ball,M,Pocket.Shift);
     else
     {
         const auto& Server=M.Players[M.Server];
@@ -750,7 +775,14 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             Origin=Focus+FVector(77.,225.,-3.);
             Fov=21.f;
         }
-        if (Studio)
+        if (Studio && Tennis.Studio.Director.Enabled && !Paired)
+        {
+            const auto Frame=Harbour::ImpactLens::Compose(Tennis.Studio,View->Athlete.rig,M,Pocket.Shift);
+            Origin=FVector(Frame.Eye.z,Frame.Eye.x,Frame.Eye.y)*100.;
+            Focus=FVector(Frame.Focus.z,Frame.Focus.x,Frame.Focus.y)*100.;
+            Fov=Frame.Fov;
+        }
+        else if (Studio)
         {
             const auto& Preview=Tennis.Studio;
             const auto& Optic=Preview.Lens;
@@ -847,13 +879,13 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     Ball->SetWorldScale3D(FVector(2.f*Radius));
     if (auto* Cover=Cast<UMaterialInstanceDynamic>(Ball->GetMaterial(0)))
         Cover->SetScalarParameterValue(TEXT("Compression"),Compress);
-    UpdateBallCover(FVector::Distance(Eye,Ball->GetComponentLocation()),Compress,!Lobby);
+    UpdateBallCover(FVector::Distance(Eye,Ball->GetComponentLocation()),Compress,!Lobby,false,&Pocket);
     if (Paired)
     {
         const float Flatten=Companion->Response.Landing.Compression();
         if (auto* Cover=Cast<UMaterialInstanceDynamic>(PartnerBall->GetMaterial(0)))
             Cover->SetScalarParameterValue(TEXT("Compression"),Flatten);
-        UpdateBallCover(FVector::Distance(Eye,PartnerBall->GetComponentLocation()),Flatten,true,true);
+        UpdateBallCover(FVector::Distance(Eye,PartnerBall->GetComponentLocation()),Flatten,true,true,&OtherPocket);
     }
     else if (PartnerBall->IsVisible() || (PartnerCover && PartnerCover->IsVisible()))
         UpdateBallCover(0.,0.f,false,true);
@@ -896,6 +928,15 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
                 FMath::Abs(FVector::DotProduct(Sight,Bodies[1]->GetComponentLocation()-
                                               Bodies[0]->GetComponentLocation()))*.5 : 0.;
             BroadcastLook::SubjectLens(FX,Fov,FVector::Dist(Eye,Focus),Spread,Studio);
+            if (Studio && Tennis.Studio.Director.Enabled)
+            {
+                if (View->InspectingStrings)
+                {
+                    FX.DepthOfFieldSensorWidth=32.f;
+                    FX.DepthOfFieldFstop=5.7f;
+                }
+                else FX.DepthOfFieldFstop=FMath::Max(1.31f,FX.DepthOfFieldFstop*.78f);
+            }
         }
     }
     if (Tennis.History.LineView())

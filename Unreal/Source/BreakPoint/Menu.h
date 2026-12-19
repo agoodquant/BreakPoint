@@ -11,7 +11,7 @@ enum class MenuAction
     Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward,
     ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter,
     NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot,
-    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Preset30, Count
+    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Preset30, ImpactCam, Count
 };
 
 struct MenuRect
@@ -61,6 +61,7 @@ struct MenuTarget
         case MenuAction::Watch: keys.Watch=true; break;
         case MenuAction::Broadcast: keys.Broadcast=true; break;
         case MenuAction::Trace: keys.Trace=true; break;
+        case MenuAction::ImpactCam: keys.ImpactCam=true; break;
         case MenuAction::Compare: keys.SwitchPlayer=true; break;
         case MenuAction::CompareShot: keys.CompareShot=true; break;
         case MenuAction::Panels: keys.Panels=true; break;
@@ -186,6 +187,7 @@ public:
             put(Action::Panels,{left+1032,38,149,49});
             put(Action::Back,{left,38,143,49});
             put(Action::Trace,{left+151,38,172,49});
+            if (!play.Comparing()) put(Action::ImpactCam,{left+706,38,318,49});
             if (play.Viewing.Active())
             {
                 put(Action::Restart,{left+331,38,191,49});

@@ -80,6 +80,14 @@ struct BodyPose
             direction=SwingArc::Between(follow,goal,clasp);
             t=bend;
             close=.085f+.915f*clasp+.19f*hold+.17f*rest.Rest+.74f*rest.Fist+.065f*rest.Touch;
+            if (player.Motion==1 && !player.Volley && !player.Overhead && !player.Feeding)
+            {
+                // The guide palm opens during the turn, then gathers
+                // against the ribs as the hitting hand accelerates past.
+                const float release=Ease(-.194f,.035f,player.MotionTime);
+                const float relax=1-Ease(.24f,.798f,player.MotionTime);
+                close+=.377f*(1-clasp)*release*relax*player.Preparation;
+            }
         }
         const int slot=int(racket);
         ArmPath::Wrist(player.Arms[slot],t,direction,racket,advance);

@@ -1,6 +1,7 @@
 #pragma once
 #include "Flight.h"
 #include "ImpactPrint.h"
+#include "StringImpact.h"
 
 namespace Harbour
 {
@@ -113,6 +114,7 @@ struct CourtMotion
     NetStrike Net;
     BallRotation Rotation;
     CourtContact Landing;
+    StringImpact Strings;
     void Rebound(const BallMotion& incident,const BallMotion& leaving,BallRotation start,float instant,float dt)
     {
         Landing.Set(incident.X,incident.Z,incident);
@@ -133,6 +135,7 @@ struct CourtMotion
         for (auto& print:Shoes) print.Age+=dt;
         Net.Age+=dt;
         Landing.Age+=dt;
+        Strings.Age+=dt;
     }
 };
 }

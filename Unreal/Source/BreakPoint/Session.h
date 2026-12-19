@@ -49,7 +49,7 @@ struct Controls : ShotButtons
     int FrameStep{};
     bool Configure{},Defaults{},Preset30{},Draw{},ResumeCup{},ShotMap{};
     int OptionIndex=-1,Tile=-1,Slot=-1;
-    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{},Broadcast{};
+    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{},Broadcast{},ImpactCam{};
 };
 
 struct Cues
@@ -342,11 +342,21 @@ public:
             return {};
         }
         if (keys.Row) {LoadStroke(Studio.Index+keys.Row,Mode());return {};}
+        if (keys.ImpactCam && !Comparing())
+        {
+            Studio.ToggleDirector();
+            ReplaySeek=true;
+            return {};
+        }
         if (keys.Trace) Studio.Trace=!Studio.Trace;
         if (keys.Camera) {Studio.Angle();ReplaySeek=true;}
         if (keys.ResetLens) {Studio.Lens={};ReplaySeek=true;}
         Studio.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);
-        if (keys.PlaybackRate) Studio.SpeedIndex=(Studio.SpeedIndex+1)%4;
+        if (keys.PlaybackRate)
+        {
+            int& speed=Studio.Director.Enabled ? Studio.Director.Speed : Studio.SpeedIndex;
+            speed=(speed+1)%4;
+        }
         if (keys.Accept || keys.Pause) Studio.Paused=!Studio.Paused;
         if (keys.NextHit || keys.FrameStep || keys.Adjust || keys.Scrub>=0)
         {
@@ -358,14 +368,26 @@ public:
             return {};
         }
         const float before=Studio.Clock;
+        const int angle=Studio.Director.Cut(Studio.Seconds());
         const bool restarted=Studio.Advance(delta);
         Partner.Clock=Studio.Clock;
-        ReplaySeek|=restarted;
+        ReplaySeek|=restarted || angle!=Studio.Director.Cut(Studio.Seconds());
         Cues cues;
         if (!restarted)
         {
             cues.ReplayHit=before<Studio.Impact && Studio.Clock>=Studio.Impact;
             cues.ReplayBounce=before<Studio.Bounce && Studio.Clock>=Studio.Bounce;
+            // Play the pass of the racket once on the approach. Use
+            // screen seconds on a ramped shot so it leads the impact
+            // at every playback speed. Seeking stays silent.
+            const auto& p=Studio.Reply().Players[0];
+            if (!p.Volley && p.Swing!=Stroke::Drop)
+            {
+                const float sweep=Studio.Director.Enabled ?
+                    Studio.AtScreenTime(-.161*Studio.Director.Playback()) :
+                    Studio.Impact-.142f*Studio.Hz*Studio.Rate();
+                cues.Sweep[0]=before<sweep && Studio.Clock>=sweep;
+            }
         }
         return cues;
     }

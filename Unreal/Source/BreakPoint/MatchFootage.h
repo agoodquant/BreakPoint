@@ -141,4 +141,17 @@ constexpr MatchCut PressureCuts[]={
     {1,36,false,23,101,78,3},         // Late forehand at the end of the clay rally
     {1,36,false,24,117,88,2}          // Attack the short block on the rise
 };
+
+// After Match TV. Camera 0 follows the automatic edit, 1 holds the
+// entire stroke. Rate is the speed of the completed edit.
+constexpr TechniqueCut ImpactCuts[]={
+    {0,0,0,0,1,false,false}, // 45  Forehand, down to contact
+    {3,1,13,0,1,true,false}, // 46  Left-handed running topspin
+    {0,2,2,1,1,false,false}, // 47  Single hand, continuous view
+    {1,0,2,0,1,true,false},  // 48  Two-handed backhand under the lights
+    {2,2,8,0,1,false,false}, // 49  First serve
+    {0,0,0,1,1,false,false}, // 50  Forehand, continuous view
+    {9,2,15,0,1,true,false}, // 51  Low volley
+    {4,1,1,0,1,false,true}   // 52  Viewer, path and contact measurement
+};
 }

@@ -80,6 +80,17 @@ void CheckStrokeViewer(const Rig& rig)
     Check(lab.Active() && lab.Identity()==3 && live.Lobby,"open selected athlete");
     click(MenuAction::NextHit);
     Check(lab.Seconds()==0 && lab.Paused && !live.DisplaySpeed(),"tap to freeze exact contact");
+    click(MenuAction::ImpactCam);
+    Check(lab.Director.Enabled && lab.Paused && lab.Seconds()==0,"inspect the paused impact by mouse");
+    click(MenuAction::FrameBack);
+    Check(lab.Seconds()<0 && lab.Seconds()>-.0001f,"slow motion can step inside the contact");
+    click(MenuAction::FrameForward);
+    Check(std::abs(lab.Seconds())<.000002f,"backwards and forwards reach the same instant");
+    click(MenuAction::Camera);
+    Check(lab.Director.WholeSwing && lab.Camera==0,"continuous shot leaves the standard camera untouched");
+    click(MenuAction::ImpactCam);
+    click(MenuAction::NextHit);
+    Check(!lab.Director.Enabled && lab.Paused,"return to the regular studio at the same strike");
     click(MenuAction::Trace);
     Check(lab.Trace && lab.Measured() && lab.Seconds()==0 && lab.Paused,"mouse toggles swing paths without seeking");
     click(MenuAction::Trace);

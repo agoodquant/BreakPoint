@@ -17,6 +17,7 @@ class UStaticMeshComponent;
 struct FHarbourView;
 struct FHarbourAudio;
 struct FHarbourReel;
+namespace Harbour { struct BallPocket; }
 
 UCLASS()
 class BREAKPOINT_API AHarbourGameMode : public AGameModeBase
@@ -72,7 +73,9 @@ private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> PartnerBall;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> PartnerCover;
     UPROPERTY() TObjectPtr<UMaterialInterface> NearFelt;
-    void UpdateBallCover(double Distance,float Compress,bool Visible,bool Secondary=false);
+    void UpdateBallCover(double Distance,float Compress,bool Visible,bool Secondary=false,
+                         const Harbour::BallPocket* Pocket=nullptr);
+    bool Squeezed[2]{};
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arena;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Ground;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Display;

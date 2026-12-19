@@ -142,7 +142,14 @@ struct BodyMesh
             const float u=-v.PositionA.y;
             const float strength=1-Ease(.604f,.968f,u);
             const float taper=.66f+.34f*Ease(.32f,.512f,u);
-            const Vec ring=radial(v)*(.060f/radius*taper);
+            Vec ring=radial(v)*(.060f/radius*taper);
+            // Ease the taper under the fitted cuff. Preserve individual
+            // arm proportions and the original elbow blend, leaving the
+            // remaining space for the animated biceps and triceps.
+            const float r=ring.Length();
+            const float cuff=Ease(.312f,.492f,u)*(1-Ease(.63f,.831f,u));
+            const float fill=std::max(0.f,.060f-r)*Ease(.022f,.043f,r);
+            ring=ring+ring.Unit()*(.51f*fill*cuff);
             v.PositionA=Mix(v.PositionA,{ring.x,v.PositionA.y,ring.z},strength);
         }
     }

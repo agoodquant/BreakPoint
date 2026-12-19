@@ -2,6 +2,7 @@
 
 #include "Session.h"
 #include "CourtAcoustics.h"
+#include "StrokeSound.h"
 #include <optional>
 
 namespace Harbour
@@ -20,6 +21,7 @@ struct MatchMix
         int Take;
         float Falling=0;
         std::optional<CourtAcoustics> Source{};
+        StrokeSound Stroke{};
     };
 
     static Effect Strike(const Rally& g,float speed)
@@ -39,7 +41,8 @@ struct MatchMix
     void Update(const Session& play,const Controls& keys,const Cues& events,float dt,Emit emit)
     {
         if (play.Muted) {roomTime=0;return;}
-        auto add=[&](Effect sound,float gain,float pitch=1.f,std::optional<CourtAcoustics> source={})
+        auto add=[&](Effect sound,float gain,float pitch=1.f,std::optional<CourtAcoustics> source={},
+                     StrokeSound tone={})
         {
             int variant=sound<=Effect::Net ? int((++accent+unsigned(sound)*7u)%3u) : 0;
             if (sound==Effect::Crowd || sound==Effect::Ovation) variant=int((++reaction)%3u);
@@ -47,7 +50,7 @@ struct MatchMix
             const int volume=play.Options[crowd?Preferences::Crowd:Preferences::Effects];
             if (volume>0)
                 emit(Cue{sound,gain*volume*.1f,pitch,source ? source->Balance() : 0.f,
-                         variant,events.BounceForce,source});
+                         variant,events.BounceForce,source,tone});
         };
         const bool navigating=play.Lobby || play.Paused || play.Options.Shown || play.Stats ||
             (play.Viewing.Active() && !play.Viewing.Trying()) || play.History.Active();
@@ -66,10 +69,17 @@ struct MatchMix
         // never emit an impact and the original point is never re-scored.
         if (play.Studio.Active())
         {
-            const auto& shot=play.Studio.Shot();
+            const auto& view=play.Studio;
+            const auto& shot=view.Shot();
             const auto effect=shot.Wing==0 ? Effect::Serve : shot.Kind==Stroke::Drop ? Effect::Touch :
                 shot.Kind==Stroke::Slice ? Effect::Cut : shot.Kind==Stroke::Topspin ? Effect::Spin : Effect::Drive;
-            if (events.ReplayHit) add(effect,.48f,.72f+.28f*play.Studio.Rate());
+            const float load=view.Reply().Response.Strings.Strength;
+            const bool close=view.Director.Enabled;
+            const StrokeSound tone{load,view.Wing(),close};
+            if (events.Sweep[0])
+                add(Effect::Air,(close?.21f:.137f)*load,.73f+.14f*load,{},tone);
+            if (events.ReplayHit)
+                add(effect,(close?.48f:.39f)+.255f*load,.72f+.28f*view.Rate(),{},tone);
             if (events.ReplayBounce) add(Ground(play.Game),.22f,.84f);
             return;
         }
@@ -82,18 +92,20 @@ struct MatchMix
         }
         if (play.Lobby || play.Options.Shown || play.Paused || play.History.Active() || play.ConfirmExit || play.Help || play.Stats) return;
         const auto& g=play.Game;
-        auto court=[&](Effect sound,float gain,float pitch,float x,float z)
+        auto court=[&](Effect sound,float gain,float pitch,float x,float z,StrokeSound tone={})
         {
             const CourtAcoustics place{x,z};
             const bool foot=sound>=Effect::Brake && sound<=Effect::GrassStep;
             const float level=foot ? .79f-.425f*place.Depth() : 1.f-.281f*place.Depth();
-            add(sound,gain*level,pitch,place);
+            add(sound,gain*level,pitch,place,tone);
         };
         if (events.Contact)
         {
             const auto& p=g.Players[1-g.Receiver];
             float strength=std::clamp(events.Speed/164.f,.14f,1.f);
-            court(Strike(g,events.Speed),.48f+.46f*strength,.92f+.1f*strength,p.X,p.Z);
+            const float load=g.Response.Strings.Strength;
+            court(Strike(g,events.Speed),.458f+.444f*strength+.071f*load,.927f+.082f*strength,p.X,p.Z,
+                  {load,0,false});
             if (events.Surprise>0 && !events.Point && !g.InPractice())
                 add(Effect::Hush,.034f+.045f*events.Surprise,1.14f-.078f*events.Surprise);
         }
@@ -115,7 +127,10 @@ struct MatchMix
             {
                 const float reach=p.Motion==0 ? 1.08f : (.48f+.52f*p.Preparation);
                 const float effort=p.Swing==Stroke::Drop ? .33f : p.Slice ? .71f : 1.f;
-                court(Effect::Air,(.091f+.025f*p.Steps.Load)*reach*effort,.944f+.072f*reach,p.X,p.Z);
+                const float sweep=(i ? -1.f : 1.f)*p.Hand*(p.Motion==2 ? -1.f : 1.f);
+                const float attack=std::clamp(reach*(.991f+.009f*(p.Power-92.f))*effort,0.f,1.f);
+                court(Effect::Air,(.086f+.064f*attack+.022f*p.Steps.Load)*reach*effort,
+                      .981f+.121f*attack,p.X,p.Z,{attack,sweep,false});
             }
             if (events.Slide[i])
             {

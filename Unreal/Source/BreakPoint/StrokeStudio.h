@@ -2,6 +2,7 @@
 #include "Review.h"
 #include "RacketTrack.h"
 #include "StudioRun.h"
+#include "ImpactClock.h"
 
 namespace Harbour
 {
@@ -45,9 +46,10 @@ public:
     int Impact=0,Bounce=-1;
     float Clock=0,Speed=0,Rotation=0;
     bool Paused=false,Trace=false,Hidden=false;
+    ImpactClock Director;
     ReplayLens Lens;
     bool Active() const {return !Frames.empty();}
-    void Close() {Frames.clear();Measures.clear();Hidden=false;Recorded={};}
+    void Close() {Frames.clear();Measures.clear();Hidden=false;Recorded={};Director={};}
     const Exercise& Shot() const {return Recorded.Name ? Recorded : Shots[Index];}
     float Wing() const
     {
@@ -124,14 +126,23 @@ public:
 
     float Rate() const
     {
+        if (Director.Enabled) return Director.Rate(Seconds());
         constexpr float rates[]={.125f,.25f,.5f,1.f};
         return rates[SpeedIndex];
     }
     int End() const {return std::max(0,int(Frames.size())-1);}
     float Position() const {return std::clamp(Clock,0.f,float(End()));}
     float Seconds() const {return (Position()-Impact)*Step;}
-    float Mark() const {return Impact/float(std::max(1,End()));}
-    float Fraction() const {return Position()/float(std::max(1,End()));}
+    double ScreenTime(float tick) const {return Director.Screen((double(tick)-Impact)/Hz);}
+    float AtScreenTime(double seconds) const {return float(Impact+Hz*Director.Court(seconds));}
+    float Progress(float tick) const
+    {
+        if (!Director.Enabled || !End()) return tick/std::max(1,End());
+        const double start=ScreenTime(0);
+        return float((ScreenTime(tick)-start)/(ScreenTime(float(End()))-start));
+    }
+    float Mark() const {return Progress(float(Impact));}
+    float Fraction() const {return Progress(Position());}
     int Identity() const {return Frames.front().Players[0].Identity;}
     Moment Picture() const
     {
@@ -255,6 +266,7 @@ public:
     void Prepare(int id,int other,int surface,int choice,const Rig* skeleton,int companion=-1)
     {
         Recorded={};
+        if (companion>=0) Director.Enabled=false;
         Index=Wrap(choice);
         const auto& shot=Shot();
         Rally stage;
@@ -336,15 +348,40 @@ public:
 
     void Angle()
     {
-        Camera=(Camera+1)%4;
+        if (Director.Enabled) Director.WholeSwing=!Director.WholeSwing;
+        else Camera=(Camera+1)%4;
         Lens={};
     }
-    void Scrub(float fraction) {Paused=true;Clock=std::clamp(fraction,0.f,1.f)*End();}
+    void ToggleDirector()
+    {
+        Director.Enabled=!Director.Enabled;
+        if (Director.Enabled && !Paused) Clock=0;
+        Lens={};
+    }
+    void Scrub(float fraction)
+    {
+        Paused=true;
+        const float f=std::clamp(fraction,0.f,1.f);
+        Clock=Director.Enabled ? AtScreenTime(ScreenTime(0)*(1-f)+ScreenTime(float(End()))*f) : f*End();
+        Clock=Position();
+    }
     void Contact() {Paused=true;Clock=float(Impact);}
-    void StepBy(int ticks) {Paused=true;Clock=std::clamp(std::round(Position())+ticks,0.f,float(End()));}
+    void StepBy(int ticks)
+    {
+        Paused=true;
+        Clock=Director.Enabled ? AtScreenTime(ScreenTime(Position())+ticks/60.) : std::round(Position())+ticks;
+        Clock=Position();
+    }
     bool Advance(float dt)
     {
         if (Paused) return false;
+        if (Director.Enabled)
+        {
+            const double next=ScreenTime(Clock)+std::clamp(dt,0.f,.124f)*Director.Playback();
+            if (next>=ScreenTime(float(End()))+.346*Director.Playback()) {Clock=0; return true;}
+            Clock=AtScreenTime(next);
+            return false;
+        }
         Clock+=std::clamp(dt,0.f,.124f)*Hz*Rate();
         if (Clock>=End()+Hz*Rate()*.346f) {Clock=0; return true;}
         return false;
@@ -361,7 +398,9 @@ private:
         MatchRandom tactics(27),scatter(19),angle(9);
         const BallStrike impact{play,1,false,false,1.f,0.f};
         auto& ball=g.ball;
+        const BallMotion incident=ball;
         impact.Launch(ball,tactics,scatter,angle);
+        g.Response.Strings.Strike(0,incident,ball);
         Speed=3.6f*BallMotion::Length(ball.Vx,ball.Vy,ball.Vz);
         Rotation=BallMotion::Length(ball.Wx,ball.Wy,ball.Wz)/BallMotion::Rpm;
         if (serve) g.ServeSpeed=Speed;

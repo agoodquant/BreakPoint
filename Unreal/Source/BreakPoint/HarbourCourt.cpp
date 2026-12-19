@@ -93,6 +93,8 @@ bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint
 {
     TArray<uint8> Bytes;
     if (!ReadContent(TEXT("Player.bin"),Bytes) || !Athlete.Load({Bytes.GetData(),size_t(Bytes.Num())})) return false;
+    if (!Harbour::StringBed::Fit(Athlete))
+        UE_LOG(LogTemp,Warning,TEXT("BREAKPOINT_STRINGS no replaceable string bed"));
     for (int32 Part=0;Part<int32(Athlete.parts.size());++Part)
     {
         auto& Source=Athlete.parts[Part];
@@ -398,6 +400,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
     }
     PlayerTiming.Mark(Stamp,PlayerTiming.Face);
     auto& Parts=PlayerParts[Away?1:0];
+    const auto& Flex=Rackets[Away?1:0];
     if (Initial)
     {
         const Harbour::PlayerLayers Layers{Away,Head!=nullptr,Tailored,Body};
@@ -435,10 +438,19 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
         FClubGeometry& Buffer=Binding.Buffer;
         if (Binding.Indices.empty()) continue;
         const auto& Source=Athlete.parts[Part];
+        const bool Bending=Flex.Active() && (Part==4 || Part==7 || Part==8 || Part==Harbour::StringBed::Part);
+        const bool CoverCords=Part==Harbour::StringBed::Part && !InspectingStrings;
         for (int32 I=0;I<Buffer.Points.Num();++I)
         {
             Vec Pos,N;
-            Source.vertices[Binding.Indices[I]].Transform(Athlete.rig,Pose,Pos,N);
+            const auto& V=Source.vertices[Binding.Indices[I]];
+            V.Transform(Athlete.rig,Pose,Pos,N);
+            // Just over one pixel of coverage on the courtside camera.
+            // Keep the true 1.31 mm gauge under the inspection lens.
+            if (CoverCords && V.primary==16 && V.point.y-Athlete.rig.bind[16].y>.245f)
+                Pos=Pos+N*.00057f;
+            if (Bending && V.primary==16)
+                Flex.Deform(V.point-Athlete.rig.bind[16],Pose.bone[16],Part==Harbour::StringBed::Part,Pos,N);
             Buffer.Points[I]=Court(Pos)*100;
             Buffer.Normals[I]=Court(N).GetSafeNormal();
         }

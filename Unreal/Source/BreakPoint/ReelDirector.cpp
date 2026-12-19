@@ -73,14 +73,18 @@ struct FHarbourReel
     static constexpr int32 MatchCount=UE_ARRAY_COUNT(Harbour::FilmCuts);
     static constexpr int32 LiveStart=MatchCount+UE_ARRAY_COUNT(Harbour::StudyCuts);
     static constexpr int32 TVCut=LiveStart+UE_ARRAY_COUNT(Harbour::PressureCuts);
-    static constexpr int32 LastCut=TVCut;
+    static constexpr int32 LastCut=TVCut+UE_ARRAY_COUNT(Harbour::ImpactCuts);
     bool IsTV() const {return Clip==TVCut;}
     static constexpr int32 FreezeTicks=48;
     int32 FreezeFrom=-1;
-    bool IsStudy() const {return Clip>=MatchCount && Clip<LiveStart;}
+    bool IsStudy() const {return (Clip>=MatchCount && Clip<LiveStart) || Clip>TVCut;}
+    const Harbour::TechniqueCut& Study() const
+    {
+        return Clip>TVCut ? Harbour::ImpactCuts[Clip-TVCut-1] : Harbour::StudyCuts[Clip-MatchCount];
+    }
     void BeginStudy(Harbour::Session& Match)
     {
-        const auto& Cut=Harbour::StudyCuts[Clip-MatchCount];
+        const auto& Cut=Study();
         Match.Lobby=true;
         Match.Openings=false;
         Match.PointerBar=false;
@@ -103,9 +107,20 @@ struct FHarbourReel
         auto& View=Match.Studio;
         View.Trace=Cut.Trace;
         View.Hidden=!Cut.Trace;
+        View.Lens={};
+        if (Clip>TVCut)
+        {
+            Harbour::Controls Keys;
+            Keys.ImpactCam=true;
+            Match.Update(Keys,0);
+            if (Cut.Camera) View.Angle();
+            View.Director.Speed=Cut.Rate;
+            const double Length=View.ScreenTime(float(View.End()))-View.ScreenTime(0);
+            StudyFrames=FMath::CeilToInt((Length/View.Director.Playback()+.13)*60.);
+            return;
+        }
         View.Camera=Cut.Camera;
         View.SpeedIndex=Cut.Rate;
-        View.Lens={};
         StudyFrames=FMath::CeilToInt(View.End()/(2*View.Rate()))+8;
         FreezeFrom=Match.Comparing() ? FMath::RoundToInt(View.Impact/(2*View.Rate())) : -1;
         if (FreezeFrom>=0) StudyFrames+=FreezeTicks;
@@ -226,7 +241,7 @@ void AHarbourGameMode::StartReel()
         if (!Tennis.Studio.Measured()) { FinishDiagnostics(false,TEXT("FILM")); return; }
         FeaturedPlayer=INDEX_NONE;
         bFeaturedSmash=false;
-        bNight=Harbour::StudyCuts[Id-R.MatchCount].Night;
+        bNight=R.Study().Night;
         LightArena();
     }
     else
@@ -359,7 +374,7 @@ void AHarbourGameMode::RunReel()
             if (Events.Contact) R.NoteStrike(Tick,Tennis.Game);
         }
     }
-    if (R.NextPoint) Tennis.ReplaySeek=Cut;
+    if (R.NextPoint || R.IsStudy()) Tennis.ReplaySeek=Cut;
     if (R.Window.Player!=INDEX_NONE)
     {
         const auto Exposure=R.Playback.Picture(Tennis,R.Shot());

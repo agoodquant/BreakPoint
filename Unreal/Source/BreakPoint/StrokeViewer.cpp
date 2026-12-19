@@ -117,6 +117,9 @@ void FMatchCanvas::Strokes()
         Type(FString::Printf(TEXT("%d deg"),FMath::RoundToInt(Pose.Separation())),Left+157,Bar+69,12,White);
     }
     Button(Action::Trace,Lab.Trace?TEXT("T    PATHS ON"):TEXT("T    PATHS OFF"),11,Lab.Trace);
+    const auto& Director=Lab.Director;
+    if (!Paired)
+        Button(Action::ImpactCam,Director.Enabled ? TEXT("G     IMPACT CAM ON") : TEXT("G     IMPACT CAM"),12,Director.Enabled);
     Button(Action::Back,TEXT("ESC    BACK"),11);
     Button(Action::ResetView,TEXT("HOME   RESET"),11);
     const bool Variants=Play.Mode()==Harbour::Session::Comparison::Shots;
@@ -141,9 +144,23 @@ void FMatchCanvas::Strokes()
         constexpr float Pad=308;
         const float Info=Right-Pad;
         Rect(Info,Top+69,Pad,103,Ink);
-        Type(Cue.Phase,Info+17,Top+81,12,Accent);
-        Type(FString::Printf(TEXT("%+.3f s"),Lab.Seconds()),Info+205,Top+81,11,White);
-        Type(Cue.Action,Info+17,Top+109,13,White,false,false,true);
+        const bool Detail=Director.Enabled && FMath::Abs(Lab.Seconds())<.021f;
+        const auto Timer=Detail ? FString::Printf(TEXT("%+.2f ms"),Lab.Seconds()*1000.f) :
+                                  FString::Printf(TEXT("%+.3f s"),Lab.Seconds());
+        const float Pressure=Detail ? Lab.Picture().Response.Strings.Pressure() : 0.f;
+        const auto Phase=Detail ? (Pressure>0 ? TEXT("ON THE STRINGS") :
+            Lab.Seconds()<0 ? TEXT("APPROACH") : TEXT("RELEASE")) : Cue.Phase;
+        Type(Phase,Info+17,Top+81,12,Accent);
+        Type(Timer,Info+205,Top+81,11,White);
+        if (Detail)
+        {
+            const auto& Hit=Lab.Reply().Response.Strings;
+            const auto Metric=Pressure>0 ?
+                FString::Printf(TEXT("String deflection   %.1f mm"),Hit.Depth()*Pressure*1000.f) :
+                FString::Printf(TEXT("Ball speed   %d km/h"),FMath::RoundToInt(Lab.Speed));
+            Type(Metric,Info+17,Top+109,13,White,false,false,true);
+        }
+        else Type(Cue.Action,Info+17,Top+109,13,White,false,false,true);
         Type(TEXT("DRAG   Orbit      /      WHEEL   Zoom"),Info+17,Top+144,10,Cool);
     }
     else
@@ -219,7 +236,7 @@ void FMatchCanvas::Strokes()
     Rect(Start,Y,Track.W,Thickness,FLinearColor(.119f,.152f,.216f,.99f));
     Rect(Start,Y,When-Start,Thickness,Teal);
     if (Lab.Bounce>=0)
-        Rect(Start+Lab.Bounce*Track.W/Lab.End()-2,Y-6,4,17,White);
+        Rect(Start+Lab.Progress(float(Lab.Bounce))*Track.W-2,Y-6,4,17,White);
     Rect(Touch-2,Y-7,4,20,Mint);
     Rect(When-5,Y-8,10,22,Hot(Action::Timeline)?White:Mint);
 
@@ -247,8 +264,10 @@ void FMatchCanvas::Strokes()
     Button(Action::FrameForward,TEXT("+1"),13);
     Button(Action::Pause,Lab.Paused ? TEXT("PLAY") : TEXT("PAUSE"),13,true);
     constexpr const TCHAR* Rates[]={TEXT("1/8 x"),TEXT("1/4 x"),TEXT("1/2 x"),TEXT("1 x")};
-    Button(Action::Rate,FString(TEXT("V     "))+Rates[Lab.SpeedIndex],12);
+    constexpr const TCHAR* EditRates[]={TEXT("1/2 x"),TEXT("1 x"),TEXT("2 x"),TEXT("4 x")};
+    Button(Action::Rate,FString(TEXT("V     "))+(Director.Enabled ? EditRates[Director.Speed] : Rates[Lab.SpeedIndex]),12);
     Button(Action::NextHit,TEXT("N     CONTACT"),12);
     constexpr const TCHAR* Angles[]={TEXT("THREE-QUARTER"),TEXT("SIDE"),TEXT("REAR"),TEXT("FRONT")};
-    Button(Action::Camera,FString(TEXT("C      "))+Angles[Lab.Camera],12);
+    const auto Cam=Director.WholeSwing ? TEXT("FULL SWING") : TEXT("AUTO CUT");
+    Button(Action::Camera,FString(TEXT("C      "))+(Director.Enabled ? Cam : Angles[Lab.Camera]),12);
 }

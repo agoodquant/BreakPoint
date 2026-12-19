@@ -1,5 +1,6 @@
 #include "HarbourGameMode.h"
 #include "BallCover.h"
+#include "RacketFlex.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -7,11 +8,18 @@
 
 // Only allocate the close-up mesh on the first inspection. The gameplay
 // ball and every contact query continue to use the simulation radius.
-void AHarbourGameMode::UpdateBallCover(double Distance,float Compress,bool Visible,bool Secondary)
+void AHarbourGameMode::UpdateBallCover(double Distance,float Compress,bool Visible,bool Secondary,
+                                        const Harbour::BallPocket* Pocket)
 {
     auto& Detail=Secondary ? PartnerCover : FineBall;
     auto& Model=Secondary ? PartnerBall : Ball;
     const bool Macro=Visible && Distance<(Detail && Detail->IsVisible()?340.:300.);
+    auto Original=[]()->const Harbour::BallCover&
+    {
+        static const Harbour::BallCover Mesh;
+        return Mesh;
+    };
+    auto Convert=[](const Harbour::Vec& A){return FVector(A.z,A.x,A.y);};
     if (Macro && !Detail && NearFelt)
     {
         Detail=NewObject<UProceduralMeshComponent>(this);
@@ -22,7 +30,7 @@ void AHarbourGameMode::UpdateBallCover(double Distance,float Compress,bool Visib
         Detail->SetCanEverAffectNavigation(false);
         Detail->RegisterComponent();
 
-        const Harbour::BallCover Mesh;
+        const auto& Mesh=Original();
         TArray<FVector> P,N;
         TArray<int32> Faces;
         TArray<FVector2D> Tex;
@@ -32,7 +40,6 @@ void AHarbourGameMode::UpdateBallCover(double Distance,float Compress,bool Visib
         N.Reserve(Num);
         Tex.Reserve(Num);
         Paints.Reserve(Num);
-        auto Convert=[](const Harbour::Vec& A){return FVector(A.z,A.x,A.y);};
         for (const auto& V:Mesh.Points)
         {
             P.Add(Convert(V.Position)*100.);
@@ -52,6 +59,40 @@ void AHarbourGameMode::UpdateBallCover(double Distance,float Compress,bool Visib
     if (Show)
     {
         Detail->SetWorldLocationAndRotation(Model->GetComponentLocation(),Model->GetComponentQuat());
+        const bool Deform=Pocket && Pocket->Compression>0;
+        bool& Restore=Squeezed[Secondary?1:0];
+        if (Deform || Restore)
+        {
+            // Use the inverse ball rotation so the seam can keep turning
+            // independently of the direction of pressure. Restore from
+            // the immutable mesh on release, even after a replay seek.
+            const auto& Points=Original().Points;
+            const FVector Local=Deform ? Model->GetComponentQuat().UnrotateVector(Convert(Pocket->Axis))
+                                       : FVector::ZeroVector;
+            const Harbour::Vec Axis{float(Local.Y),float(Local.Z),float(Local.X)};
+            TArray<FVector> Positions,Normals;
+            TArray<FColor> Pile;
+            Positions.Reserve(int32(Points.size()));
+            Normals.Reserve(int32(Points.size()));
+            Pile.Reserve(int32(Points.size()));
+            for (const auto& V:Points)
+            {
+                auto P=V.Position,N=V.Normal;
+                float Shade=V.Shade;
+                if (Deform)
+                {
+                    // The pocket cuts off light reaching the trapped nap.
+                    const float D=-P.Dot(Axis)/Harbour::BallMotion::Radius;
+                    Shade*=1.f-1.97f*Pocket->Compression*Harbour::Ease(.31f,.989f,D);
+                }
+                if (Deform) Pocket->Shape(Axis,P,N);
+                Positions.Add(Convert(P)*100.);
+                Normals.Add(Convert(N));
+                Pile.Emplace(uint8(V.Seam*255),uint8(Shade*255),uint8(V.Strand*255),255);
+            }
+            Detail->UpdateMeshSection(0,Positions,Normals,{},Pile,{});
+            Restore=Deform;
+        }
         if (auto* Felt=Cast<UMaterialInstanceDynamic>(Detail->GetMaterial(0)))
             Felt->SetScalarParameterValue(TEXT("Compression"),Compress);
     }

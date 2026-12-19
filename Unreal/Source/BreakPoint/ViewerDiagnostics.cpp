@@ -124,9 +124,28 @@ void AHarbourGameMode::RunViewerTest()
             const bool Detail=Fine && Fine->IsVisible();
             if (Regular==Detail || !Scene.Visible || FMath::Abs(Feed.Seconds())>.00001f) return false;
             const FVector Shown=Detail ? Fine->GetComponentLocation() : Cover->GetComponentLocation();
+            // The sound and the solver use the launch at the resting bed.
+            // The displayed ball is already compressed against bent strings.
+            const auto& Hit=Scene.Response.Strings;
+            const auto& Flex=View->Rackets[Lane];
+            const auto Launch=Harbour::Vec{B.X,B.Y,B.Z}+Offset;
             const auto Spot=Feed.Measure(Feed.Impact).Strings+Offset;
-            return Shown.Equals(FVector(B.Z+Offset.z,B.X+Offset.x,B.Y)*100.,.1) &&
-                Shown.Equals(FVector(Spot.z,Spot.x,Spot.y)*100.,.2);
+            const Harbour::Vec Centre{float(Shown.Y*.01),float(Shown.Z*.01),float(Shown.X*.01)};
+            if (Hit.Hitter!=0 || Hit.Pressure()<.999f || (Launch-Spot).Length()>.002f ||
+                (Centre-Launch-Flex.Ball.Shift).Length()>.001f ||
+                FMath::Abs(Flex.Ball.Compression-Hit.Flatten())>.0001f) return false;
+
+            const auto& P=Scene.Players[0];
+            Harbour::Pose Pose;
+            Pose.Sample(View->Athlete.rig,P);
+            const auto& Head=Pose.bone[16];
+            auto Face=Pose.StringCentre(),Normal=Head.front;
+            Flex.Deform({Flex.OffsetX,Harbour::RacketGeometry::Centre+Flex.OffsetY,0},Head,true,Face,Normal);
+            const Harbour::Vec Surface=Harbour::Vec{P.X,0,P.Z}+Offset+
+                Harbour::Vec{Face.x*P.Hand,Face.y,Face.z}*P.Scale();
+            const float Gap=(Centre-Surface).Dot(Flex.Ball.Axis)-
+                Harbour::BallMotion::Radius*(1-Flex.Ball.Compression)-Harbour::StringBed::Gauge*P.Scale();
+            return FMath::Abs(Gap)<.00008f;
         };
         if (!InPlace(Tennis.Studio,0,Ball,FineBall) ||
             (Paired && !InPlace(Tennis.Partner,1,PartnerBall,PartnerCover)))

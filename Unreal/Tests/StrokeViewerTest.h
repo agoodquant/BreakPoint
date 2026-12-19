@@ -13,8 +13,8 @@ void CheckRacketClearance(const Rig& rig,StrokeStudio& lab)
         Pose pose;
         pose.Sample(rig,lab.Picture().Players[0]);
         if (lab.Shot().Wing==0) serve.Observe(pose,i-lab.Impact);
-        pose.bone[3]=Frame::Torso(focus.Yaw,focus.Pitch);
-        PlayerFocus::SeatHead(pose);
+        pose.bone[3]=focus.Orientation();
+        PlayerFocus::SeatHead(pose,focus.Brace);
         const auto& racket=pose.bone[16];
         const Vec head=pose.joint[3]+pose.bone[3].up*.023f;
         const Vec grip=pose.joint[15];

@@ -365,7 +365,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
             Pose.bone[3]=Recorded->Orientation();
         }
         else Expression.Focus.Track(Player,Pose,BallPosition,Tracking,Far,Portrait && ClosePlayer==int32(Away),Time,Delta);
-        Harbour::PlayerFocus::SeatHead(Pose);
+        Harbour::PlayerFocus::SeatHead(Pose,Expression.Focus.Brace);
     }
     const bool Initial=Model->GetNumSections()==0;
     FloorLights.Capture(Away?1:0,Model->GetComponentTransform(),Pose);

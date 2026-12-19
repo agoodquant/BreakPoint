@@ -135,6 +135,7 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
     Set(TEXT("r.AmbientOcclusionLevels"),Quality==0 ? 0.f : Quality==1 ? 1.f : 2.f);
     Set(TEXT("r.MaxAnisotropy"),Quality==0 ? 4.f : 16.f);
     Set(TEXT("r.DepthOfFieldQuality"),Quality==0 ? 1.f : 2.f);
+    Set(TEXT("r.MotionBlurQuality"),Quality==0 ? 0.f : 3.f);
     UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_DISPLAY %d x %d at %.1f%% | preset %d smoothing %d"),
         Width,Height,P.Resolution(Width,Height),Quality,Smooth);
 }

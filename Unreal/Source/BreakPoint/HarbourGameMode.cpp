@@ -913,10 +913,20 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     FX.DepthOfFieldFocalDistance=View->Portrait ? float(FVector::Dist(Eye,Heads[Featured] ?
         Heads[Featured]->GetComponentLocation() : FVector(-1190,M.Players[0].X*100,149))) : 0.f;
     FX.bOverride_DepthOfFieldSensorWidth=Subject!=INDEX_NONE;
-    FX.bOverride_MotionBlurAmount=Subject!=INDEX_NONE;
+    // Let fast movement read against a sharp audience in courtside
+    // shots. Keep gameplay, pauses, seeks and the string insert crisp.
+    // Prior positions come from the deforming mesh, including the hoop.
+    static const bool ExposureEnabled=!FParse::Param(FCommandLine::Get(),TEXT("BPCrisp"));
+    const bool Moving=ExposureEnabled && !Cut && MotionDelta>0 && DeltaSeconds<=.067f &&
+        !Lobby && Subject!=INDEX_NONE && Quality>0 && !View->InspectingStrings;
+    FX.bOverride_MotionBlurAmount=true;
+    FX.bOverride_MotionBlurMax=true;
+    FX.bOverride_MotionBlurTargetFPS=true;
+    FX.MotionBlurTargetFPS=60;
+    FX.MotionBlurMax=1.1f;
+    FX.MotionBlurAmount=Moving ? .186f*Harbour::Ease(.24f,.57f,Tennis.DisplaySpeed()) : 0.f;
     if (Subject!=INDEX_NONE)
     {
-        FX.MotionBlurAmount=MotionDelta<=0 || Studio ? 0.f : .039f;
         if (Tennis.Introducing())
         {
             FX.DepthOfFieldSensorWidth=56.f;
@@ -941,7 +951,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             }
         }
     }
-    if (Tennis.History.LineView())
+    if (!Studio && Tennis.History.LineView())
     {
         FX.DepthOfFieldFocalDistance=float(FVector::Dist(Eye,Focus));
         FX.DepthOfFieldFstop=6.2f;

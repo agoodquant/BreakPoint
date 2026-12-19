@@ -9,7 +9,7 @@ struct PlayerFocus
 {
     float Yaw{},Pitch{},EyesX{},EyesY{},Blink{},Exertion{},Perspiration{};
     float Vergence{},Squint{},LidFollow{},Breath{},Reaction{};
-    float Roll{},Brow{},Composure{};
+    float Roll{},Brow{},Composure{},Brace{};
     bool Initialized=false;
 
     Frame Orientation() const
@@ -27,7 +27,7 @@ struct PlayerFocus
         return head.up*.057f+head.front*.018f;
     }
 
-    static void SeatHead(Pose& pose)
+    static void SeatHead(Pose& pose,float brace=0)
     {
         const auto& chest=pose.bone[1];
         const auto& head=pose.bone[3];
@@ -42,7 +42,10 @@ struct PlayerFocus
         Vec neck=Mix(animated,support,.24f+.69f*std::max(stretch,up));
         const float reach=neck.Length(),limit=.099f-.035f*up;
         if (reach>limit) neck=neck*(limit/reach);
-        pose.joint[3]=base+neck+pivot;
+        // Settle between the shoulders on a low strike. Keep the
+        // service reach and the independent gaze on the toss.
+        const Vec forward=Vec{head.front.x,0,head.front.z}.Unit();
+        pose.joint[3]=base+neck+pivot+(forward*.011f-Vec{0,.0155f,0})*(brace*(1-up));
     }
 
     // Use the original time on the stroke timeline even after a seek,
@@ -53,7 +56,7 @@ struct PlayerFocus
         for (auto channel : {&PlayerFocus::Yaw,&PlayerFocus::Pitch,&PlayerFocus::EyesX,&PlayerFocus::EyesY,
              &PlayerFocus::Blink,&PlayerFocus::Exertion,&PlayerFocus::Perspiration,&PlayerFocus::Vergence,
              &PlayerFocus::Squint,&PlayerFocus::LidFollow,&PlayerFocus::Breath,&PlayerFocus::Reaction,
-             &PlayerFocus::Roll,&PlayerFocus::Brow,&PlayerFocus::Composure})
+             &PlayerFocus::Roll,&PlayerFocus::Brow,&PlayerFocus::Composure,&PlayerFocus::Brace})
             view.*channel+=(b.*channel-a.*channel)*t;
         return view;
     }
@@ -130,7 +133,13 @@ struct PlayerFocus
         const float coil=std::atan2(pose.bone[1].front.x,pose.bone[1].front.z);
         const float headX=portrait ? yaw*.68f :
             std::clamp(.13f*coil+.69f*yaw,coil-1.24f,coil+1.24f);
-        const float headY=portrait ? .034f+pitch*.38f+.028f*std::sin(clock*1.33f) : pitch*.69f;
+        const float swing=player.Motion>=0 ? SwingArc::Seconds(player) : 1.f;
+        const float load=Ease(-.454f,-.18f,swing)*(1-Ease(.062f,.275f,swing));
+        const float low=1-Ease(1.17f,1.97f,player.HitHeight);
+        const float chin=!portrait && player.Motion>0 && !player.Feeding ?
+            load*(1-player.HighPose)*(.33f+.67f*low) : 0.f;
+        const float headY=portrait ? .034f+pitch*.38f+.028f*std::sin(clock*1.33f) :
+            pitch*.69f+chin*(.106f-.045f*Ease(.31f,.67f,pitch));
         const float step=std::clamp(dt,0.f,.12f);
         auto move=[&](float from,float to,float rate)
         {
@@ -138,6 +147,7 @@ struct PlayerFocus
         };
         Yaw=move(Yaw,headX,portrait?3.8f:12.f);
         Pitch=move(Pitch,headY,portrait?3.2f:12.f);
+        Brace=move(Brace,chin,14.f);
         // Bank slightly on wide balls. Opposite rotation in the sockets
         // keeps the gaze directed at the ball as the head inclines.
         const float habit=std::cos(.6f+player.Identity*1.92f);
@@ -159,12 +169,15 @@ struct PlayerFocus
         }
         Vergence=move(Vergence,close,20.f);
         const float tension=portrait?.079f+.027f*habit+.032f*std::sin(1.42f*clock):
-            .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win+.047f*player.Effort;
+            .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win+.047f*player.Effort+.052f*Brace;
         Squint=move(Squint,tension,10.f);
         LidFollow=move(LidFollow,std::clamp(-EyesY,-.28f,.17f),19.f);
         const float inhale=.5f+.5f*std::sin(clock*2.31f+.17f*std::sin(.78f*clock));
         const float effort=portrait ? 0.f : player.Effort;
-        Breath=move(Breath,std::min(1.f,.34f+.34f*inhale+.32f*after.Rest+.22f*effort)*(1-.72f*drive),6.f);
+        const float exhale=player.Motion>=0 && !portrait && !player.Feeding ?
+            Ease(-.032f,.054f,swing)*(1-Ease(.112f,.297f,swing)) : 0;
+        Breath=move(Breath,std::min(1.f,(.34f+.34f*inhale+.32f*after.Rest+.22f*effort)*(1-.72f*drive)+
+                            .63f*exhale),6.f+7.f*exhale);
         Reaction=move(Reaction,after.Win-after.Loss,9.5f);
         const float lift=Ease(.48f,.94f,std::sin(clock*1.13f+.72f));
         Brow=move(Brow,portrait ? habit*(.39f+.51f*lift) : .25f*habit*after.Rest,5.3f);

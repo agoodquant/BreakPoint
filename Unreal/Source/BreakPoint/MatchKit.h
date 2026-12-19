@@ -220,6 +220,8 @@ template<KitDetail Detail> struct PlayerKit
         // the slip of the opening along the chest while keeping its tilt.
         const float collarDepth=shift.Dot(spine.front);
         shift=shift+spine.front*(std::clamp(collarDepth,-.030f,.015f)-collarDepth);
+        const float sink=shift.Dot(spine.up);
+        shift=shift+spine.up*std::max(0.f,-.008f-sink);
         const Vec collar=neckBase+shift;
         Collar=collar;
         // Interpolate a moving coordinate frame for each horizontal
@@ -310,6 +312,9 @@ template<KitDetail Detail> struct PlayerKit
                     const Vec target=collar+spine.Apply(cloth.Binding(x,z,rim));
                     const Vec shoulder=Vertices[Torso(i,Shoulder)].Position;
                     p=Mix(shoulder,target,t)+spine.Apply(cloth.Yoke(x,z,pull,t));
+                    // Let the trapezius fill out on the loaded side
+                    // without moving the sleeve or collar seams.
+                    p=p+spine.up*(.012f*tighten*(1-.48f*z)*4.f*t*(1-t));
                     const float occlusion=1-.16f*t-.087f*(1-d);
                     if (k<8) color=Mix(color,base*occlusion,t);
                     else if (k==8) color=base*.48f;

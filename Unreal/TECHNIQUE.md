@@ -25,6 +25,33 @@ The game measures it from the positions one tick before and after the
 frame you see. The ball leaves at a different angle. The game uses the
 chosen shot, placement, timing, balance and player ratings for the launch.
 
+## Follow the drive through the ball
+
+From setup choose **F4**, then **G** for **Impact Cam**. Start with a
+single flat forehand. Clear the panels with **F5**. The camera moves
+in at contact. Press **C** to keep the whole swing in view instead.
+The automatic change of speed lets you see the order of the movement.
+Use **V** for half, normal, double or quadruple playback speed.
+
+1. Watch the rear leg push and the belt start to turn before the chest.
+   The elbow comes through while the racket head is still trailing.
+2. Press **C** to restore the close-up. Press **N** to stop on the ball.
+   Step backward with **Left**, then forward with **Right**. Each step
+   here advances one frame of the slowed sequence. The ball flattens
+   against the strings, the bed bows, and the ball expands on release.
+3. Press **Space**. As the racket gives, the fingers stay wrapped around
+   the grip. The hitting arm continues forward before folding across
+   the chest. Try the same sequence on a two-handed backhand and a drop.
+
+Impact Cam uses the recorded launch, spin and player pose. The short
+contact animation estimates a roughly five-millisecond load and release.
+The game still judges the point from the original ball flight.
+
+To see winners this way during matches, choose **F2 → Auto Replays →
+Impact Cam**. The camera shows the approach, the contact patch, then the
+finish. **Space** skips it. **R** pauses at the same moment in the full
+point. **G** opens the shot controls and returns to the automatic replay.
+
 ## Compare backhands
 
 Select **Nico Vale** against **Malik Dossou** in the player picker. Open
@@ -106,13 +133,16 @@ also work here. Time zero is the recorded impact.
 
 | Vale at contact | Swing path | Ball speed | Spin |
 | --- | ---: | ---: | ---: |
-| H drive | +20° | 111 km/h | 911 rpm |
-| J topspin | +40° | 98 km/h | 3,112 rpm |
+| H drive | +12° | 111 km/h | 911 rpm |
+| J topspin | +30° | 98 km/h | 3,112 rpm |
 
 These are rounded readings from **Two Shots** on the hard court. A live
 return can differ with the incoming ball, positioning and preparation.
 
 ## Reference material
+
+- [Cross, Lindsey and Andruczyk on tennis strings](https://www.physics.sydney.edu.au/~cross/PUBLICATIONS/14.%20StringTests.PDF#page=2)
+  gives a reference duration for ball contact with the strings.
 
 - [2K's TopSpin 2K25 showcase at 0:14](https://www.youtube.com/watch?v=UMnic09YqKQ&t=14s)
   provided a visual reference for racket lag, body rotation and the finish.

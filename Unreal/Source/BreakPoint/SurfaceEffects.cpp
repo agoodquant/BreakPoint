@@ -1,6 +1,62 @@
 #include "HarbourCourt.h"
+#include "FeltLift.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+
+// Reuse the translucent court-grain material. Only the close insert
+// resolves the wool. Nothing is allocated in a normal match.
+void FHarbourView::LiftFelt(UProceduralMeshComponent* Floor,const Harbour::CourtMotion& Motion,
+                             const FVector& Eye,bool Night)
+{
+    using Lift=Harbour::FeltLift;
+    constexpr int32 Layer=4;
+    const auto& Hit=Motion.Strings;
+    const bool On=InspectingStrings && Lift::Visible(Hit);
+    if (HasFelt!=On && Floor->GetNumSections()>Layer)
+        Floor->SetMeshSectionVisible(Layer,On);
+    HasFelt=On;
+    if (!On) return;
+    const bool Initial=Felt.Points.IsEmpty();
+    constexpr int32 N=Lift::Count*5;
+    if (Initial)
+    {
+        auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Harbour/M_Topsoil.M_Topsoil"));
+        if (!Material) {HasFelt=false;return;}
+        Felt.Points.SetNumUninitialized(N);
+        Felt.Colors.SetNumUninitialized(N);
+        Felt.Normals.Init(FVector::UpVector,N);
+        Felt.UV.Init(FVector2D::ZeroVector,N);
+        Floor->SetMaterial(Layer,Material);
+    }
+    const bool Clay=Surface==1 && Motion.Landing.Age-Hit.Age<1.14f;
+    int32 K=0;
+    for (const auto& Bit:Lift::Sample(Hit,Clay))
+    {
+        const FVector P=FVector(Bit.Position.z,Bit.Position.x,Bit.Position.y)*100.;
+        const FVector Along(Bit.Tangent.z,Bit.Tangent.x,Bit.Tangent.y);
+        const FVector Across=FVector::CrossProduct(Along,Eye-P).GetSafeNormal();
+        const FVector Long=Along*(100.*Bit.Long),Wide=Across*(100.*Bit.Wide);
+        Felt.Points[K]=P;
+        Felt.Points[K+1]=P+Long;
+        Felt.Points[K+2]=P+Wide;
+        Felt.Points[K+3]=P-Long;
+        Felt.Points[K+4]=P-Wide;
+        const FLinearColor Color=Bit.Soil ? FLinearColor(.78f,.216f,.061f) : FLinearColor(.85f,1.f,.258f);
+        FColor Ink=(Color*(Night ? .82f : 1.f)).ToFColor(false);
+        Ink.A=uint8(255*Bit.Opacity);
+        Felt.Colors[K]=Ink;
+        Ink.A=0;
+        for (int32 J=0;J<4;++J)
+        {
+            Felt.Colors[K+1+J]=Ink;
+            if (Initial) Felt.Faces.Append({K,K+1+J,K+1+(J+1)%4});
+        }
+        K+=5;
+    }
+    if (Initial)
+        Floor->CreateMeshSection(Layer,Felt.Points,Felt.Faces,Felt.Normals,Felt.UV,Felt.Colors,{},false);
+    else Floor->UpdateMeshSection(Layer,Felt.Points,Felt.Normals,Felt.UV,Felt.Colors,{});
+}
 
 // A fixed mesh handles a ball imprint and two skids. No ticking particle actors
 // are needed. Position, spin, braking speed and elapsed time drive the effect.

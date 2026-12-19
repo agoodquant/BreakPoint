@@ -12,7 +12,8 @@ FString Selection(const Pref& P,int32 I)
     const TCHAR* Smoothing[]={TEXT("FXAA"),TEXT("Temporal AA")};
     const TCHAR* Details[]={TEXT("Contextual"),TEXT("Always on"),TEXT("Hidden")};
     const TCHAR* Guides[]={TEXT("Off"),TEXT("Practice"),TEXT("All matches")};
-    const TCHAR* Highlights[]={TEXT("Off"),TEXT("Best points"),TEXT("All winners")};
+    const TCHAR* Highlights[]={TEXT("Off"),TEXT("Best points"),TEXT("All winners"),TEXT("Impact Cam")};
+    static_assert(UE_ARRAY_COUNT(Highlights)==Pref::Limits[Pref::Highlights]);
     const TCHAR* Vibration[]={TEXT("Off"),TEXT("Light"),TEXT("Full")};
     const int32 Value=P.Values[I];
     switch (I)
@@ -50,6 +51,7 @@ void FMatchCanvas::Configure()
         TEXT("Racket, ball, shoes and menu effects."),
         TEXT("Applause and ambient crowd noise."),
         TEXT("Show the frame rate in the corner of the court."),
+        P[Pref::Highlights]==3 ? TEXT("See winning shots at the strings. Space skips the replay.") :
         TEXT("Replays and main camera reactions. Space skips replay."),
         Play.TV.Active() ? TEXT("Match TV always walks back. Space skips the walk.") :
         P[Pref::Pace] ? TEXT("Walk back between points. Space skips the walk.") :

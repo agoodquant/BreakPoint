@@ -199,4 +199,26 @@ void CheckMatchInspection(const Rig& rig)
           s.Game.Clock==match.Clock && s.Game.Hits==match.Hits,"restore paused paths and actual match");
     s.Update(review,0);
     Check(!tape.Active() && !s.Studio.Active(),"exit replay to play");
+    s.Game.Clock=1.4f;
+    for (bool skip:{true,false})
+    {
+        s.Highlight.Schedule(s.Game,tape,3);
+        Check(s.Highlight.Begin(s.Game,tape) && s.Highlight.Feature(),"winning shot has a camera replay");
+        for (int n=0;n<120 && !s.Highlight.AtStrings();++n) s.Update({},1.f/60);
+        Check(s.Highlight.AtStrings() && s.CameraPlayer()==hitter,"insert sees the correct end of the court");
+        auto wide=ImpactLens::Winner(s.Highlight,tape,rig,s.Picture(),{});
+        Check(wide.Fov<37 && (wide.Focus-wide.Eye).Length()<2.1f,"direct a recorded winner");
+        const auto time=tape.Position();
+        s.Update(InspectionKey(s,MenuAction::ImpactCam),0);
+        Check(s.Inspection.Active() && s.Studio.Subject==hitter,"take control of the winner");
+        s.Update(exit,0);
+        Check(!s.Inspection.Active() && s.Highlight.AtStrings() && tape.Position()==time,"return to the exact close-up");
+        s.Update(skip ? exit : review,0);
+        Check(!s.Highlight.Active() && tape.Active()!=skip,"skip or switch to the full replay");
+        if (!skip)
+        {
+            Check(tape.Frozen() && tape.Position()==time,"park manual review at the same instant");
+            s.Update(review,0);
+        }
+    }
 }

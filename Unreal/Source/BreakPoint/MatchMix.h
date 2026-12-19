@@ -67,6 +67,14 @@ struct MatchMix
         }
         // Drive the slow-motion sound from the playback clock. UI seeks
         // never emit an impact and the original point is never re-scored.
+        auto impact=[&](int side,Effect effect,const StrokeSound& tone,float rate)
+        {
+            const float load=tone.Load;
+            if (events.Sweep[side])
+                add(Effect::Air,(tone.Close?.21f:.137f)*load,.73f+.14f*load,{},tone);
+            if (events.ReplayHit)
+                add(effect,(tone.Close?.48f:.39f)+.255f*load,.72f+.28f*rate,{},tone);
+        };
         if (play.Studio.Active())
         {
             const auto& view=play.Studio;
@@ -75,12 +83,18 @@ struct MatchMix
                 shot.Kind==Stroke::Slice ? Effect::Cut : shot.Kind==Stroke::Topspin ? Effect::Spin : Effect::Drive;
             const float load=view.Reply().Response.Strings.Strength;
             const bool close=view.Director.Enabled;
-            const StrokeSound tone{load,view.Wing(),close};
-            if (events.Sweep[view.Subject])
-                add(Effect::Air,(close?.21f:.137f)*load,.73f+.14f*load,{},tone);
-            if (events.ReplayHit)
-                add(effect,(close?.48f:.39f)+.255f*load,.72f+.28f*view.Rate(),{},tone);
+            impact(view.Subject,effect,{load,view.Wing(),close},view.Rate());
             if (events.ReplayBounce) add(Ground(play.Game),.22f,.84f);
+            return;
+        }
+        if (play.Highlight.Feature())
+        {
+            const auto& clip=play.Highlight;
+            const auto& frame=clip.Strike(play.History);
+            const auto& p=frame.Players[clip.Subject];
+            const float wing=p.Hand*(p.Motion==2 ? -1.f : 1.f);
+            impact(clip.Subject,Strike(play.Game,play.Game.LastSpeed),
+                {frame.Response.Strings.Strength,wing,true},clip.Rate());
             return;
         }
         if (events.ReplayHit || events.ReplayBounce)

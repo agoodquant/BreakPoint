@@ -497,7 +497,8 @@ void FMatchCanvas::Replay()
         Emblem(54,49,14,Navy);
         Type(TEXT("REPLAY"),96,43,14,Navy,false,true);
         Rect(188,34,153,44,Navy);
-        Type(LineCall ? TEXT("LINE REVIEW") : TEXT("SLOW MOTION"),264,46,11,White,true);
+        Type(LineCall ? TEXT("LINE REVIEW") : Play.Highlight.Feature() ? TEXT("IMPACT CAM") :
+            TEXT("SLOW MOTION"),264,46,11,White,true);
         const int Side=Play.Highlight.Subject;
         const auto& Bio=G.Players[Side].Description();
         const FString Name=UTF8_TO_TCHAR(Bio.Name);
@@ -506,7 +507,7 @@ void FMatchCanvas::Replay()
         Type(Text,62,Y+15,12,Side?Teal:Mint);
         Type(Name.ToUpper(),61,Y+40,25,White,false,true);
         JoinPoint();
-        Button(Action::ImpactCam,TEXT("G   Impact Cam"),11);
+        Button(Action::ImpactCam,Play.Highlight.Feature() ? TEXT("G   Take control") : TEXT("G   Impact Cam"),11);
         Button(Action::Replay,TEXT("R    Inspect"),12);
         Button(Action::Accept,TEXT("Space    Skip"),12,true);
         if (LineCall) LineDecision();

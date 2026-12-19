@@ -60,6 +60,16 @@ struct Cues
     float Speed{},BounceForce{},BounceX{},BounceZ{};
     bool CaughtNet{},StepOn[2]{},Slide[2]{},Sweep[2]{},Split[2]{};
     float Surprise{};
+    bool ImpactPulse{};
+
+    // Only live play can drive a pad. Sound and vibration have separate
+    // controls, even when the master audio switch is off.
+    Cues LiveOutput(bool muted) const
+    {
+        Cues result=muted ? Cues{} : *this;
+        result.ImpactPulse=Contact;
+        return result;
+    }
 };
 
 enum class CupPage { Hidden, New, Resume, Overview };
@@ -527,6 +537,7 @@ public:
                 const auto cue=Highlight.Advance(delta,History);
                 cues.ReplayHit=cue.Impact;
                 cues.ReplayBounce=cue.Bounce;
+                cues.Sweep[Highlight.Subject]=cue.Sweep;
                 ReplaySeek=cue.Cut;
                 return Muted ? Cues{} : cues;
             }
@@ -789,7 +800,7 @@ public:
         // that refresh and park the clock at exactly the displayed time.
         if (AutoReplays && Highlight.Pending() && Highlight.Begin(Game,History))
             ReplaySeek=true;
-        return Muted ? Cues{} : cues;
+        return cues.LiveOutput(Muted);
     }
 };
 }

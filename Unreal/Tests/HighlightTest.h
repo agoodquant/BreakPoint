@@ -1,14 +1,14 @@
 #pragma once
 // Included with the other session checks. These synthetic frames isolate
 // close calls. The match loop below uses a real serve and playing controls.
-void CheckHighlightTiming(int rate)
+void CheckHighlightTiming(int rate,int preference)
 {
     // Run a tiebreak with identical input on two courts. One pauses for
     // highlights. Compare both the solved state and the displayed ball.
     Session live,reference;
     MatchPilot::Select(live,1,8);
     MatchPilot::Select(reference,1,8);
-    live.Options.Values[Preferences::Highlights]=2;
+    live.Options.Values[Preferences::Highlights]=preference;
     live.AutoReplays=true;
     live.HasCourtside=true;
     Controls start;
@@ -16,7 +16,7 @@ void CheckHighlightTiming(int rate)
     live.Update(start,Dt);
     reference.Update(start,Dt);
     constexpr int mixed[]={60,75,120,144,48,30,95,59};
-    int count=0;
+    int count=0,closeups=0;
     for (int n=0;n<72000 && live.Game.State!=Phase::Finished;++n)
     {
         const auto keys=MatchPilot::Play(live.Game,8);
@@ -27,7 +27,43 @@ void CheckHighlightTiming(int rate)
         {
             ++count;
             const auto parked=live.Game.Clock;
-            for (int i=0;live.Highlight.Active() && i<400;++i) live.Update({},1.f/60);
+            const bool feature=live.Highlight.Feature();
+            const bool brush=feature && !live.Highlight.Strike(live.History).Players[live.Highlight.Subject].Volley &&
+                live.Highlight.Strike(live.History).Players[live.Highlight.Subject].Swing!=Stroke::Drop;
+            int cuts=0,hits=0,air=0;
+            float duration=0,macro=0;
+            MatchMix desk;
+            while (live.Highlight.Active() && duration<6)
+            {
+                const bool atStrings=live.Highlight.AtStrings();
+                const auto cue=live.Update({},elapsed);
+                if (live.Highlight.AtStrings()!=atStrings)
+                {
+                    ++cuts;
+                    Check(live.ReplaySeek,"cut camera history on entry and release");
+                }
+                Check(!cue.Contact && !cue.ImpactPulse,"a replay never drives the controller");
+                if (feature)
+                {
+                    if (live.Highlight.AtStrings()) macro+=elapsed;
+                    if (cue.ReplayHit)
+                        Check(live.Highlight.AtStrings() && live.Highlight.Seconds()==0 &&
+                            live.Picture().Response.Strings.Pressure()>.999f,"winner reaches maximum string deflection");
+                    desk.Update(live,{},cue,elapsed,[&](MatchMix::Cue sound)
+                    {
+                        if (!sound.Stroke.Close) return;
+                        if (sound.Type==Effect::Air) ++air;
+                        else ++hits;
+                    });
+                }
+                duration+=elapsed;
+            }
+            if (feature)
+            {
+                ++closeups;
+                Check(cuts==2 && macro>.93f && macro<1.24f,"one continuous insert at the strings");
+                Check(air==int(brush) && hits==1,"one air pass and one hit on a drive");
+            }
             Check(!live.History.Active() && parked==live.Game.Clock,"freeze and return after a highlight");
         }
         const auto& a=live.Game;
@@ -39,6 +75,7 @@ void CheckHighlightTiming(int rate)
               "keep the interpolation fraction on return from replay");
     }
     Check(live.Game.State==Phase::Finished && count>=2,"highlights triggered in a regular match");
+    Check(preference==3 ? closeups>=2 : !closeups,"show string inserts only on request");
 }
 
 void CheckHighlights()
@@ -134,6 +171,7 @@ void CheckHighlights()
     s.Highlight.Schedule(s.Game,s.History,2);
     Check(!s.Highlight.Pending(),"no replay on a double fault");
 
-    for (int rate:{30,45,60,120,144,0}) CheckHighlightTiming(rate);
-    std::printf("Automatic highlights preserve six tiebreaks at fixed and variable frame rates\n");
+    for (int preference:{2,3})
+    for (int rate:{30,45,60,120,144,0}) CheckHighlightTiming(rate,preference);
+    std::printf("Standard and Impact highlights preserve twelve tiebreaks at fixed and variable frame rates\n");
 }

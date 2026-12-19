@@ -1,5 +1,5 @@
 #pragma once
-#include "Flight.h"
+#include "TennisRig.h"
 
 namespace Harbour
 {
@@ -10,13 +10,17 @@ struct StringImpact
 {
     int Hitter=-1;
     float Age=1.f,Strength{},Brush{};
+    Vec Origin{},Outgoing{},Normal{};
 
     void Strike(int player,const BallMotion& incoming,const BallMotion& leaving)
     {
         Hitter=player;
         Age=0;
-        const float speed=BallMotion::Length(leaving.Vx-incoming.Vx,leaving.Vy-incoming.Vy,
-                                             leaving.Vz-incoming.Vz);
+        Origin={leaving.X,leaving.Y,leaving.Z};
+        Outgoing={leaving.Vx,leaving.Vy,leaving.Vz};
+        const Vec impulse=Outgoing-Vec{incoming.Vx,incoming.Vy,incoming.Vz};
+        const float speed=impulse.Length();
+        Normal=impulse.Unit();
         Strength=std::clamp(speed/53.f,.14f,1.f);
         const float forward=player ? -1.f : 1.f;
         Brush=std::clamp((leaving.Wx-incoming.Wx)*forward/(4600.f*BallMotion::Rpm),-1.f,1.f);

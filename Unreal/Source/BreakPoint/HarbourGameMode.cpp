@@ -555,7 +555,7 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
         return;
     }
     UpdateSound(Keys,Cues,DeltaSeconds);
-    if (Cues.Contact && !bDiagnosticMode && !FApp::IsUnattended() && FApp::HasFocus())
+    if (Cues.ImpactPulse && !bDiagnosticMode && !FApp::IsUnattended() && FApp::HasFocus())
     {
         const auto Hit=Harbour::RacketFeedback::Contact(Tennis,Cues,bPadStroke);
         if (Hit.Weight>0)
@@ -571,6 +571,7 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
 void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposure)
 {
     const bool Studio=Tennis.Studio.Active();
+    const bool WinnerCam=!Studio && Tennis.Highlight.Feature();
     const bool Lobby=Tennis.Lobby && !Studio;
     auto M=Exposure ? *Exposure : Tennis.Picture();
     const bool Paired=Tennis.Comparing();
@@ -647,7 +648,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     // The rail sees the back of the head. Reserve individual eyelashes
     // and full facial uploads for cameras that can actually resolve them.
     View->NearKit=Track;
-    View->CompactKit=Quality==0 && !Lobby && !Studio;
+    View->CompactKit=Quality==0 && !Lobby && !Studio && !WinnerCam;
     View->ClosePlayer=View->Portrait ? Featured : Subject;
     if (PortraitLight)
     {
@@ -663,8 +664,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     // have a near-side hitter but there are two separate balls.
     View->Rackets[0]={};
     View->Rackets[1]={};
-    View->InspectingStrings=Studio && Tennis.Studio.Director.Enabled &&
-        !Tennis.Studio.Director.WholeSwing && Tennis.Studio.Director.Cut(Tennis.Studio.Seconds())==0;
+    View->InspectingStrings=Studio ? Tennis.Studio.Director.Enabled &&
+        !Tennis.Studio.Director.WholeSwing && Tennis.Studio.Director.Cut(Tennis.Studio.Seconds())==0 :
+        Tennis.Highlight.AtStrings();
     auto Strike=[&](const Harbour::Moment& Shot,bool Second)
     {
         const auto& Hit=Shot.Response.Strings;
@@ -795,9 +797,11 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             Origin=Focus+FVector(77.,225.,-3.);
             Fov=21.f;
         }
-        if (Studio && Tennis.Studio.Director.Enabled && !Paired)
+        if (WinnerCam || (Studio && Tennis.Studio.Director.Enabled && !Paired))
         {
-            const auto Frame=Harbour::ImpactLens::Compose(Tennis.Studio,View->Athlete.rig,M,Pocket.Shift);
+            const auto Frame=WinnerCam ?
+                Harbour::ImpactLens::Winner(Tennis.Highlight,Tennis.History,View->Athlete.rig,M,Pocket.Shift) :
+                Harbour::ImpactLens::Compose(Tennis.Studio,View->Athlete.rig,M,Pocket.Shift);
             Origin=FVector(Frame.Eye.z,Frame.Eye.x,Frame.Eye.y)*100.;
             Focus=FVector(Frame.Focus.z,Frame.Focus.x,Frame.Focus.y)*100.;
             Fov=Frame.Fov;
@@ -848,7 +852,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
                 return Harbour::Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
             };
             const FVector Ray=Origin-Focus;
-            const float Keep=Harbour::CourtsideLens::ClearFraction(Metres(Focus),Metres(Ray),Studio);
+            const float Keep=Harbour::CourtsideLens::ClearFraction(Metres(Focus),Metres(Ray),Studio || WinnerCam);
             Origin=Focus+Ray*Keep;
             Fov=Harbour::CourtsideLens::Reframe(Fov,Keep);
         }
@@ -889,6 +893,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         View->Contact(Ground,ContactBall,Paired ? &Companion->Ball : nullptr);
         View->FloorLights.Render(Ground,bNight);
         View->Disturbance(Ground,M.Response,Eye,bNight);
+        View->LiftFelt(Ground,M.Response,Eye,bNight);
     }
     if (Paired) View->Disturbance(Ground,Companion->Response,Eye,bNight,true);
     PreviousSubject=Subject;
@@ -957,8 +962,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             const double Spread=Paired ?
                 FMath::Abs(FVector::DotProduct(Sight,Bodies[1]->GetComponentLocation()-
                                               Bodies[0]->GetComponentLocation()))*.5 : 0.;
-            BroadcastLook::SubjectLens(FX,Fov,FVector::Dist(Eye,Focus),Spread,Studio);
-            if (Studio && Tennis.Studio.Director.Enabled)
+            BroadcastLook::SubjectLens(FX,Fov,FVector::Dist(Eye,Focus),Spread,Studio || WinnerCam);
+            if (WinnerCam || (Studio && Tennis.Studio.Director.Enabled))
             {
                 if (View->InspectingStrings)
                 {

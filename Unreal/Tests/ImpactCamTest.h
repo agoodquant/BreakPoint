@@ -1,5 +1,40 @@
 #pragma once
 
+void CheckFeltLift()
+{
+    BallMotion in{},out{};
+    in.Vz=-21.f;
+    out.Vz=33.f;
+    out.Wx=3100.f*BallMotion::Rpm;
+    out.X=1.5f;
+    out.Y=.98f;
+    out.Z=-9.f;
+    StringImpact hit;
+    hit.Strike(0,in,out);
+    Check(!FeltLift::Visible(hit),"no loose fibres on approach");
+    hit.Age=.004f;
+    const auto first=FeltLift::Sample(hit,true);
+    hit.Age=.037f;
+    Check(!FeltLift::Visible(hit),"short-lived fibre release");
+    hit.Age=.004f;
+    const auto again=FeltLift::Sample(hit,true);
+    const auto grass=FeltLift::Sample(hit,false);
+    int clay=0;
+    for (int i=0;i<FeltLift::Count;++i)
+    {
+        const auto& f=first[i];
+        clay+=f.Soil && f.Opacity>.10f;
+        Check(!grass[i].Soil && f.Opacity>=0 && f.Opacity<=1,"grit only on clay");
+        Check((f.Position-again[i].Position).Length()==0 && f.Opacity==again[i].Opacity,
+              "scrubbing returns the same airborne fibres");
+        Check((f.Position-hit.Origin).Length()<.25f && f.Long<.0017f && f.Wide<f.Long,
+              "a few millimetres of nap at the contact patch");
+    }
+    Check(clay>1,"moving court grains above the visible threshold");
+    hit.Strength=.3f;
+    Check(!FeltLift::Visible(hit),"a soft touch does not throw up debris");
+}
+
 void CheckImpactClock(const Rig& rig)
 {
     StrokeStudio view;
@@ -64,6 +99,7 @@ void CheckWeave(const Athlete& source)
 
 void CheckStringContact(const Athlete& athlete)
 {
+    CheckFeltLift();
     CheckWeave(athlete);
     CheckImpactClock(athlete.rig);
     int frames=0;

@@ -9,10 +9,13 @@ void CheckPadFeedback()
     hit.Strength=.98f;
     Cues cue;
     cue.Contact=true;
-    auto pulse=[&](){return RacketFeedback::Contact(s,cue,true);};
+    auto pulse=[&](){return RacketFeedback::Contact(s,cue.LiveOutput(s.Muted),true);};
     auto& level=s.Options.Values[Preferences::Vibration];
     level=2;
     const auto drive=pulse();
+    s.Muted=true;
+    Check(!cue.LiveOutput(true).Contact && pulse().Weight==drive.Weight,"audio mute leaves the pad independent");
+    s.Muted=false;
     hit.Brush=-.9f;
     Check(drive.Weight>.8f && drive.Duration<.1f && drive.Brush<pulse().Brush &&
           pulse().TextureTime>drive.TextureTime,"independent drive and bite on a controller");
@@ -24,7 +27,7 @@ void CheckPadFeedback()
     level=0;
     Check(!pulse().Weight && !pulse().Brush,"vibration off");
     level=2;
-    Check(!RacketFeedback::Contact(s,cue,false).Weight,"keyboard strokes stay quiet");
+    Check(!RacketFeedback::Contact(s,cue.LiveOutput(false),false).Weight,"keyboard strokes stay quiet");
     hit.Hitter=1;
     Check(!pulse().Weight,"no pulse from the other racket");
     hit.Hitter=0;

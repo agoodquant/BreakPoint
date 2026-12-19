@@ -48,9 +48,11 @@ struct FHarbourView
     FBodyBinding Bodies[2];
     Harbour::RacketFlex Rackets[2];
     bool InspectingStrings=false;
-    FClubGeometry GroundShades,Marks[2];
+    FClubGeometry GroundShades,Marks[2],Felt;
     FFloodlightShadows FloorLights;
     bool Dust[2]{};
+    bool HasFelt=false;
+    void LiftFelt(UProceduralMeshComponent* Floor,const Harbour::CourtMotion& Motion,const FVector& Eye,bool Night);
     bool Paired=false;
     void Disturbance(UProceduralMeshComponent* Floor,const Harbour::CourtMotion& Response,
                      const FVector& Eye,bool Night,bool Second=false);

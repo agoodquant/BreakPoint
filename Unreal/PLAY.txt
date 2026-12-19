@@ -95,6 +95,20 @@ STROKE VIEWER
   forehand, wide backhand, low volley and serve return. Use B on each
   to see how the footwork changes. See TECHNIQUE.md for a walkthrough.
 
+IMPACT CAM
+  From setup, press F4, then G. Press F5 to watch without the panels.
+  C switches between the full swing and a close-up at the strings.
+  N freezes the instant of impact. Use Left and Right to step through
+  compression and release, then press Space to play. V changes speed.
+  Drag to orbit, scroll to zoom and use Home to restore the camera.
+  Use one player and one stroke for this view. If a comparison is open,
+  press B or Tab again to close it.
+
+  Try this on a real rally too. Open Watch Points with F6 or review your
+  own last point with R. Press G, pull the right trigger or click Impact
+  Cam. W and S switch hits. Press G again to return to the same moment.
+  During regular play G still opens the shot map.
+
 FIRST POINT
   Move along the baseline with A and D. For a bounce before you toss,
   press B, click BOUNCE or click the right stick. Hold a serve key
@@ -132,6 +146,10 @@ PLAY TOGETHER
   Use 2 + 4 for a mixed kick serve. Number row and keypad both work.
   Player one can use the left stick or D-pad. On an Xbox-style pad,
   A drives, X adds topspin, B drops, Y lobs and RB slices.
+  For a pad with vibration, choose Off, Light or Full under Controller
+  vibration in F2. Only live shots by the near player on the pad trigger
+  feedback. Flat drives have more weight and spin adds a finer pulse.
+  M mutes sound without turning off vibration.
 
 MODES
   Exhibition   Play a tiebreak, short set, full set or best of three.
@@ -160,7 +178,9 @@ MOUSE AND DISPLAY
   near baseline. Use C to cycle through the other camera positions.
 
 REPLAY
-  F2 sets automatic highlights to off, best points or all winners.
+  F2 > Auto Replays offers Off, Best points, All winners or Impact Cam.
+  Choose Impact Cam to see winning strokes at the strings. G opens
+  controls for the shot and G returns to the automatic replay.
   With highlights on, the main camera also shows a player's reaction
   on the walk back. For an uninterrupted view use C, Q or turn off
   auto replays. Each new serve starts with the camera in position.

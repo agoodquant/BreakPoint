@@ -14,7 +14,7 @@ struct RacketFeedback
         const int level=play.Options[Preferences::Vibration];
         const Rally& g=play.Game;
         const auto& contact=g.Response.Strings;
-        if (!pad || !level || !cue.Contact || cue.ReplayHit || contact.Hitter!=0 ||
+        if (!pad || !level || !cue.ImpactPulse || cue.ReplayHit || contact.Hitter!=0 ||
             g.Computer(0) || g.Players[0].Feeding || play.Paused || play.Lobby ||
             play.Options.Shown || play.Studio.Active() || play.History.Active()) return {};
         const auto& p=g.Players[0];

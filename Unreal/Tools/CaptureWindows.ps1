@@ -14,6 +14,7 @@ param(
     [switch]$CourtOnly,
     [switch]$Routine,
     [switch]$NextPoint,
+    [switch]$ImpactReplay,
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
     [ValidateRange(0,120)][int]$FrameCap=0
 )
@@ -21,8 +22,8 @@ $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
 if ($First -gt $Last) {throw 'Clip order is reversed.'}
 if ($Last -eq 44 -and $Routine) {throw 'Match TV handles the first serve routine automatically.'}
-if ($NextPoint -and ($First -ne $Last -or $First -notin 0,1,2,10,12,14,32,36,39,44)) {
-    throw 'Choose one full point with the same First and Last to include the following point.'
+if (($NextPoint -or $ImpactReplay) -and ($First -ne $Last -or $First -notin 0,1,2,10,12,14,32,36,39,44)) {
+    throw 'Choose one full point with the same First and Last to include a replay or the following point.'
 }
 $Bin=Join-Path $GameDirectory 'BreakPoint\Binaries\Win64'
 $Program=Get-ChildItem -LiteralPath $Bin -Filter 'BreakPoint*.exe' |
@@ -44,6 +45,7 @@ if ($Tracking) { $Flags+='-BPTrack' }
 if ($CourtOnly) { $Flags+='-BPCourtOnly' }
 if ($Routine) { $Flags+='-BPRoutine' }
 if ($NextPoint) { $Flags+='-BPNextPoint' }
+if ($ImpactReplay) { $Flags+='-BPImpactReplay' }
 if ($Smoothing -eq 'FXAA') { $Flags+='-BPSmooth=0' }
 if ($FrameCap) { $Flags+="-BPFrameCap=$FrameCap" }
 $Other=if ($FrameFormat -eq 'png') { 'bmp' } else { 'png' }

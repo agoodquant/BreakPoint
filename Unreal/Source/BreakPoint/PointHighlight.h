@@ -1,5 +1,6 @@
 #pragma once
 #include "Review.h"
+#include "ImpactClock.h"
 
 namespace Harbour
 {
@@ -12,6 +13,8 @@ class PointHighlight
     Shot shot=Shot::None;
     int impact=-1,landing=-1,previousPoint=-10;
     float position{},hold{};
+    ImpactClock director;
+    double screen{};
     static constexpr float Freeze=1.26f;
     static constexpr int Lead=52,Tail=42;
 
@@ -19,8 +22,14 @@ public:
     int Subject{};
     bool Pending() const {return shot==Shot::Ready;}
     bool Active() const {return shot==Shot::Strike || shot==Shot::Landing;}
+    bool Feature() const {return director.Enabled && shot==Shot::Strike;}
+    const ImpactClock& Director() const {return director;}
+    const Moment& Strike(const ReviewBuffer& tape) const {return tape.Recorded(impact);}
+    float Seconds() const {return (position-impact)/120.f;}
+    bool AtStrings() const {return Feature() && director.Cut(Seconds())==0;}
     float Rate() const
     {
+        if (Feature()) return director.Rate(Seconds());
         const float gap=std::abs(position-impact);
         return .16f+.43f*Ease(3.f,29.f,gap);
     }
@@ -48,6 +57,8 @@ public:
             if (!great && !close) return;
         }
         Subject=1-g.Receiver;
+        director.Enabled=preference==3 && !g.Fault;
+        director.Speed=2;
         shot=Shot::Ready;
     }
     bool Begin(const Rally& g,ReviewBuffer& tape)
@@ -65,6 +76,13 @@ public:
         landing=tape.CloseLanding(impact,.048f);
         previousPoint=g.Points[0]+g.Points[1];
         position=float(std::max(0,impact-Lead));
+        if (director.Enabled)
+        {
+            const auto& event=Strike(tape).Response.Strings;
+            director.Enabled=event.Hitter>=0 && event.Hitter<2 && event.Active(event.Hitter);
+            if (director.Enabled) Subject=event.Hitter;
+            screen=director.Screen(Seconds());
+        }
         shot=Shot::Strike;
         tape.Direct(position,false);
         return true;
@@ -82,7 +100,7 @@ public:
         if (Active() && tape.Active()) tape.Toggle();
         Dismiss();
     }
-    struct Cue { bool Impact{},Bounce{},Cut{}; };
+    struct Cue { bool Impact{},Bounce{},Cut{},Sweep{}; };
     Cue Advance(float seconds,ReviewBuffer& tape)
     {
         Cue cue;
@@ -96,15 +114,32 @@ public:
         }
         const float last=position;
         const float end=float(std::min(tape.Count()-1,impact+Tail));
-        // Substeps keep the speed ramp consistent between 30 and 144 fps.
-        while (left>0 && position<end)
+        if (Feature())
         {
-            const float dt=std::min(1.f/240,left);
-            position+=Rate()*(120.f*dt);
-            left-=dt;
+            // Advance on screen time. Adding tiny increments to a tick
+            // at the tail of a long rally would quantise the string shot.
+            const double before=screen;
+            screen+=left*director.Playback();
+            const double lead=-.161*director.Playback();
+            const auto& player=Strike(tape).Players[Subject];
+            cue.Sweep=before<lead && screen>=lead && !player.Volley && player.Swing!=Stroke::Drop;
+            const int angle=director.Cut(Seconds());
+            position=std::min(end,float(impact+120.*director.Court(screen)));
+            cue.Cut=angle!=director.Cut(Seconds());
+        }
+        else
+        {
+            // Substeps keep the standard ramp consistent between 30 and 144 fps.
+            while (left>0 && position<end)
+            {
+                const float dt=std::min(1.f/240,left);
+                position+=Rate()*(120.f*dt);
+                left-=dt;
+            }
         }
         if (last<impact && position>=impact)
         {
+            screen=0;
             position=float(impact);
             cue.Impact=true;
         }

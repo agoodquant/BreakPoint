@@ -18,7 +18,7 @@
 struct FHarbourReel
 {
     int32 Clip=0,Through=0,Stride=1,StudyFrames=0;
-    bool Bitmap=false,Timing=false,NextPoint=false,TransitionOnly=false,JoinedTV=false;
+    bool Bitmap=false,Timing=false,NextPoint=false,TransitionOnly=false,JoinedTV=false,ImpactReplay=false;
     int32 SavedTriangles=0;
     int32 MaxTicks() const {return NextPoint ? 12000 : 4800;}
     // Only the benchmark samples wall time. Match steps stay deterministic
@@ -193,6 +193,7 @@ struct FHarbourReel
         // This clock pauses for a replay. Never end inside the replay.
         if (NextPoint)
             return game.Points[0]+game.Points[1]>=2 && game.State==Harbour::Phase::Point && game.Clock>=1.86f;
+        if (ImpactReplay) return game.State==Harbour::Phase::Point && game.Clock>=1.86f;
         if (IsStudy()) return Frame>=StudyFrames;
         if (Shot().Line) return Frame>=149;
         return Window.Player==INDEX_NONE ? After>=210 : Playback.Finished(Shot(),Window);
@@ -251,6 +252,7 @@ void AHarbourGameMode::StartReel()
     R.Timing=FParse::Param(FCommandLine::Get(),TEXT("BPFrameTimes"));
     R.TransitionOnly=R.Timing && FParse::Param(FCommandLine::Get(),TEXT("BPTransition"));
     R.NextPoint=Id==R.TVCut || R.TransitionOnly || FParse::Param(FCommandLine::Get(),TEXT("BPNextPoint"));
+    R.ImpactReplay=FParse::Param(FCommandLine::Get(),TEXT("BPImpactReplay"));
     if (R.Timing)
     {
         R.FrameMicros.Reserve(R.MaxTicks()/2);
@@ -260,7 +262,7 @@ void AHarbourGameMode::StartReel()
     R.Clip=Id;
     R.Through=FMath::Clamp(Through,Id,Last);
     R.Stride=Stride;
-    if ((R.NextPoint && (R.Through!=Id || R.IsStudy() || R.Shot().Line || R.Shot().Contact)) ||
+    if (((R.NextPoint || R.ImpactReplay) && (R.Through!=Id || R.IsStudy() || R.Shot().Line || R.Shot().Contact)) ||
         (R.IsTV() && (R.TransitionOnly || FParse::Param(FCommandLine::Get(),TEXT("BPRoutine")))))
     {
         FinishDiagnostics(false,TEXT("FILM"));
@@ -296,8 +298,8 @@ void AHarbourGameMode::StartReel()
         LightArena();
         Tennis.Lobby=true;
         Tennis.Openings=Id==0;
-        Tennis.AutoReplays=R.NextPoint;
-        if (R.NextPoint) Tennis.Options.Values[Harbour::Preferences::Highlights]=1;
+        Tennis.AutoReplays=R.NextPoint || R.ImpactReplay;
+        if (Tennis.AutoReplays) Tennis.Options.Values[Harbour::Preferences::Highlights]=R.ImpactReplay ? 3 : 1;
         Tennis.PointerBar=false;
         Tennis.Camera=FParse::Param(FCommandLine::Get(),TEXT("BPTrack")) ?
             Harbour::BaselineLens::Tracking : Shot.Camera;
@@ -416,7 +418,7 @@ void AHarbourGameMode::RunReel()
             if (Events.Contact) R.NoteStrike(Tick,Tennis.Game);
         }
     }
-    if (R.NextPoint || R.IsStudy()) Tennis.ReplaySeek=Cut;
+    if (R.NextPoint || R.ImpactReplay || R.IsStudy()) Tennis.ReplaySeek=Cut;
     if (R.Window.Player!=INDEX_NONE)
     {
         const auto Exposure=R.Playback.Picture(Tennis,R.Shot());

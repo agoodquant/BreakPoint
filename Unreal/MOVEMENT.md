@@ -8,6 +8,14 @@ more to follow the far player. **Home** resets an orbit. **Q** takes you
 directly to the moving camera behind the baseline. Press **Q** again for
 the main broadcast view.
 
+For a close look at one stroke, press **N** to find the next hit, then
+**G** or **Impact Cam**. Press **W** and **S** to move between hitters.
+Press **C** to hold the wider view and watch the hips, shoulder and grip
+in the same shot. Press **G** again to pick up the rally where you left it.
+Try this on shot eight of **Go the distance**. The incoming ball crowds
+the hitter's hip. Watch the bent arm make space for the strings to turn
+through the ball.
+
 ## Watching the whole movement
 
 In a match, tap **B** once at the line to bounce the ball. Hold **H**

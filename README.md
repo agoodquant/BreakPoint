@@ -12,6 +12,11 @@ With the portable ZIP, extract the whole folder before opening **BreakPoint.exe*
 The GitHub source archives are for development. See the
 [installer build guide](Unreal/Tools/Installer/README.md) for the release workflow.
 
+Click **Solana Final** or press **F9** at setup to watch Nico Vale and
+Pau Rios play a live set on clay. Press **F7** during a rally to play
+the next point. **F5** hides the score. Press **Esc** twice during play
+to return to your setup.
+
 Press **Enter** for a match. Move with **W A S D**. Hold **H** to drive,
 **J** for topspin, **K** for a drop shot, **L** to lob or **I** for slice.
 **F1** shows controls and **F11** switches full screen.

@@ -14,6 +14,15 @@ START
   to undo before editing graphics or quitting. For faster displays try
   a 45 or 60 fps limit. Menus run at up to 45 fps and background at 15.
 
+SOLANA FINAL
+  Click SOLANA FINAL or press F9 at setup. Watch Nico Vale play Pau Rios
+  for one set on the sunlit clay. The main camera stays high behind the
+  baseline. Press F7 to take the near side for one point. During a rally,
+  F7 reserves the next point. Press it again to cancel. Move the mouse
+  to the bottom of the picture for controls. F5 hides the score.
+  The roof shadow moves with play. A replay shows the original light.
+  Press Esc twice during play to return to your original setup.
+
 BETWEEN POINTS
   In F2 choose Match Pace, then Continuous. Both players walk back into
   position before the next serve. For one unbroken view, turn Auto

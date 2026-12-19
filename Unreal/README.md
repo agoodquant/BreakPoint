@@ -98,6 +98,30 @@ even after a run forward. A let repeats the same attempt. Use **A**
 and **D** to move again before tossing. To skip the walk without serving
 by mistake, release your shot key and press it again when you are ready.
 
+## Solana Final
+
+Click **Solana Final** or press **F9** at setup. Watch Nico Vale and
+Pau Rios play one set on clay at the highest CPU level. The exhibition
+opens on a repeatable draw. Both players decide each shot as the ball
+travels. Press **F7** to play a point on the near side, then watch how
+the match unfolds from your return. Leave with **Esc** twice during play
+to restore your previous lineup, court, format, lighting and camera.
+
+Watch the wide shots. The outside shoe skids into the stop, bears
+weight as the hips reverse, then rolls free for the first recovery
+step. Vale can drive a high backhand and slice under a skid. Rios
+uses higher topspin when stretched. Both can follow a deep shot
+into open space and finish at net.
+
+The main camera at Solana looks down from the upper tier. It holds
+steady through the middle of an exchange and eases across on wide runs.
+Look for the shoe tracking through the dust as the outside knee bends,
+especially when Rios changes direction. In the daytime the roof shadow
+moves as the set unfolds. Pause or revisit a stroke and its original
+light follows it. **X** changes the lighting. **C** cycles cameras.
+In Match TV the main view has a compact score at the lower left.
+**F5** clears the picture.
+
 ## Match TV
 
 Select **Exhibition** in setup. Pick both players, venue, difficulty and
@@ -296,6 +320,7 @@ $game = ".\Saved\WindowsRelease\Shipping\Windows"
 .\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Match -Bootstrap
 .\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Practice -Bootstrap
 .\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Tour -Bootstrap
+.\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Solana -Bootstrap
 ```
 
 If disk space is tight, add `-StageOnly` and use
@@ -344,6 +369,10 @@ directory. The test runs have their own profiles.
   frames, frame time percentiles and a CSV in `Saved/Benchmarks`. The
   default is 1920 by 1080 with Balanced and Temporal and a 60 fps cap.
   Compare with `-Quality Performance -Smoothing FXAA -Limit 45`.
+  Use `-SolanaFinal` on its own to time the featured set's first
+  point. For a framing check, run `VerifyWindows.ps1` with `-Check Solana`
+  at the same width and height. It measures both baselines on screen
+  and saves the same exchange in the opening and late afternoon light.
   `-Limit 0` runs uncapped. Use `-Clip 32`, `36` or `39` for hard, clay
   or grass. Add `-NextPoint` to measure two consecutive points with the
   score change, replay, walk and next serve. Use `-TransitionOnly` instead
@@ -372,6 +401,13 @@ directory. The test runs have their own profiles.
   Both sets of comparisons pause at impact. Clips 32 to 41 alternate
   full points with slow replays of reaching shots, attacks and volleys.
   Clips 42 and 43 follow the last two strikes of the long clay rally.
+  Use `-First 1 -Last 1 -SolanaFinal` for the opening point of the
+  featured exhibition, with its high camera and live score. Add
+  `-ImpactReplay` to follow the point with its replay. The default
+  recording preset is Native. Use `-Quality Balanced` or
+  `-Quality Performance` to match a player's graphics settings.
+  `-FrameCap 15` can spread the rendering load over a longer time
+  without changing the speed of the finished recording.
   Use `-First 44 -Last 44` for the uninterrupted Match TV handoff.
   Keep this two-point capture separate from the Film Room input.
   To record two consecutive points, choose a fresh recording folder and

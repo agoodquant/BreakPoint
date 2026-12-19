@@ -12,7 +12,8 @@ sampler=ue.MaterialSamplerType
 dst='/Game/Harbour'
 
 def load(name,normal=False,mask=False):
-    if assets.does_asset_exist(dst+'/'+name) and '-RefreshTextures' not in ue.SystemLibrary.get_command_line():
+    refresh='-RefreshTextures' in cmd or ('-RefreshClay' in cmd and name=='Terre')
+    if assets.does_asset_exist(dst+'/'+name) and not refresh:
         return assets.load_asset(dst+'/'+name)
     job=ue.AssetImportTask()
     for key,value in dict(filename=str(src/(name+'.png')),destination_path=dst,
@@ -87,10 +88,16 @@ return pow(saturate(max(lines,centre*marks)),.76);
     mixed=graph.node(ue.MaterialExpressionLinearInterpolate,-385,-170)
     graph.link(tex,mixed,'A')
     graph.link(paint,mixed,'B')
-    graph.link(coverage,mixed,'Alpha')
+    # Let the clay show through the line paint. Keep analytic coverage
+    # for subpixel lines at the far end.
+    visibility=graph.node(ue.MaterialExpressionScalarParameter,-965,-275,parameter_name='LineClarity',default_value=1.)
+    ink=graph.node(ue.MaterialExpressionMultiply,-633,-35)
+    graph.link(coverage,ink,'A')
+    graph.link(visibility,ink,'B')
+    graph.link(ink,mixed,'Alpha')
     graph.attach(mixed,prop.MP_BASE_COLOR)
     glow=graph.node(ue.MaterialExpressionMultiply,-380,-420,const_b=.12)
-    graph.link(coverage,glow,'A')
+    graph.link(ink,glow,'A')
     graph.attach(glow,prop.MP_EMISSIVE_COLOR)
     graph.attach(graph.node(ue.MaterialExpressionScalarParameter,-375,95,parameter_name='Roughness',default_value=rough),prop.MP_ROUGHNESS)
     graph.attach(graph.node(ue.MaterialExpressionScalarParameter,-375,195,parameter_name='Reflection',default_value=spec),prop.MP_SPECULAR)
@@ -113,7 +120,11 @@ def net():
     thread.set_editor_property('mip_value_mode',ue.TextureMipValueMode.TMVM_MIP_BIAS)
     bias=graph.node(ue.MaterialExpressionConstant,-980,300,r=-.92)
     graph.link(bias,thread,'MipBias')
-    graph.attach(thread,prop.MP_OPACITY,'R')
+    coverage=graph.node(ue.MaterialExpressionMultiply,-330,161)
+    weave=graph.node(ue.MaterialExpressionScalarParameter,-706,433,parameter_name='ThreadCoverage',default_value=1.)
+    graph.link(thread,coverage,'A','R')
+    graph.link(weave,coverage,'B')
+    graph.attach(coverage,prop.MP_OPACITY)
     tint=graph.node(ue.MaterialExpressionVectorParameter,-570,-145,parameter_name='Color',
                     default_value=ue.LinearColor(.003,.005,.009,1))
     graph.attach(tint,prop.MP_EMISSIVE_COLOR)
@@ -344,11 +355,13 @@ return saturate(rgb*luminance);
     graph.save()
 
 cmd=ue.SystemLibrary.get_command_line()
-if '-StandOnly' not in cmd:
-    contact()
-    soil()
-    architecture()
-supporters()
+clay_only='-RefreshClay' in cmd
+if not clay_only:
+    if '-StandOnly' not in cmd:
+        contact()
+        soil()
+        architecture()
+    supporters()
 if '-OnlyThreads' not in cmd and '-StandOnly' not in cmd:
     surface('Hard','CentreCourt','CourtPebble',.68,.24,1.33)
     load('Terre')
@@ -356,5 +369,6 @@ if '-OnlyThreads' not in cmd and '-StandOnly' not in cmd:
     load('ClayGrain',normal=True)
     load('GrassBlade',normal=True)
 if '-StandOnly' not in cmd:
-    tape()
+    if not clay_only:
+        tape()
     net()

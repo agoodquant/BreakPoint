@@ -12,6 +12,7 @@
 #include "HarbourFace.h"
 #include "PlayerLook.h"
 #include "Engine/Engine.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -437,15 +438,20 @@ void AHarbourGameMode::Equip(int32 I,int32 Identity)
 
 void AHarbourGameMode::LightArena()
 {
-    Sun->SetWorldRotation(bNight ? FRotator(-52.,-116.,0.) : FRotator(-55.,29.,0.));
-    Sun->SetIntensity(bNight ? 1.71f : 4.61f);
-    Sun->SetLightSourceAngle(bNight ? 2.3f : .74f);
-    Sun->SetLightColor(bNight ? FLinearColor(.56f,.71f,1.f) : FLinearColor(1.f,.91f,.8f));
-    // Model the soft upward light coming off the court and brighten the
-    // shadowed side of a player without lifting the noon key.
-    Sky->SetLowerHemisphereColor(bNight ? FLinearColor(.047f,.073f,.097f)
-                                      : FLinearColor(.265f,.284f,.317f));
-    Sky->SetIntensity(bNight ? 1.54f : 1.64f);
+    // The western roof itself sets the edge of the shade. A low key
+    // crosses both baselines, with a warm diffuse bounce off the brick.
+    bClaySun=!bNight && Tennis.Game.Surface==1;
+    Sun->SetWorldRotation(bNight ? FRotator(-52.,-116.,0.) :
+                         bClaySun ? FRotator(-41.84,80.6,0.) : FRotator(-55.,29.,0.));
+    Sun->SetIntensity(bNight ? 1.71f : bClaySun ? 4.71f : 4.61f);
+    Sun->SetLightSourceAngle(bNight ? 2.3f : bClaySun ? 2.69f : .74f);
+    Sun->SetLightColor(bNight ? FLinearColor(.56f,.71f,1.f) :
+                       bClaySun ? FLinearColor(1.f,.90f,.79f) : FLinearColor(1.f,.91f,.8f));
+    Sun->SetShadowAmount(bClaySun ? .801f : 1.f);
+    Sun->SetCascadeDistributionExponent(bClaySun ? 1.36f : 2.16f);
+    Sky->SetLowerHemisphereColor(bNight ? FLinearColor(.047f,.073f,.097f) :
+                                 bClaySun ? FLinearColor(.37f,.29f,.25f) : FLinearColor(.265f,.284f,.317f));
+    Sky->SetIntensity(bNight ? 1.54f : bClaySun ? 2.29f : 1.64f);
     for (USpotLightComponent* Beam : Floods) Beam->SetVisibility(bNight);
     Sky->RecaptureSky();
 }
@@ -641,6 +647,17 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     TV->NearPlaneCm=FromStand ? Harbour::SolanaLens::NearPlane*100.f : -1.f;
     const bool Track=Baseline && Tennis.Camera==Harbour::BaselineLens::Tracking;
     const int32 Quality=Tennis.Options[Harbour::Preferences::Quality];
+    if (bClaySun!=(!bNight && Tennis.Game.Surface==1)) LightArena();
+    // Contact-hardening shadows preserve a crisp shoe and soften the
+    // roof edge. Keep the low-cost filter in Performance and outside
+    // this afternoon session. Do not change the editor's preview worlds.
+    const bool Soft=bClaySun && Quality>0 && FApp::IsGame();
+    if (Soft!=bSoftShadows)
+    {
+        if (auto* Method=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.FilterMethod")))
+            Method->Set(Soft ? 1 : 0,ECVF_SetByCode);
+        bSoftShadows=Soft;
+    }
     // A replay should spend the extra detail on the athlete. Switching
     // every seat back to the full mesh in the same frame as the close
     // face and kit costs over a million extra triangles on this court.
@@ -948,25 +965,29 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     }
     Lens->SetFieldOfView(Fov);
     FPostProcessSettings& FX=Lens->PostProcessSettings;
-    BroadcastLook::Develop(FX,bNight,Subject!=INDEX_NONE || View->Portrait,Lobby);
+    const bool Close=Subject!=INDEX_NONE || View->Portrait;
+    BroadcastLook::Develop(FX,bNight,Close,Lobby);
+    if (bClaySun) BroadcastLook::Afternoon(FX,Close,Lobby);
     FX.bOverride_DepthOfFieldFstop=true;
     FX.bOverride_DepthOfFieldFocalDistance=true;
     FX.DepthOfFieldFstop=2.4f;
     FX.DepthOfFieldFocalDistance=View->Portrait ? float(FVector::Dist(Eye,Heads[Featured] ?
         Heads[Featured]->GetComponentLocation() : FVector(-1190,M.Players[0].X*100,149))) : 0.f;
     FX.bOverride_DepthOfFieldSensorWidth=Subject!=INDEX_NONE;
-    // Let fast movement read against a sharp audience in courtside
-    // shots. Keep gameplay, pauses, seeks and the string insert crisp.
+    if (FromStand && Quality>0) BroadcastLook::MainStand(FX,Fov);
+    // Short shutter for the long lens. Pauses, seeks and the insert
+    // showing the strings are always sharp.
     // Prior positions come from the deforming mesh, including the hoop.
     static const bool ExposureEnabled=!FParse::Param(FCommandLine::Get(),TEXT("BPCrisp"));
     const bool Moving=ExposureEnabled && !Cut && MotionDelta>0 && DeltaSeconds<=.067f &&
-        !Lobby && Subject!=INDEX_NONE && Quality>0 && !View->InspectingStrings;
+        !Lobby && (Subject!=INDEX_NONE || FromStand) && Quality>0 && !View->InspectingStrings;
     FX.bOverride_MotionBlurAmount=true;
     FX.bOverride_MotionBlurMax=true;
     FX.bOverride_MotionBlurTargetFPS=true;
     FX.MotionBlurTargetFPS=60;
-    FX.MotionBlurMax=1.1f;
-    FX.MotionBlurAmount=Moving ? .186f*Harbour::Ease(.24f,.57f,Tennis.DisplaySpeed()) : 0.f;
+    FX.MotionBlurMax=FromStand ? .31f : 1.1f;
+    const float Shutter=FromStand ? .106f : .186f;
+    FX.MotionBlurAmount=Moving ? Shutter*Harbour::Ease(.24f,.57f,Tennis.DisplaySpeed()) : 0.f;
     if (Subject!=INDEX_NONE)
     {
         if (Tennis.Introducing())

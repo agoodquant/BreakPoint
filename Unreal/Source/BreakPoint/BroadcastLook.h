@@ -56,4 +56,26 @@ inline void Develop(FPostProcessSettings& FX,bool Night,bool Close,bool Lobby)
     FX.bOverride_AmbientOcclusionPower=true;
     FX.AmbientOcclusionPower=Close?1.44f:1.66f;
 }
+
+// Afternoon at Solana. Hold a common white point across the sun and
+// the roof shadow. A short toe protects texture in the shaded clay.
+inline void Afternoon(FPostProcessSettings& FX,bool Close,bool Lobby)
+{
+    FX.ColorSaturation=FVector4(.99,1.,1.,.955);
+    FX.FilmSlope=.846f;
+    FX.FilmToe=.50f;
+    FX.ColorGainMidtones=FVector4(1.,1.,1.,Close ? .978 : .95);
+    FX.ColorGammaShadows=FVector4(1.,1.,1.01,1.073);
+    if (!Close && !Lobby) FX.VignetteIntensity=.085f;
+}
+
+// Focus between the baselines. Defocus only starts to read on the
+// back wall and upper rows, with enough depth for a short approach.
+inline void MainStand(FPostProcessSettings& FX,float Fov)
+{
+    FX.bOverride_DepthOfFieldSensorWidth=true;
+    FX.DepthOfFieldSensorWidth=148.f;
+    FX.DepthOfFieldFocalDistance=3390.f;
+    FX.DepthOfFieldFstop=FMath::Max(2.25f,3.17f*35.153f/Fov);
+}
 }

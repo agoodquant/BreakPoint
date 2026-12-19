@@ -82,15 +82,23 @@ def hard(traces,traffic):
     colors('CentreCourt',(44,93,143),(30,66,77),acrylic)
 
 def clay(traces,traffic):
-    # Overlapping pulls of the drag mat and displaced clay close to the lines.
+    from solana_clay import clay_tracks
+    # Low-contrast passes of the drag mat run the length of the apron.
+    # Keep the same bed of crushed brick on both sides of every line.
     ripples=np.sin(71*y+1.6*np.cos(x*.6)+.47*noise(21))
-    manicured=.8*np.cos(x*10.9)+.24*noise(136,8)+.1*ripples
-    clay=1+flecks(.035)+.023*noise(9)+.011*noise(68)+.019*noise(161)
-    clay+=.023*manicured*(1-traffic)
-    clay+=.116*traces+.032*traffic+.034*traffic*noise(17)
-    margin=np.minimum(np.abs(ax-4.07),np.minimum(np.abs(ay-11.845),np.abs(ay-6.38)))
-    clay+=.109*np.exp(-margin*8)*lines
-    colors('Terre',(178,82,49),(154,67,42),clay)
+    grooming=.36*np.cos(x*10.9+.67*np.cos(y*.642))+.32*noise(136,8)+.24*ripples
+    bed=1+flecks(.052)+.026*noise(9)+.013*noise(68)+.023*noise(161)
+    bed+=.024*grooming*(1-traffic)
+    bed+=.093*traces+.011*traffic+.043*traffic*noise(17)
+    bed-=.068*(ax/11.95)**4+.052*(ay/18.9)**6
+    margin=np.minimum(np.abs(ax-4.09),np.minimum(np.abs(ay-11.835),np.abs(ay-6.375)))
+    bed+=.046*np.exp(-margin*10)*lines
+    tracks=clay_tracks(x,y)
+    # Freshly displaced powder is paler and less saturated. Crushed
+    # material underneath reads darker along the grooved path of a slide.
+    rgb=bed[:,:,None]*np.float32([168,79,46])
+    rgb+=tracks[:,:,None]*np.float32([167,143,132])
+    png('Terre',rgb)
 
 def grass(traces,traffic):
     # Mowing direction and worn patches result in separate light and colour

@@ -50,6 +50,11 @@ as they recover. To follow them all the way back, choose **F2**,
 A low, high or tracking camera skips reactions but still allows automatic
 replays.
 
+Press **Q** for the tracking camera. Start a turn early and the camera
+will move in over the outside shoulder. Through a strong drive it opens
+the view along the ball's path. A soft drop gets a smaller move, and a
+miss has no impact response. Use **Q** again to return to the main view.
+
 Try serving from near the sideline and running forward immediately.
 If the first serve misses, watch the server slow, turn and return to the
 same spot. A let also keeps the service attempt. **Space** skips the walk

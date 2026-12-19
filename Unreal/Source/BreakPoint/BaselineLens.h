@@ -13,6 +13,30 @@ struct BaselineLens
     float Fov;
     static constexpr int Tracking=3,Count=4;
 
+    // Move closer along the sight line as the player coils. A late
+    // block or a touch at the net only gets a fraction of the move.
+    // The dolly spring carries this through the last part of the drive.
+    static float Commit(const Player& p)
+    {
+        if (p.Motion<0 || p.Feeding) return 0;
+        const float load=Ease(-.964f,-.496f,p.MotionTime)*(1-Ease(-.105f,.194f,p.MotionTime));
+        const float depth=1-Ease(12.4f,14.07f,-p.Z);
+        const float stroke=p.Motion==0 ? .71f : p.Volley ? .14f : p.Overhead ? .28f :
+                           p.Swing==Stroke::Drop ? .32f : p.Slice ? .59f : 1.f;
+        return load*depth*stroke*(p.Motion==0 ? 1.f : Ease(.23f,.87f,p.Preparation));
+    }
+
+    // Only a real change of momentum opens the view down the court.
+    // Start and end at rest. There is no oscillation or change of pace.
+    static float Release(const Player& p)
+    {
+        const float t=p.SwingTime;
+        if (t<=0 || t>=.306f || p.Motion<0 || p.Feeding) return 0;
+        const float strength=Ease(.3f,.98f,p.Impact.Push.Length());
+        const float touch=p.Swing==Stroke::Drop ? .09f : p.Volley ? .37f : p.Slice ? .57f : 1.f;
+        return strength*touch*Ease(0,.109f,t)*(1-Ease(.109f,.306f,t));
+    }
+
     // A cable camera just inside the back wall. Bias the view toward the
     // side of a committed stroke, never toward a predicted CPU target.
     // Release the offset through the finish, before the next split step.
@@ -31,8 +55,9 @@ struct BaselineLens
         // Look over the shoulders on a dipping approach. Raise the
         // carriage rather than chasing the ball left and right.
         const float wing=player.Hand*(1.732f*swing+serve);
-        return {x*1.018f+wing,4.423f-.37f*retreat+.145f*approach,
-                -17.314f-.497f*retreat+.618f*approach};
+        const float advance=Commit(player);
+        return {x*1.018f+wing,4.423f-.37f*retreat+.145f*approach-.82f*advance,
+                -17.314f-.497f*retreat+.618f*approach+1.24f*advance};
     }
 
     static Vec Direction(Vec eye,const Player& player,float ballX,float ballHeight)
@@ -127,6 +152,9 @@ public:
         }
         Rail.Update(target,12.06f,dt,cut);
         Vec eye=Rail.Position;
+        const float opening=BaselineLens::Release(player);
+        eye.y+=.09f*opening;
+        eye.z-=.135f*opening;
         eye.z=std::max(-18.61f,std::min(eye.z,player.Z-3.86f));
         eye.x=std::clamp(eye.x,player.X-1.89f,player.X+1.89f);
         const auto aim=BaselineLens::Direction(eye,player,ball.x,ball.y);

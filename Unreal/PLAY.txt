@@ -175,7 +175,8 @@ MOUSE AND DISPLAY
        for shot details. Return to the match with Esc.
 
   Try F6 in setup, then Q and F5. Follow the first rally from behind the
-  near baseline. Use C to cycle through the other camera positions.
+  near baseline. Track moves closer on the wind-up and eases back
+  with the force of the shot. Tap Q again for the steady main view.
 
 REPLAY
   F2 > Auto Replays offers Off, Best points, All winners or Impact Cam.

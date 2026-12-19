@@ -35,6 +35,22 @@ struct TrackingAudit
 
     void Run(const Rig& rig)
     {
+        Player drive;
+        drive.Z=-11.9f;
+        drive.Motion=1;
+        drive.MotionTime=-.25f;
+        const auto press=BaselineLens::Rail(drive);
+        drive.Preparation=.2f;
+        const auto block=BaselineLens::Rail(drive);
+        Check(press.z-block.z>1.f && block.y-press.y>.67f,"move along the line of sight for a loaded drive");
+        drive.SwingTime=.109f;
+        Check(BaselineLens::Release(drive)==0,"no camera impulse on a missed stroke");
+        drive.Impact.Push={0,0,-1};
+        Check(BaselineLens::Release(drive)>.99f,"open the view on a strong impact");
+        drive.Swing=Stroke::Drop;
+        Check(BaselineLens::Release(drive)<.1f,"quiet camera for touch");
+        drive.SwingTime=.31f;
+        Check(BaselineLens::Release(drive)==0,"settled before the recovery step");
         HarbourTest::PanTrace monitor[BaselineLens::Count];
         for (const auto& point : {PressureCuts[0],PressureCuts[4],PressureCuts[7],FilmCuts[0],
                                   FilmCuts[1],FilmCuts[2],FilmCuts[12],MatchCut{0,19,false},

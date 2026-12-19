@@ -783,6 +783,8 @@ public:
                 if (Game.State==Phase::Ready && previous!=Phase::Ready) feet={};
                 const auto impact=feet.Update(p,previousMoment->Players[side],approach[side],
                                               speed,Step,MotionRig!=nullptr,light);
+                if (Game.State==Phase::InPlay && !impact.Slide)
+                    feet.Track(Game.Response.Shoes[side],p);
                 if (impact.Step) cues.StepOn[side]=true;
                 if (impact.Slide)
                 {

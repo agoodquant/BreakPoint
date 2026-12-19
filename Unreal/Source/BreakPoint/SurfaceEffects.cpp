@@ -111,19 +111,22 @@ void FHarbourView::Disturbance(UProceduralMeshComponent* Floor,const Harbour::Co
         }
     };
 
-    auto Scatter=[&](const auto& V,bool Shoe,int32 Seed)
+    auto Scatter=[&](const auto& V,const Harbour::ShoeMark* Mark,int32 Seed)
     {
+        const bool Shoe=Mark!=nullptr;
+        const FVector Path=Clay && Mark ? FVector(Mark->TrailZ*100.,Mark->TrailX*100.,0.) : FVector::ZeroVector;
+        const bool Drag=Path.SizeSquared()>1.;
         FRandomStream Random(Seed);
         const FVector P=Shoe ? FVector(V.Z*100,V.X*100,.30) :
             FVector(Hit.CentreZ()*100,Hit.CentreX()*100,.30);
-        const FVector Vel=FVector(V.Vz,V.Vx,0);
+        const FVector Vel=Drag ? Path : FVector(V.Vz,V.Vx,0);
         const FVector Along=Vel.IsNearlyZero()?FVector(1,0,0):Vel.GetSafeNormal();
         const FVector Side(-Along.Y,Along.X,0.);
-        const double T=FMath::Min(.72,double(V.Age));
         const float Weight=V.Energy;
         const auto Trace=Hit.Print.At(1.f);
         const double Radius=Shoe ? 7.83 : Hit.Print.At(.5f).Radius*100.;
-        const double Length=Shoe ? 14.+25.*Weight : Radius+.5*FVector2D(Trace.X,Trace.Z).Size()*100;
+        const double Length=Clay && Shoe ? 10.+Path.Size()*.5 :
+            Shoe ? 14.+25.*Weight : Radius+.5*FVector2D(Trace.X,Trace.Z).Size()*100;
         const float Life=Shoe ? 4.f : 3.f;
         const float Fade=1.f-FMath::SmoothStep(Life*.42f,Life,V.Age);
         const float Strength=Weight*Fade*(Clay ? .712f : .32f);
@@ -131,10 +134,10 @@ void FHarbourView::Disturbance(UProceduralMeshComponent* Floor,const Harbour::Co
         for (int32 K=0;K<Streaks;++K)
         {
             const double Lateral=K==0 ? 0. : K==1 ? .87 : K==2 ? -.87 : Random.FRandRange(-1.f,1.f);
-            const double Forward=K==0 ? (Shoe?.34:0.) : Random.FRandRange(-.46f,.84f);
+            const double Forward=K==0 ? (Shoe && !Clay?.34:0.) : Random.FRandRange(-.46f,.84f);
             const double H=K==0 ? Radius : Radius*Random.FRandRange(.14f,.42f);
             const double W=K==0 ? Length : Length*Random.FRandRange(.32f,.89f);
-            const FVector C=P+Along*(Length*Forward)+Side*(Radius*Lateral);
+            const FVector C=P+Path*.5+Along*(Length*Forward)+Side*(Radius*Lateral);
             Disc(C,Along*W,Side*H,K==1 || K==2 ? Particle : Soil,Strength*(K==0?1.f:.69f));
         }
         const FVector Sight=(Eye-P).GetSafeNormal();
@@ -142,29 +145,33 @@ void FHarbourView::Disturbance(UProceduralMeshComponent* Floor,const Harbour::Co
         const FVector Up=FVector::CrossProduct(Sight,Right);
         for (int32 K=0;K<Grains;++K)
         {
+            // Distribute births along the recorded skid. Pausing and
+            // seeking use the same distance and time as the live point.
+            const float U=Drag ? (K%10)*.1f : 0.f;
+            const float Age=V.Age-(Drag ? Mark->TravelTime*U : 0.f);
+            const double T=FMath::Min(.72,double(Age));
             const bool Powder=Clay && K<10;
-            const double Drag=Powder?5.7:2.13;
+            const double AirDrag=Powder?5.7:2.13;
             const double Spread=Random.FRandRange(-.97f,.97f);
             const double Speed=(Shoe?142.:88.)*Weight;
             const double SpeedUp=Speed*Random.FRandRange(.24f,1.25f);
-            const double Drift=(1.-FMath::Exp(-Drag*T))/Drag;
+            const double Drift=(1.-FMath::Exp(-AirDrag*T))/AirDrag;
             const double Forward=Speed*Random.FRandRange(.72f,2.35f);
             const double Z=Powder ? Drift*SpeedUp : T*(SpeedUp-490.5*T);
-            const double X=Drift*Forward+Length*Random.FRandRange(-.4f,.9f);
+            const double X=Drift*Forward+(Drag?13.:Length)*Random.FRandRange(-.4f,.9f);
             const double Y=Spread*(Radius+Drift*Speed*.77);
-            const float Age=V.Age;
             const float Fog=Powder ? 1.f-FMath::SmoothStep(.017f,.58f,Age) :
                 (Z>0 ? 1.f-FMath::SmoothStep(.04f,.26f,Age) : 0.f);
             const float FadeIn=FMath::SmoothStep(0.f,.019f,Age);
             const double Size=(Powder ? 5.1+44.*T : Random.FRandRange(.31f,1.30f))*(Shoe?1.:.62);
-            const FVector Center=P+Along*X+Side*Y+FVector::UpVector*FMath::Max(.28,Z);
+            const FVector Center=P+Path*U+Along*X+Side*Y+FVector::UpVector*FMath::Max(.28,Z);
             Disc(Center,Right*Size,Up*Size*(Powder?.81:1.31),Particle*Random.FRandRange(.57f,1.41f),
                  Weight*Fog*FadeIn*(Powder?.25f:.92f));
         }
     };
-    Scatter(Hit,false,913);
-    Scatter(Response.Shoes[0],true,543);
-    Scatter(Response.Shoes[1],true,657);
+    Scatter(Hit,nullptr,913);
+    Scatter(Response.Shoes[0],&Response.Shoes[0],543);
+    Scatter(Response.Shoes[1],&Response.Shoes[1],657);
     check(At==N);
     if (Initial)
     {

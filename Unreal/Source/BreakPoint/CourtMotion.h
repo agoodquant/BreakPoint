@@ -96,6 +96,8 @@ struct CourtContact
 struct ShoeMark
 {
     float X{},Z{},Vx{},Vz{},Age=10.f,Energy{};
+    // Displacement of a grounded pad from the start of a clay skid.
+    float TrailX{},TrailZ{},TravelTime{};
     void Start(float x,float z,float vx,float vz)
     {
         const float speed=std::max(.01f,BallMotion::Length(vx,0,vz));
@@ -105,7 +107,7 @@ struct ShoeMark
         Vx=vx;
         Vz=vz;
         Energy=std::clamp(speed/8.f,.41f,1.f);
-        Age=0;
+        TrailX=TrailZ=TravelTime=Age=0;
     }
 };
 struct CourtMotion

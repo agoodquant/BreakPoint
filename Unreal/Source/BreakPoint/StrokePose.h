@@ -9,6 +9,7 @@
 #include "ArmPath.h"
 #include "FootPlant.h"
 #include "RunningStroke.h"
+#include "ClaySlide.h"
 #include "DriveStep.h"
 #include "GripClearance.h"
 #include "GroundTurn.h"
@@ -190,6 +191,8 @@ struct Pose
             const Vec load{reach*.137f,-.107f*std::abs(reach),0};
             for (int k:{0,1,2,3,10,12,13,15,16}) joint[k]=joint[k]+load;
         }
+        const ClaySlide slide(p);
+        slide.Apply(joint,hips,chest);
         const RunningStroke running(p);
         running.Apply(joint,hips,chest);
         const DriveStep driveStep(p);
@@ -251,7 +254,7 @@ struct Pose
             const float heel=std::max({side>0 ? forehand.Load : backhand.Load,running.Weight,compact.Net,overhead.Weight});
             const float pitch=heel*std::clamp((joint[leg+2].y-.087f)/.211f,0.f,.55f);
             const float settle=std::max({running.Weight,anticipation.Travel*.68f,compact.Net*compact.Press});
-            bone[leg+2]=delivery.Shoe(side,runPose.Shoe(side,toe,pitch,settle));
+            bone[leg+2]=delivery.Shoe(side,slide.Shoe(side,runPose.Shoe(side,toe,pitch,settle)));
             FootPlant::Roll(p,side,joint[leg+2],bone[leg+2],advance,running.Weight,driveStep.Free);
             if (advance && FootPlant::Transition(p,side,joint[leg+2]))
             {
@@ -259,6 +262,7 @@ struct Pose
                 joint[leg+2].y=std::max(joint[leg+2].y,ShoeRoll(angle).Support(bone[leg+2]));
                 FootPlant::Retract(p,joint[leg],joint[leg+2]);
             }
+            if (advance) slide.Ground(side,joint[leg+2],bone[leg+2]);
             StrikeZone::Support(joint[leg],joint[leg+2]);
             Vec knee=backhand.Knee(side,forehand.Knee(side,runPose.Knee(side)));
             if (serve)
@@ -267,7 +271,7 @@ struct Pose
                 knee=Mix(knee,Frame::Torso(face*.85f).front,delivery.Strength*.86f);
             }
             if (overhead.Weight>0) knee=Mix(knee,Frame::Torso(toe).front,overhead.Weight);
-            Limb(leg,.44f,running.Knee(side,knee));
+            Limb(leg,.44f,running.Knee(side,slide.Knee(side,knee)));
             const Vec socket=Vec{side*.205f,.25f,0}+timing.Shoulder(side);
             joint[side<0?10:13]=joint[1]+bone[1].Apply(socket);
         }

@@ -10,6 +10,7 @@ namespace Harbour
 struct Footfall
 {
     float StepDelay{},SlideDelay{},Pending{};
+    int Dragging=-1;
     float Vx{},Vz{};
     static constexpr float Contact=.0035f;
 
@@ -39,7 +40,7 @@ struct Footfall
         {
             Vx=before.VelocityX;
             Vz=before.VelocityZ;
-            Pending=.15f;
+            Pending=rig && p.Steps.Surface==1 ? .227f : .15f;
         }
         Event out;
         if (!rig)
@@ -58,6 +59,12 @@ struct Footfall
                 const bool landing=old.Gap>Contact && before.Sole[i].y>0;
                 if (!quiet && StepDelay<=0 && speed>1.35f && landing) out.Step=true;
                 if (Pending<=0) continue;
+                // Let the outside shoe take the load before the scrape.
+                // A heel still in flight cannot start a mark under the
+                // other shoe just because the runner has begun braking.
+                const auto& brake=p.Steps.Brake;
+                if (brake.Age<.18f && brake.Intensity>.43f &&
+                    (brake.Age<.073f || i!=int(brake.Side>0))) continue;
                 // Prefer the shoe in the direction of the original run.
                 const auto pad=Point(p,i);
                 const float load=Vx*(pad.x-p.X)+Vz*(pad.z-p.Z);
@@ -73,8 +80,33 @@ struct Footfall
         return out;
     }
 
-    void Print(ShoeMark& mark,const Event& event,const Player& p) const
+    void Track(ShoeMark& mark,const Player& p)
     {
+        if (Dragging<0) return;
+        if (mark.Age>.43f || p.Steps.Surface!=1 || p.Steps.Shoe[Dragging].Gap>.018f)
+        {
+            Dragging=-1;
+            return;
+        }
+        const Vec pad=Point(p,Dragging);
+        const float x=pad.x-mark.X,z=pad.z-mark.Z;
+        const float dx=x-mark.TrailX,dz=z-mark.TrailZ;
+        // Lift the brush when the athlete changes direction. A new
+        // footprint must never bridge two discontinuous positions.
+        if (dx*mark.Vx+dz*mark.Vz<-.025f || dx*dx+dz*dz>.0225f || x*x+z*z>3.24f)
+        {
+            Dragging=-1;
+            return;
+        }
+        if (dx*dx+dz*dz<.000004f) return;
+        mark.TrailX=x;
+        mark.TrailZ=z;
+        mark.TravelTime=mark.Age;
+    }
+
+    void Print(ShoeMark& mark,const Event& event,const Player& p)
+    {
+        Dragging=p.Steps.Surface==1 ? event.Foot : -1;
         mark.Start(p.X,p.Z,Vx,Vz);
         if (event.Foot<0) return;
         mark.X=event.Position.x;

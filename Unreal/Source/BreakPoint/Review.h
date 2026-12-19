@@ -128,7 +128,14 @@ struct Moment
         else q.Roll(a.Ball,t/120.f);
         for (int i=0;i<2;++i)
             if (response.Shoes[i].Age<=b.Response.Shoes[i].Age)
-                response.Shoes[i].Age=mix(response.Shoes[i].Age,b.Response.Shoes[i].Age);
+            {
+                auto& shoeMark=response.Shoes[i];
+                const auto& next=b.Response.Shoes[i];
+                shoeMark.Age=mix(shoeMark.Age,next.Age);
+                shoeMark.TrailX=mix(shoeMark.TrailX,next.TrailX);
+                shoeMark.TrailZ=mix(shoeMark.TrailZ,next.TrailZ);
+                shoeMark.TravelTime=mix(shoeMark.TravelTime,next.TravelTime);
+            }
         if (response.Net.Age<=b.Response.Net.Age)
             response.Net.Age=mix(response.Net.Age,b.Response.Net.Age);
         if (response.Landing.Age<=b.Response.Landing.Age)

@@ -1,5 +1,6 @@
 #pragma once
 #include "TennisRig.h"
+#include "ClayBrake.h"
 
 namespace Harbour
 {
@@ -8,6 +9,7 @@ namespace Harbour
 // It affects pose only. The simulation owns speed, braking and reach.
 struct FootworkState
 {
+    ClayBrake Brake;
     float Approach[2]{};
     float Load{},Forward{},Lean{},Spring{};
     float Tempo{},Gather{};
@@ -34,6 +36,8 @@ struct FootworkState
 
     void Advance(float across,float forward,int wing,bool follow,int surface,float dt)
     {
+        if (surface==1 && Surface==1 && HasStep) Brake.Step(BeforeStep,{across,0,forward},dt);
+        else Brake={};
         Surface=surface;
         BeforeStep={across,0,forward};
         HasStep=true;
@@ -69,6 +73,7 @@ struct FootworkState
 
     void Blend(const FootworkState& other,float u)
     {
+        Brake.Blend(other.Brake,u);
         BeforeStep=Mix(BeforeStep,other.BeforeStep,u);
         Load+=u*(other.Load-Load);
         Forward+=u*(other.Forward-Forward);

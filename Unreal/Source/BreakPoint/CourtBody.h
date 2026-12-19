@@ -43,6 +43,8 @@ struct BodyMesh
     std::vector<BodyVertex> Vertices;
     std::vector<int32_t> Indices;
     std::vector<MuscleShape> Shapes;
+    struct Edge {int From,To;};
+    std::vector<Edge> Cuff[2];
 
     void BindMuscles()
     {
@@ -52,6 +54,20 @@ struct BodyMesh
         {
             MuscleShape shape;
             if (shape.Bind(index,Vertices[index])) Shapes.push_back(shape);
+        }
+        // Cache just the edges which can meet the moving cuff. The
+        // far mesh can have two entire rings on either side of the
+        // opening with no vertices close to the cuff plane.
+        for (auto& band:Cuff) band.clear();
+        for (size_t k=0;k<Indices.size();++k)
+        {
+            const int from=Indices[k],to=Indices[k%3==2 ? k-2 : k+1];
+            const auto& a=Vertices[from];
+            if (a.Segment!=10 && a.Segment!=13) continue;
+            const auto& b=Vertices[to];
+            if (b.Segment!=a.Segment || a.PositionA.y<=b.PositionA.y) continue;
+            if (a.PositionA.y>=-.56f && b.PositionA.y<=-.42f)
+                Cuff[a.Segment==13].push_back({from,to});
         }
     }
 

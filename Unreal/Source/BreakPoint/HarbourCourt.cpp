@@ -189,11 +189,12 @@ bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint
 template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMeshComponent* Model,UMaterialInterface* Material,
                          const Harbour::Pose& Pose,bool Away,const Harbour::Player& Player,bool Initial)
 {
-    auto& Garment=Bodies[Away?1:0].Clothing;
+    auto& Binding=Bodies[Away?1:0];
+    auto& Garment=Binding.Clothing;
     const int32 Identity=Player.Identity;
     const float Damp=Harbour::Ease(.04f,.58f,Player.Fatigue);
     Jersey.Fit(Pose,Away,Time,FMath::Max(Player.Run,Player.Effort),Identity,Player.Cloth,Damp,
-               Bodies[Away?1:0].Tension);
+               Binding.Tension,Binding.Sleeves.Band[0].Length>0 ? &Binding.Sleeves : nullptr);
     const int32 Index=int32(Athlete.parts.size());
     const int32 N=int32(Jersey.Vertices.size());
     if (Initial)
@@ -308,6 +309,11 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         Buffer.Points[I]=Court(Pos)*100;
         Buffer.Normals[I]=Court(N).GetSafeNormal();
     });
+    Binding.Sleeves.Measure(Body,Binding.Tension,Source,[&](int I)
+    {
+        const auto& V=Buffer.Points[I];
+        return Harbour::Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
+    });
     const int32 Index=int32(Athlete.parts.size())+1;
     if (Initial)
     {
@@ -383,6 +389,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
     BindingForView.Tension=Harbour::MuscleLoad::From(Pose,Player);
     double Stamp=PlayerTiming.Start();
     const bool Body=Tailored && FitBody(Model,KitMaterial,Pose,Player,Away,Rebuild);
+    if (!Body) BindingForView.Sleeves={};
     PlayerTiming.Mark(Stamp,PlayerTiming.Body);
     if (Tailored)
     {

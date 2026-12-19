@@ -65,12 +65,66 @@ void CheckLoadTransfer()
           hit.Ripple(.014f,hit.Push,false,1.f).Length()==0,"soft tissue shifts across the limb only");
 }
 
+// Compare the rendered polygon at the sleeve edge with the skinned
+// upper arm, including the coarsest geometry used at the far baseline.
+template<typename Fabric>
+void CheckSleeve(const Player& p,const Pose& pose,const BodyPose& body,const BodyMesh& mesh,
+                 Fabric& kit,float& clearance)
+{
+    const auto load=MuscleLoad::From(pose,p);
+    std::vector<Vec> skin(mesh.Vertices.size());
+    mesh.Skin(body,load,[&](int i,Vec point,Vec){skin[i]=point;});
+    SleeveFit fit;
+    fit.Measure(body,load,mesh,[&](int i){return skin[i];});
+    kit.Fit(pose,false,0,p.Effort,p.Identity,p.Cloth,0,load,&fit);
+    for (int side:{-1,1})
+    {
+        const auto& band=fit.Band[side>0];
+        Check(band.Length>.152f && band.Length<.170f,"cuff clears both ends of its binding");
+        auto edge=[&](int i)
+        {
+            const auto& v=kit.Vertices[Fabric::Sleeve(side,Fabric::SleeveRows-1,i%Fabric::Loop)];
+            const Vec d=v.Position-band.Centre;
+            Check(d.Dot(v.Normal)>0 && std::abs(d.Dot(band.Axis))<.0001f,"no turned cuff normals");
+            return d;
+        };
+        int crossings=0;
+        // Distant meshes can span the plane without a single vertex at
+        // that depth. Intersect each triangle edge with the actual plane.
+        for (size_t k=0;k<mesh.Indices.size();++k)
+        {
+            const int u=mesh.Indices[k];
+            if (mesh.Vertices[u].Segment!=(side<0?10:13)) continue;
+            const int v=mesh.Indices[k%3==2 ? k-2 : k+1];
+            const Vec from=skin[u]-band.Centre,to=skin[v]-band.Centre;
+            const float height=from.Dot(band.Axis),next=to.Dot(band.Axis);
+            if (height>0 || next<=0) continue;
+            const Vec d=Mix(from,to,-height/(next-height));
+            const Vec dir=d.Unit();
+            for (int i=0;i<Fabric::Loop;++i)
+            {
+                const Vec a=edge(i),b=edge(i+1);
+                if (dir.Dot(a+b)<=0 || a.Cross(dir).Dot(band.Axis)*b.Cross(dir).Dot(band.Axis)>0) continue;
+                const auto n=(a-b).Cross(band.Axis).Unit();
+                clearance=std::min(clearance,n.Dot(a)/n.Dot(dir)-dir.Dot(d));
+                ++crossings;
+                break;
+            }
+        }
+        Check(crossings>=12,"each mesh has a complete band of upper arm skin");
+    }
+}
+
 // Test the final skin against the actual shaft. A palm origin at the
 // correct location doesn't prevent curled fingers from crossing the wrap.
 void CheckGripContact(const Rig& rig)
 {
     int hands=0,poses=0,supports=0;
     float worst=0.f,leastGive=1.f;
+    MatchKit close;
+    TrackingKit track;
+    BroadcastKit wide;
+    float seam=1;
     for (int id=0;id<TourSize;++id)
     {
         const std::string path=std::string("Saved/Players/")+Profile(id).Slot+".skin";
@@ -79,6 +133,9 @@ void CheckGripContact(const Rig& rig)
         std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(stream),{});
         BodyMesh mesh;
         Check(mesh.Load({bytes.data(),bytes.size()}),"read authored grips");
+        BodyMesh rail,far;
+        AtCourtDistance(mesh,rail,1.51f);
+        AtCourtDistance(mesh,far);
         ++hands;
         for (int shot:{0,1,2,6,8,10,12,14,16})
         {
@@ -93,6 +150,12 @@ void CheckGripContact(const Rig& rig)
                 Pose pose;
                 pose.Sample(rig,player);
                 BodyPose body(pose,player);
+                if (tick==0 || tick==-8 || tick==12)
+                {
+                    CheckSleeve(player,pose,body,mesh,close,seam);
+                    CheckSleeve(player,pose,body,rail,track,seam);
+                    CheckSleeve(player,pose,body,far,wide,seam);
+                }
                 const Vec shaft=pose.bone[16].up;
                 for (int bone:{14,11})
                 {
@@ -129,6 +192,8 @@ void CheckGripContact(const Rig& rig)
         }
     }
     if (!hands) return;
+    std::printf("Sleeve clearance at three mesh densities, minimum %.3f mm\n",1000*seam);
+    Check(seam>.0001f && seam<.006f,"shirt is fitted to the contracting arm");
     std::printf("Grip: %d athletes, %d poses, %d upper hands, peak overlap %.3f mm, squeeze >=%.3f mm\n",
                 hands,poses,supports,1000*worst,1000*leastGive);
     Check(worst<.00095f && leastGive>.00135f,"grasp moves with the shaft through release");

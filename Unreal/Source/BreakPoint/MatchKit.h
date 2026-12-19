@@ -2,6 +2,8 @@
 #include "StrokePose.h"
 #include "MuscleLoad.h"
 #include "ShirtDrape.h"
+#include "ShoulderDrape.h"
+#include "SleeveFit.h"
 #include <array>
 #include <vector>
 
@@ -198,7 +200,7 @@ template<KitDetail Detail> struct PlayerKit
     }
 
     void Fit(const Pose& pose,bool away,float time,float effort,int id=-1,
-             const ClothMotion& motion={},float sweat=0.f,const MuscleLoad& load={})
+             const ClothMotion& motion={},float sweat=0.f,const MuscleLoad& load={},const SleeveFit* fitted=nullptr)
     {
         if (id<0) id=away?1:0;
         const auto colors=KitPalette::Of(id);
@@ -244,6 +246,7 @@ template<KitDetail Detail> struct PlayerKit
         }
         std::array<float,2> pulls{},folds{};
         std::array<Vec,2> blades{};
+        const ShoulderDrape shoulders[]={ShoulderDrape::Fit(pose,load,0),ShoulderDrape::Fit(pose,load,1)};
         for (int side:{-1,1})
         {
             const int arm=side<0 ? 10 : 13;
@@ -258,7 +261,7 @@ template<KitDetail Detail> struct PlayerKit
             const float x=std::cos(q),z=std::sin(q);
             const float pull=pulls[int(x>0)]*x*x;
             const float d=std::abs(x);
-            const float stretch=load.Reach[int(x>0)]*d;
+            const auto& shoulderPanel=shoulders[int(x>0)];
             const float tighten=load.Shoulder[int(x>0)]*d;
             const Vec lag=Mix(motion.Offset(ClothMotion::LeftHem),motion.Offset(ClothMotion::RightHem),.5f+.5f*x);
             const float slack=lag.y+.52f*lag.Dot(hips.front)*z+.43f*lag.Dot(hips.right)*x;
@@ -289,10 +292,9 @@ template<KitDetail Detail> struct PlayerKit
                 // arm takes slack out of the chest panel and pulls a
                 // diagonal fold across the back toward the sleeve.
                 const float yoke=Ease(.227f,.49f,h)*x*x;
-                const float pleat=stretch*std::max(0.f,-z)*rib*
-                    (.0028f*std::sin(71*h-9*d)+.0012f*std::sin(112*h-17*d));
-                const float press=(.008f*tighten*yoke+.005f*stretch*std::max(0.f,z)*rib);
-                p=p+blades[int(x>0)]*(.76f*yoke)+frame[band].Apply({x*press,0,z*(press+pleat)});
+                const auto panel=shoulderPanel.Panel(h,x,z);
+                const float press=.008f*tighten*yoke;
+                p=p+blades[int(x>0)]*(.76f*yoke)+frame[band].Apply(Vec{x*press,0,z*press}+panel.Offset);
                 if (j<=Shoulder)
                     p=ShirtDrape::FreePanel(h,x,z,lag,motion.Offset(ClothMotion::Back),p,frame[band]);
                 Vec color=Mix(base,insert,Ease(.75f,.935f,d)*(1-Ease(.38f,.50f,h)));
@@ -303,7 +305,7 @@ template<KitDetail Detail> struct PlayerKit
                 else color=Mix(color,insert,.39f*Ease(.224f,.286f,slash)*(1-Ease(.329f,.394f,slash)));
                 // The high-frequency embroidery is filtered by the knit shader.
                 if (j==1) color=base*.50f;
-                color=color*ShirtDrape::Shade(h,x,z,crease,sweat,pull);
+                color=color*(panel.Shade*ShirtDrape::Shade(h,x,z,crease,sweat,pull));
                 if (j>Shoulder)
                 {
                     const int k=j-Shoulder;
@@ -332,8 +334,10 @@ template<KitDetail Detail> struct PlayerKit
             const Vec axis=(pose.joint[arm+1]-pose.joint[arm]).Unit();
             const Vec peak=Transport(outward,axis,spine.up);
             const Vec front=Transport(outward,axis,spine.front);
-            const Vec cuff=pose.joint[arm]+axis*.171f;
+            const auto* band=fitted ? &fitted->Band[int(side>0)] : nullptr;
+            const Vec cuff=band ? band->Centre : pose.joint[arm]+axis*.171f;
             const float force=load.Shoulder[int(side>0)];
+            const auto& shoulder=shoulders[int(side>0)];
             const Vec lag=motion.Offset(ClothMotion::LeftSleeve+int(side>0));
             for (int i=0;i<Loop;++i)
             {
@@ -344,16 +348,17 @@ template<KitDetail Detail> struct PlayerKit
                 const float press=radial.Dot(lag);
                 // Ribbed binding follows the upper arm more closely
                 // than the cloth above it. Keep a little ease at rest.
-                const float rim=.0669f+.00104f*std::sin(angle*5)+.00153f*force+
-                    std::clamp(press*.17f,-.00061f,.00126f);
+                const float rim=band ? band->Radius(radial,press,force) :
+                    .0669f+.00104f*std::sin(angle*5)+.00153f*force+std::clamp(press*.17f,-.00061f,.00126f);
                 const Vec end=cuff+radial*rim;
                 for (int j=0;j<SleeveRows;++j)
                 {
                     const float t=(j+1.f)/SleeveRows;
                     const float bunch=4*t*(1-t);
                     const float ridge=.21f*press*std::sin(18*t+angle*3.f);
+                    const float flex=.0041f*force*(.8f+.2f*co)+shoulder.Sleeve(t,co,si);
                     const Vec p=cloth.Deltoid(start,end,axis,outward,spine.up,radial,t,co,angle,j==SleeveRows-2)
-                        +(lag*.32f+radial*(ridge+.0064f*force*(.8f+.2f*co)))*bunch;
+                        +(lag*.32f+radial*(ridge+flex))*bunch;
                     const float u=2.f*i/Loop;
                     Vec color=Mix(base,insert,Ease(.59f,.71f,t)*.74f);
                     const int cuffBand=(id%3==0 ? 3 : 4);

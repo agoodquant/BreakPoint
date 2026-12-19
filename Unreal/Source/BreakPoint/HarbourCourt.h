@@ -31,6 +31,7 @@ struct FHarbourView
     {
         Harbour::BodyMesh Skin,TrackSkin,SmallSkin;
         Harbour::MuscleLoad Tension;
+        Harbour::SleeveFit Sleeves;
         FClubGeometry Geometry,Accessories,Clothing;
         Harbour::CourtWear Wear,TrackWear,SmallWear;
         Harbour::KitDetail Detail=Harbour::KitDetail::Broadcast;

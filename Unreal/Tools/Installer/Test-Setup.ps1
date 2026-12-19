@@ -24,10 +24,24 @@ $shell = New-Object -ComObject WScript.Shell
 function Invoke-Installer([string]$Exe, [string]$Label, [string[]]$Options) {
     $log = Join-Path $Build "$Label.log"
     $flags = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=""$log""") + $Options
-    $run = Start-Process -FilePath $Exe -WindowStyle Hidden -ArgumentList $flags -PassThru -Wait
-    if ($run.ExitCode) {
-        if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 30 }
-        throw "$Label failed with exit code $($run.ExitCode)."
+    # Start-Process -Wait also waits for descendants, including Windows
+    # shell helpers. Inno reports the installation result on its own process.
+    Write-Host "Starting $Label."
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $run = Start-Process -FilePath $Exe -WindowStyle Hidden -ArgumentList $flags -PassThru
+    try {
+        while (!$run.WaitForExit(30000)) {
+            Write-Host "$Label still running after $([int]$clock.Elapsed.TotalSeconds) seconds."
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 3 -ErrorAction Continue }
+            if ($clock.Elapsed.TotalMinutes -ge 5) { throw "$Label timed out." }
+        }
+        if ($run.ExitCode) { throw "$Label failed with exit code $($run.ExitCode)." }
+        Write-Host "$Label completed in $([int]$clock.Elapsed.TotalSeconds) seconds."
+    } catch {
+        if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 30 -ErrorAction Continue }
+        throw
+    } finally {
+        $run.Dispose()
     }
 }
 
@@ -99,6 +113,12 @@ Write-Host 'Reinstall repaired the controls guide and created the requested desk
 $uninstaller = @(Get-ChildItem -LiteralPath $app -File -Filter 'unins*.exe')
 if ($uninstaller.Count -ne 1) { throw 'Expected one uninstaller.' }
 Invoke-Installer $uninstaller[0].FullName 'Uninstall' @()
+# The temporary uninstaller can finish removing its own files just after
+# the launcher exits. Never skip the final file and registration checks.
+$cleanup = [Diagnostics.Stopwatch]::StartNew()
+while ((Test-Path -LiteralPath $uninstaller[0].FullName) -and $cleanup.Elapsed.TotalSeconds -lt 15) {
+    Start-Sleep -Milliseconds 200
+}
 foreach ($path in $registry, $startMenu, $desktop) {
     if (Test-Path -LiteralPath $path) { throw "Uninstaller left $path" }
 }

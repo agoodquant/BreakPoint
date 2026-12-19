@@ -141,6 +141,7 @@ struct BodyPose
     static void Record(const Rig& rig,Player& player,Pose& pose)
     {
         DriveStep::Load(player);
+        OverheadPose::ReadLob(player);
         pose.Sample(rig,player,true);
         const BodyPose body(pose,player,true);
         const float tick=(player.Z>0 ? -1.f : 1.f)/(120.f*player.Scale());

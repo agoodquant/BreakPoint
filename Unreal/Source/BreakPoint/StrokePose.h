@@ -234,6 +234,7 @@ struct Pose
             const float tick=(p.Z>0 ? -1.f : 1.f)/(120.f*p.Scale());
             const Vec step{tick*p.Hand*p.VelocityX,0,tick*p.VelocityZ};
             p.Trunk.Carry(joint,bone[0],bone[1],step,p.Scale(),seconds,balance,advance);
+            if (advance) OverheadPose::Redirect(p,bone[0],bone[1]);
         }
         const Vec cervical=joint[1]+bone[1].up*.333f+bone[1].front*.014f;
         joint[2]=cervical;

@@ -61,6 +61,68 @@ struct OverheadPose
         j[9].y+=.27f*last*(1-last)*Load;
     }
 
+    // Only the simulation records decisions. A replay displays the
+    // already solved pelvis and chest axes, including between ticks.
+    static void ReadLob(Player& p)
+    {
+        auto& body=p.Trunk;
+        const bool preparing=p.Overhead && p.Motion>0 && p.SwingTime<0 && !p.Feeding;
+        if (!preparing || !body.Active())
+        {
+            body.Reversing=false;
+            return;
+        }
+        // A runner can be facing the backhand side even on a forehand.
+        // Commit to the shortened turn until the stroke ends or is cancelled.
+        body.Reversing=body.Reversing || p.Motion==2 || body.Belt.z>.54f || body.Right.z>.54f;
+    }
+
+    // Fit a cubic from the previous angle and angular speed to the
+    // shorter coil. The second span meets the ordinary smash at contact.
+    // All timings use real seconds left to hit the ball.
+    // PeakLead is in seconds. Angles and angular speed use degrees.
+    struct Redirection
+    {
+        float PeakLead,LoadAngle,StrikeAngle,StrikeSpeed;
+
+        void Apply(Frame& f,Vec from,Vec travel,float remaining) const
+        {
+            const auto yaw=[](Vec v){return std::atan2(-v.z,v.x);};
+            constexpr float radians=Pi/180;
+            float angle;
+            if (remaining>PeakLead)
+            {
+                const float start=yaw(from);
+                // Replan from the actual movement every 120 Hz step.
+                const float prior=std::clamp(start-yaw(from-travel),-.128f,.128f);
+                const float u=1/(1+120*(remaining-PeakLead));
+                angle=start+(LoadAngle*radians-start)*u*u*(3-2*u)+prior*(1-u)*(1-u);
+            }
+            else
+            {
+                const float u=1-remaining/PeakLead;
+                const float swing=(StrikeAngle-LoadAngle)*u*u*(3-2*u);
+                angle=(LoadAngle+swing+StrikeSpeed*remaining*u*u)*radians;
+            }
+            // Rotate the complete frame so the existing shoulder tilt survives.
+            const Frame r=Frame::Torso(angle-yaw(f.right));
+            f={r.Apply(f.right),r.Apply(f.up),r.Apply(f.front)};
+        }
+    };
+
+    static void Redirect(const Player& p,Frame& pelvis,Frame& shoulders)
+    {
+        const TorsoGuide& body=p.Trunk;
+        if (!body.Reversing) return;
+        const float full=Ease(.29f,.899f,p.Preparation);
+        // The pelvis finishes loading first. A late reach has just a
+        // small shoulder lift and a short turn before the strike.
+        const Redirection pivot{.074f+.047f*full,5+12*full,-8.4f-10.7f*full,136+72*full};
+        const Redirection upper{.062f+.039f*full,11+30*full,-12.1f-7.6f*full,307+262*full};
+        pivot.Apply(pelvis,body.Belt,body.Pivot,-p.SwingTime);
+        upper.Apply(shoulders,body.Right,body.Turn,-p.SwingTime);
+    }
+
     float Toe(int side,float rest) const
     {
         const float start=side>0 ? 1.18f : .514f;

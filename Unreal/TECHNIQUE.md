@@ -143,6 +143,11 @@ Step forward. The racket drops as the hips open. The hitting shoulder
 rises to meet the ball, and the trailing leg comes through in the air.
 The feet land in reverse order and step back into the ready stance.
 
+Press **F6** and select **From volley to smash**. Use **N** to stop at
+shot eight, then use **G** and **T** to inspect the turn. The player starts
+on the backhand side. Watch the hips reverse before the shoulders
+as the player adjusts for the smash.
+
 ## Review a point you played
 
 After the point, press **R**, then **T**. The replay pauses at the hit

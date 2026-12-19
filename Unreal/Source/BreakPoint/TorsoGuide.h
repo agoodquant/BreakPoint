@@ -10,6 +10,7 @@ struct TorsoGuide
 {
     Vec Hip{},Ribs{},Up{},Right{},Belt{};
     Vec HipStep{},RibStep{},UpStep{},Turn{},Pivot{};
+    bool Reversing{};
     bool Active() const {return Hip.y>.1f;}
 
     void Record(Vec base,Vec centre,const Frame& chest,const Frame& waist)

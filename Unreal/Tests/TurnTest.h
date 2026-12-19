@@ -169,3 +169,61 @@ void CheckMovingTurn(const Rig& rig)
         }
     }
 }
+
+// Use the actual return decisions. The same lob can arrive during a
+// backhand take-back, a backward run or a last-second reflex block.
+void CheckLobRecovery(const Rig& rig)
+{
+    int contacts=0,blocks=0,forehand=0,left=0;
+    for (const auto& cut : {FilmCuts[8],MatchCut{0,99,false},MatchCut{0,186,false}})
+    {
+        Session session;
+        session.MotionRig=&rig;
+        session.Openings=false;
+        session.KeepReplay=false;
+        MatchPilot::Select(session,cut.Surface,cut.Variation);
+        Controls keys;
+        keys.Accept=true;
+        session.Update(keys,0);
+        struct History
+        {
+            float belt{},chest{},speed{},pivot{};
+            bool reversing=false;
+        } last[2]{};
+        for (int tick=0;tick<4800;++tick)
+        {
+            const auto& game=session.Game;
+            const auto result=session.Update(MatchPilot::Play(game,cut.Variation),Session::Step);
+            for (int end:{0,1})
+            {
+                const auto& p=game.Players[end];
+                auto& old=last[end];
+                Pose pose;
+                pose.Sample(rig,p);
+                const auto turn=RacketTrack::Measurement::From(p,pose);
+                const float hip=turn.Hip-old.belt;
+                const float speed=turn.Shoulder-old.chest;
+                const bool impact=result.Contact && end!=game.Receiver && p.Overhead;
+                if (p.Trunk.Reversing || old.reversing)
+                {
+                    Check(std::abs(hip)<9 && std::abs(speed)<10,"turn smoothly out of the backhand for a lob");
+                    Check(std::abs(speed-old.speed)<6 && std::abs(hip-old.pivot)<5,
+                          "brake the torso before reversing under a lob");
+                }
+                if (impact && old.reversing)
+                {
+                    ++contacts;
+                    left+=p.Hand<0;
+                    forehand+=p.Motion==1;
+                    blocks+=p.Preparation<.5f;
+                    Check(!p.Trunk.Reversing,"release the turn at impact");
+                    Check((pose.StringCentre()-StrikeZone::Center(p)).Length()*p.Scale()<.003f,
+                          "changing direction preserves smash contact");
+                }
+                old={turn.Hip,turn.Shoulder,speed,hip,p.Trunk.Reversing};
+            }
+            if (result.Point) break;
+        }
+    }
+    Check(contacts>=4 && blocks && forehand && left,"cover a rushed change of wing and a running smash");
+}

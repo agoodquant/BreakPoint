@@ -625,6 +625,7 @@ void CheckMotion()
     CheckBodyTurn(athlete.rig);
     CheckHeldTurn(athlete.rig);
     CheckMovingTurn(athlete.rig);
+    CheckLobRecovery(athlete.rig);
     CheckDriveRelease(athlete.rig);
     CheckGripContact(athlete.rig);
     CheckLoadTransfer();

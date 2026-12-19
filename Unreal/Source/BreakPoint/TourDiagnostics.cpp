@@ -1,4 +1,5 @@
 #include "HarbourGameMode.h"
+#include "MatchCamera.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"

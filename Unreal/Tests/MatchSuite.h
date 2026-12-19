@@ -31,6 +31,7 @@
 #include "../Source/BreakPoint/ReactionLens.h"
 #include "../Source/BreakPoint/BaselineLens.h"
 #include "../Source/BreakPoint/NetGame.h"
+#include "../Source/BreakPoint/SolanaLens.h"
 #include "CameraTrace.h"
 
 namespace HarbourChecks
@@ -395,6 +396,7 @@ void CheckToss(const Rig& rig)
 }
 
 #include "BaselineLensTest.h"
+#include "SolanaLensTest.h"
 #include "ReactionLensTest.h"
 #include "TrackingTest.h"
 
@@ -678,6 +680,7 @@ void CheckMotion()
     CheckGait(rig);
     CheckSplitStep(rig);
     CheckBaselineLenses();
+    CheckSolanaLens();
     CheckReactionLens();
     TrackingAudit{}.Run(rig);
     CheckCourtsideLens();

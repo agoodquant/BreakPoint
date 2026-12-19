@@ -304,13 +304,19 @@ void AHarbourGameMode::RunCourtTest(APlayerController* PC)
             bNight=false;
             LightArena();
         }
-        if (TestFrame==1003) View->SetSurface(Arena,1);
+        // Reframe the same frozen exchange on each court. Swapping just
+        // the material leaves the previous venue's camera and sun active.
+        if (TestFrame==1003 || TestFrame==1012 || TestFrame==1021)
+        {
+            const int SavedSurface=G.Surface;
+            G.Surface=TestFrame==1003 ? 1 : TestFrame==1012 ? 2 : SavedSurface;
+            Present(0.f);
+            G.Surface=SavedSurface;
+        }
         if (TestFrame==1011)
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("HarbourClay.png"),true,false);
-        if (TestFrame==1012) View->SetSurface(Arena,2);
         if (TestFrame==1020)
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("HarbourGrass.png"),true,false);
-        if (TestFrame==1021) View->SetSurface(Arena,G.Surface);
         if (TestFrame==1026)
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("HarbourDay.png"),true,false);
         ++TestFrame;

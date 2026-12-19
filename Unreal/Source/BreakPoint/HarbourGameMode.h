@@ -6,10 +6,11 @@
 #include "Menu.h"
 #include "WatchPoints.h"
 #include "CourtsideLens.h"
+#include "SolanaLens.h"
 #include "ReactionLens.h"
 #include "HarbourGameMode.generated.h"
 
-class ACameraActor;
+class AMatchCamera;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class UStaticMesh;
@@ -68,7 +69,7 @@ private:
     int32 LastCupRevision=0;
     void LightArena();
     UPROPERTY() TObjectPtr<UStaticMesh> Sphere;
-    UPROPERTY() TObjectPtr<ACameraActor> TV;
+    UPROPERTY() TObjectPtr<AMatchCamera> TV;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> FineBall;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> PartnerBall;
@@ -125,6 +126,8 @@ private:
     void DragReplay(APlayerController* PC,const Harbour::MenuLayout& Layout,float X,float Y,Harbour::Controls& Keys);
     int32 PreviousSubject=INDEX_NONE;
     Harbour::BaselineRig TrackingRig;
+    Harbour::SolanaLens ClayCamera;
+    bool bClayCamera=false;
     Harbour::CourtsideRig CloseRig;
     Harbour::ReactionLens ReactionRig;
     bool bWasReaction=false;

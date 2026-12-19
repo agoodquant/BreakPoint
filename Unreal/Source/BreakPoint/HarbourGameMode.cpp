@@ -1,5 +1,6 @@
 #include "HarbourGameMode.h"
 #include "BaselineLens.h"
+#include "MatchCamera.h"
 #include "ImpactLens.h"
 #include "RacketFeedback.h"
 #if WITH_EDITOR
@@ -12,7 +13,6 @@
 #include "PlayerLook.h"
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
-#include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
@@ -388,7 +388,7 @@ void AHarbourGameMode::BeginPlay()
         Floods.Add(Rim);
     }
     LightArena();
-    TV=GetWorld()->SpawnActor<ACameraActor>();
+    TV=GetWorld()->SpawnActor<AMatchCamera>();
     PC->bAutoManageActiveCameraTarget=false;
     PC->SetViewTarget(TV);
     // Canvas buttons coexist with the player's keyboard controls, even in a rally.
@@ -614,7 +614,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         FeaturedPlayer!=INDEX_NONE ? FeaturedPlayer :
         Tennis.CameraPlayer();
     const bool Reaction=Subject!=INDEX_NONE && Tennis.ReactionSide()==Subject;
-    const bool Cut=IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject ||
+    const bool Baseline=!Lobby && Subject==INDEX_NONE && !Tennis.Introducing() && !Tennis.History.LineView();
+    const bool FromStand=Baseline && Tennis.Camera==0 && Tennis.Game.Surface==1;
+    const bool Cut=FromStand!=bClayCamera || IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject ||
                    Lobby!=bShowWasLobby || Tennis.ReplaySeek || Reaction!=bWasReaction;
     bWasReaction=Reaction;
     LastIntro=IntroShot;
@@ -635,7 +637,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const bool Watching=Match && (State==Harbour::Phase::InPlay || Tennis.History.Active());
     const bool React=Match && !Tennis.History.Active() &&
         (State==Harbour::Phase::Point || State==Harbour::Phase::Finished) && Tennis.Game.Clock<2.7f;
-    const bool Baseline=!Lobby && Subject==INDEX_NONE && !Tennis.Introducing() && !Tennis.History.LineView();
+    bClayCamera=FromStand;
+    TV->NearPlaneCm=FromStand ? Harbour::SolanaLens::NearPlane*100.f : -1.f;
     const bool Track=Baseline && Tennis.Camera==Harbour::BaselineLens::Tracking;
     const int32 Quality=Tennis.Options[Harbour::Preferences::Quality];
     // A replay should spend the extra detail on the athlete. Switching
@@ -874,9 +877,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         const float PanTime=Tennis.Paused || Tennis.Help || Tennis.Stats || Tennis.Options.Shown ||
             Tennis.ConfirmExit ? 0.f : MotionDelta;
         const bool Reset=Cut || DeltaSeconds<=0.f;
-        const auto Shot=Track ?
-            TrackingRig.Update(M.Players[0],M.Visible ? Harbour::Vec{B.X,B.Y,B.Z} : Harbour::Vec{M.Players[0].X,0,0},
-                               PanTime,Reset) :
+        const auto Aim=M.Visible ? Harbour::Vec{B.X,B.Y,B.Z} : Harbour::Vec{M.Players[0].X,0,0};
+        const auto Shot=FromStand ? ClayCamera.Update(M.Players[0],Aim,PanTime,Reset) :
+            Track ? TrackingRig.Update(M.Players[0],Aim,PanTime,Reset) :
             TrackingRig.Broadcast(Tennis.Camera,M.Players[0],{B.X,B.Y,B.Z},PanTime,Reset);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
         Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
@@ -901,8 +904,21 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     if (Paired) View->Disturbance(Ground,Companion->Response,Eye,bNight,true);
     PreviousSubject=Subject;
     bShowWasLobby=Lobby;
-    // Keep a visible highlight at broadcast distance without changing collision.
-    const float Radius=FMath::Max(Harbour::BallMotion::Radius,float(FVector::Distance(Eye,Ball->GetComponentLocation()))*.0000158f);
+    // The narrow lens resolves the physical diameter at the near end.
+    // Preserve a small bright core at the far end without doubling it.
+    const FVector RayToBall=Ball->GetComponentLocation()-Eye;
+    const float Floor=FromStand ? .00000996f : .0000158f;
+    float Radius=FMath::Max(Harbour::BallMotion::Radius,float(RayToBall.Size())*Floor);
+    if (FromStand)
+    {
+        const float Depth=float(FVector::DotProduct(RayToBall,(Focus-Eye).GetSafeNormal()))*.01f;
+        const float Adjust=Harbour::SolanaLens::RunoutScale(Depth);
+        if (Adjust>1.f)
+        {
+            Ball->SetWorldLocation(Eye+RayToBall*Adjust);
+            Radius*=Adjust;
+        }
+    }
     const float Compress=M.Visible ? M.Response.Landing.Compression() : 0.f;
     Ball->SetWorldScale3D(FVector(2.f*Radius));
     if (auto* Cover=Cast<UMaterialInstanceDynamic>(Ball->GetMaterial(0)))

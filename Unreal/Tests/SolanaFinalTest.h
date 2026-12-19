@@ -1,7 +1,61 @@
 #pragma once
 
+// Run the same opening exchanges through ordinary Match TV. A slide
+// into a corner is welcome. Once a player pushes back, the outside
+// shoe must take the load before the recovery stride leaves the clay.
+void CheckClayAnchor(const Rig& rig)
+{
+    Session match;
+    match.KeepReplay=false;
+    match.MotionRig=&rig;
+    match.Setup.Options={0,7,1,3,2,int(Event::Exhibition)};
+    match.Load(5253);
+    Controls start;
+    start.Broadcast=true;
+    match.Update(start,0);
+    Vec prior[2][2]{};
+    int points=0,total=0,held=0,skate=0,strikes=0,planted=0;
+    for (int tick=1;tick<36000 && points<8;++tick)
+    {
+        const auto cue=match.Update({},Session::Step);
+        const auto& game=match.Game;
+        if (cue.Point) ++points;
+        for (int i:{0,1})
+        {
+            const auto& p=game.Players[i];
+            const RunningStroke run(p);
+            float pace[2]{};
+            for (int k:{0,1})
+            {
+                const auto pad=Footfall::Point(p,k);
+                pace[k]=(pad-prior[i][k]).Length()/Session::Step;
+                prior[i][k]=pad;
+            }
+            const float back=(i?1.f:-1.f)*p.Hand*run.Side*p.VelocityX;
+            if (game.State!=Phase::InPlay || p.Steps.Load<=.63f || back<=1.55f ||
+                run.Time<=-.103f || run.Time>=.042f || p.HighPose || p.VolleyPose) continue;
+            ++total;
+            const int k=run.Side>0;
+            const auto& shoes=p.Steps.Shoe;
+            const bool bearing=shoes[k].Gap<.012f && pace[k]<1.65f;
+            if (bearing) ++held;
+            if (shoes[0].Gap<.035f && shoes[1].Gap<.035f && pace[0]>2.25f && pace[1]>2.25f) ++skate;
+            if (cue.Contact && game.Receiver!=i)
+            {
+                ++strikes;
+                if (bearing) ++planted;
+            }
+        }
+    }
+    std::printf("Clay reversals: %d/%d outside plants at impact, %d/%d support ticks, %d drift ticks\n",
+                planted,strikes,held,total,skate);
+    Check(points==8 && strikes>=8 && planted>.58f*strikes && total>=100 &&
+          held>total*.48f && skate<total*.15f,"push off the outside pad before a running recovery");
+}
+
 void CheckSolanaFinal(const Rig& rig)
 {
+    CheckClayAnchor(rig);
     // A direct start also works from a practice or local preset. Keep
     // the user's original exhibition, camera and drills in the save.
     Session match;

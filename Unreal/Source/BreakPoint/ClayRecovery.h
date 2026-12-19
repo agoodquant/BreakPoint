@@ -8,15 +8,34 @@ namespace Harbour
 // measured in metres travelled under the hips, at the actual run speed.
 struct ClayRecovery
 {
+    Vec Anchor{};
+    float Plant{},Support{};
     float Side{},Energy{},Across{},Forward{},Time{},First{},Second{},Rise{},Push{},Sweep{};
     explicit ClayRecovery(const Player& p,const RunningStroke& stroke)
     {
         if (!stroke.Skid || !stroke.Side || p.Feeding) return;
         Time=stroke.Time;
-        if (Time<-.124f || Time>.453f) return;
+        if (Time<-.229f || Time>.453f) return;
         Side=stroke.Side;
         const float facing=p.Z>0 ? -1.f : 1.f;
         const float velocity=-facing*p.VelocityX*p.Hand*Side;
+        // As the hips reverse, a full-width stance would pull the
+        // outside shoe back across the clay. Shorten the final step
+        // using the remaining travel to impact. Let the hip pass the
+        // forefoot, then lift the heel and release into the crossover.
+        if (Time<.172f)
+        {
+            const float set=Ease(.28f,.76f,p.Steps.Load)*(1-p.HighPose)*(1-p.VolleyPose);
+            const float early=std::clamp(-Time,0.f,.134f);
+            const float follow=velocity+early*9.3f;
+            Plant=set*Ease(.36f,2.03f,follow)*Ease(-.227f,-.127f,Time)*(1-Ease(.044f,.172f,Time));
+            const float delta=std::clamp(Time,-.133f,.034f);
+            const float reach=std::clamp(.591f+delta*velocity/p.Scale()-6.72f*early*early,.285f,.764f);
+            const float roll=Ease(-.007f,.109f,Time);
+            const float depth=.011f-delta*std::clamp(facing*p.VelocityZ/p.Scale(),-2.24f,2.24f);
+            Anchor={Side*reach,.085f+.194f*roll,depth+.173f*roll};
+            Support=Plant*Ease(-.185f,-.114f,Time)*(1-Ease(.002f,.047f,Time));
+        }
         const float reversing=Ease(1.07f,3.17f,velocity);
         const float travel=Ease(-.124f,-.012f,Time)*(1-Ease(.336f,.453f,Time));
         Energy=travel*reversing*Ease(.14f,.72f,p.Steps.Load)*(1-p.HighPose)*(1-p.VolleyPose)*
@@ -43,7 +62,7 @@ struct ClayRecovery
 
     void Steps(Vec (&j)[18]) const
     {
-        if (Energy<=0) return;
+        if (Energy<=0 && Plant<=0) return;
         const int out=Side>0 ? 9 : 6;
         const int in=15-out;
         const float reach=std::clamp((Time-.124f)*Across,-.033f,.378f);
@@ -56,9 +75,13 @@ struct ClayRecovery
                           .017f+.198f*Push-Forward*std::clamp(Time-.317f,-.073f,.062f)};
         j[in]=Mix(j[in],first,Energy);
         j[out]=Mix(j[out],second,Energy);
+        if (Plant>0) j[out]=Mix(j[out],Anchor,Plant);
     }
 
-    float Hold(int side) const { return Energy*(side==Side ? Second : First); }
+    float Hold(int side) const
+    {
+        return side==Side ? std::max(Second*Energy,Support) : First*Energy;
+    }
 
     float Toe(int side,float current) const
     {

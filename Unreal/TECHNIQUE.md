@@ -118,7 +118,7 @@ watch the racket come up in a single arc as the legs extend.
 On the kick serve the racket travels more sharply across and up through
 contact. In a match, move along the baseline with **A** and **D** before
 starting the toss. Press **B** to settle with a bounce. Hold **H**, **J**,
-**I** or **J + L** and release in the green zone. Step through a serve
+**I** or **J + I** and release in the green zone. Step through a serve
 from the side to see the tossing elbow fold in toward the ribs. As the
 racket swings across, the free arm moves back and the rear leg lifts.
 Watch how the lead knee flexes on landing.

@@ -68,7 +68,7 @@ class Scoreboard
         Rect(406,143,788,614,Navy,.98f);
         Rect(406,143,788,5,Mint);
         Text(L"ON COURT",451,182,4);
-        const wchar_t* keys[]={L"W  A  S  D",L"H    /    J",L"I   /   K   /   L",L"SERVE",L"J + L",L"C    /    R",L"P    /    Esc",L"F11   /   M"};
+        const wchar_t* keys[]={L"W  A  S  D",L"H    /    J",L"I   /   K   /   L",L"SERVE",L"J + I",L"C    /    R",L"P    /    Esc",L"F11   /   M"};
         const wchar_t* notes[]={L"Run early. Hold a shot, then aim with A / D.",
             L"Flat drive    /    Topspin",L"Slice    /    Drop shot    /    Lob",L"Hold H, J or I. Release in the green zone.",
             L"Kick with sidespin on serve",L"Change camera    /    Replay the last eight seconds",
@@ -142,7 +142,7 @@ class Scoreboard
             if (g.Server) Text(L"I   Slice        K   Drop        L   Lob",65,819,0);
             else
             {
-                Text(L"I   Slice        J + L   Kick with slice",65,810,0);
+                Text(L"I   Slice        J + I   Kick with slice",65,810,0);
                 Rect(66,843,447,5,0x37546b);
                 Rect(66+447*g.IdealRelease()-26,843,52,5,Mint);
                 Rect(64+447*(g.State==Phase::Toss?g.Toss():0.f),837,4,16,White);

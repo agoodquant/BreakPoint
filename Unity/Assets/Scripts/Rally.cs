@@ -640,7 +640,8 @@ namespace BreakPoint
                 X = p.X + (Server == 0 ? 1 : -1) * p.Hand * (-.24f + .41f * u);
                 bool held = Server == 1 ? SecondPressed : pressing;
                 // A two-key serve can be entered across frames. Keep it latched through release.
-                if (!released && held && ServeChoice == Stroke.Topspin &&
+                bool canMix = ServeChoice == Stroke.Topspin || (Server == 0 && ServeChoice == Stroke.Slice);
+                if (!released && held && canMix &&
                     (Server == 0 ? shot : SecondShot) == Stroke.KickSlice)
                     ServeChoice = Stroke.KickSlice;
                 if (!held && !released)

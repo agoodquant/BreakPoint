@@ -73,7 +73,7 @@ the original strike at the playback speed. [How the sound works](SOUND.md)
 | I | Slice | Slice |
 | K | Drop | |
 | L | Lob | |
-| J + L | | Kick with sidespin |
+| J + I | | Kick with sidespin |
 
 Run in behind a deep ball for a volley. A high ball within reach becomes an
 overhead. Early preparation gives a fuller swing, while a late block can

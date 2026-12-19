@@ -285,7 +285,7 @@ namespace BreakPoint
                 game.SecondX = Axis(KeyCode.LeftArrow, KeyCode.RightArrow);
                 game.SecondZ = Axis(KeyCode.DownArrow, KeyCode.UpArrow);
                 var other = new ShotInput(game.Serving(1), Hold(KeyCode.Alpha1), Hold(KeyCode.Alpha2),
-                    Hold(KeyCode.Alpha3), Hold(KeyCode.Alpha4), Hold(KeyCode.Alpha5));
+                    Hold(KeyCode.Alpha3), Hold(KeyCode.Alpha4), Hold(KeyCode.Alpha5), secondPlayer: true);
                 game.SecondShot = other.Shot;
                 game.SecondPressed = game.Local && other.Held;
                 var primary = new ShotInput(game.Serving(0), Hold(KeyCode.H), Hold(KeyCode.J),
@@ -682,7 +682,7 @@ namespace BreakPoint
                 else if (game.State == Rally.Phase.Toss)
                     call = ShotName(game.ServeChoice, true) + (game.Released ? "    /    LOCKED" : "    /    RELEASE ON GREEN");
                 else
-                    call = game.Server == 0 ? "H  Flat      J  Kick      I  Slice      J+L  Mix" : "1  Flat      2  Kick      5  Slice      2+4  Mix";
+                    call = game.Server == 0 ? "H  Flat      J  Kick      I  Slice      J+I  Mix" : "1  Flat      2  Kick      5  Slice      2+4  Mix";
             }
             if (!string.IsNullOrEmpty(call))
             {

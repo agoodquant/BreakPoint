@@ -123,7 +123,12 @@ void CheckServiceSetup(const Rig& rig)
         {
             Controls hold;
             auto& input=end ? hold.Second : static_cast<ShotButtons&>(hold);
-            input.Spin=input.Lob=g.State==Phase::Ready || g.Toss()<g.IdealRelease();
+            if (g.State==Phase::Ready || g.Toss()<g.IdealRelease())
+            {
+                input.Spin=true;
+                if (end) input.Lob=true;
+                else input.Slice=true;
+            }
             play.Update(hold,Dt);
         }
         Check(!player.Routine.Active() && g.Hits==1 && g.ServeChoice==Stroke::KickSlice &&

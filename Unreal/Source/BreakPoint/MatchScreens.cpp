@@ -70,7 +70,7 @@ void FMatchCanvas::Help()
         {TEXT("J"),TEXT("2"),TEXT("Topspin drive or kick serve.")},
         {TEXT("K    /    L"),TEXT("3    /    4"),TEXT("Drop shot or lob.")},
         {TEXT("I"),TEXT("5"),TEXT("Slice return or slice serve.")},
-        {TEXT("J + L"),TEXT("2 + 4"),TEXT("Serve with kick and sidespin.")}
+        {TEXT("J + I"),TEXT("2 + 4"),TEXT("Serve with kick and sidespin.")}
     };
     int I=0;
     for (auto& Row:Rows)

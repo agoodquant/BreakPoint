@@ -61,7 +61,9 @@ class ShotTests
     static void Main()
     {
         Check(!new ShotInput(true,false,false,false,true,false).Held, "L alone");
-        Check(new ShotInput(true,false,true,false,true,false).Shot == Shot.KickSlice, "J+L");
+        Check(new ShotInput(true,false,true,false,false,true).Shot == Shot.KickSlice, "J+I");
+        Check(new ShotInput(true,false,true,false,true,false).Shot == Shot.Topspin, "J+L is just kick");
+        Check(new ShotInput(true,false,true,false,true,false,secondPlayer: true).Shot == Shot.KickSlice, "2+4");
         Check(new ShotInput(false,false,false,true,false,false).Shot == Shot.Drop, "K");
         Check(new ShotInput(false,false,false,false,true,false).Shot == Shot.Lob, "L");
         Check(new ShotInput(true,false,false,false,false,true).Shot == Shot.Slice, "I");

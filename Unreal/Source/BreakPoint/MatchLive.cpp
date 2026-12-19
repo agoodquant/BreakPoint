@@ -308,7 +308,7 @@ void FMatchCanvas::PlayControls()
             if (G.State==Phase::Ready && !Bouncing) Button(Action::Bounce,TEXT("B    BOUNCE"),10);
             else Type(Bouncing ? FString(TEXT("HOLD TO SERVE")) : ReleaseHint(Release),233,H-118,9,Ink);
             Type(P2 ? TEXT("1    Flat       2    Kick       5   Slice       2 + 4   Mix") :
-                TEXT("H   Flat      J   Kick      I   Slice      J + L   Mix"),49,H-91,11,White);
+                TEXT("H   Flat      J   Kick      I   Slice      J + I   Mix"),49,H-91,11,White);
             const float T=Release.Locked()?Release.Phase:G.State==Phase::Ready ? 0.f : G.Toss();
             constexpr float HalfZone=Harbour::ServeTiming::Tolerance*343;
             Rect(49,H-57,343,5,FLinearColor(.14f,.20f,.28f));

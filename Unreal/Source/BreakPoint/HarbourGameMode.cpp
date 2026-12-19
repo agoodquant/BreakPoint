@@ -71,10 +71,13 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
               (Play.Viewing.Active() && !Play.Viewing.Live() && Play.Viewing.Stage!=Harbour::PointView::Finish::Ready) ||
               Play.History.Active() || Play.Game.State==Harbour::Phase::Finished;
     K.Flat=Down(EKeys::H) || (!Menu && Down(EKeys::Gamepad_FaceButton_Bottom));
-    K.Spin=Down(EKeys::J) || (!Menu && Down(EKeys::Gamepad_FaceButton_Left));
+    const bool PadKick=!Menu && Down(EKeys::Gamepad_FaceButton_Left);
+    K.Spin=Down(EKeys::J) || PadKick;
     K.Slice=Down(EKeys::I) || (!Menu && Down(EKeys::Gamepad_RightShoulder));
     K.Drop=Down(EKeys::K) || (!Menu && Down(EKeys::Gamepad_FaceButton_Right));
     K.Lob=Down(EKeys::L) || (!Menu && Down(EKeys::Gamepad_FaceButton_Top));
+    // On a controller, Y still modifies an X serve. RB alone is slice.
+    if (PadKick && K.Serving(Play.Game)) K.Slice=K.Lob;
     K.Second.Horizontal=float(int(Down(EKeys::Right))-int(Down(EKeys::Left)));
     K.Second.Forward=float(int(Down(EKeys::Up))-int(Down(EKeys::Down)));
     K.Second.Flat=Down(EKeys::One) || Down(EKeys::NumPadOne);

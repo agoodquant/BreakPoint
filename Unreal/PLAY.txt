@@ -137,9 +137,12 @@ SHOTS            Rally                        Serve
   H              Flatter drive                Flat
   J              Heavy topspin                Kick
   I              Slice                        Slice
-  J + L                                       Kick with sidespin
+  J + I                                       Kick with sidespin
   K              Drop shot
   L              Lob
+
+  For kick with slice, hold J and I together in either order. Release
+  both in the green zone. L stays free for lobs during rallies.
 
   Listen for a firm crack on H, a rolling brush on J, a thin rasp on I
   and a lighter, longer ring on L. Start the turn early to hear the full
@@ -158,6 +161,7 @@ PLAY TOGETHER
   Use 2 + 4 for a mixed kick serve. Number row and keypad both work.
   Player one can use the left stick or D-pad. On an Xbox-style pad,
   A drives, X adds topspin, B drops, Y lobs and RB slices.
+  Hold X + Y to serve with kick and slice.
   For a pad with vibration, choose Off, Light or Full under Controller
   vibration in F2. Only live shots by the near player on the pad trigger
   feedback. Flat drives have more weight and spin adds a finer pulse.

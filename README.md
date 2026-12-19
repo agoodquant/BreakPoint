@@ -184,8 +184,8 @@ On Windows use a short checkout path so the deepest HDRP shader files remain acc
 - Run with WASD before holding a shot key. Holding starts the shoulder turn, commits to a side and guides the final steps. Use A/D to aim. Release to cancel before contact. Local player two runs with the arrows.
 - Use A/D or player two's left and right arrows to reposition on the serving half of the baseline. You can still take a small step during the first 30% of the toss. After planting, left and right control aim.
 - H drives with light topspin. J hits heavy topspin. K drops, L lobs and I slices.
-- Serve with H for flat, J for kick, I for slice, or hold J and L together for kick plus slice.
-- Release on green. You can add L during a J toss before release.
+- Serve with H for flat, J for kick, I for slice, or hold J and I together for kick plus slice.
+- Press J and I in either order during the toss. Release both on green.
 - Local player two uses arrow keys and the number row.
 - 1 flat, 2 topspin, 3 drop, 4 lob, 5 slice. Use 2+4 for a combined serve.
 - B changes camera, M toggles audio, F11 toggles fullscreen and Esc pauses. Press Q while paused to leave a match.

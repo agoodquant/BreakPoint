@@ -30,8 +30,7 @@ struct MatchPilot
             if (hold)
             {
                 keys.Spin=game.SecondServe || type==2 || type==4;
-                keys.Lob=type==4;
-                keys.Slice=type==3;
+                keys.Slice=type==4 || (type==3 && !game.SecondServe);
                 keys.Flat=!keys.Spin && !keys.Slice;
             }
             if (game.State==Phase::Toss && game.Toss()>.24f)

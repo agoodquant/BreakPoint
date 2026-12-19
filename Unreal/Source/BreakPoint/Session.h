@@ -30,7 +30,8 @@ struct ShotButtons
     Stroke Select(const Rally& game,int who=0) const
     {
         const bool serve=Serving(game,who);
-        if (serve && Spin && Lob) return Stroke::KickSlice;
+        // Near keyboard uses J + I. Player two keeps 2 + 4.
+        if (serve && Spin && (who==0 ? Slice : Lob)) return Stroke::KickSlice;
         if (Spin) return Stroke::Topspin;
         if (Slice) return Stroke::Slice;
         if (Lob && !serve) return Stroke::Lob;

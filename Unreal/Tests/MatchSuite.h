@@ -802,7 +802,7 @@ void CheckSession()
     Check(s.Game.Players[0].X>2.f,"lateral pre-serve movement");
     k={}; k.Spin=true;
     s.Update(k,Dt);
-    k.Lob=true;
+    k.Slice=true;
     for (int i=0;i<240 && s.Game.Hits==0;++i)
     {
         if (s.Game.Toss()>=s.Game.IdealRelease()) k={};
@@ -884,15 +884,56 @@ void CheckScoring()
     Check(g.State==Phase::Finished && g.Games[0]==3 && g.Games[1]==2,"short set");
 }
 
+void CheckServeButtons()
+{
+    ShotButtons kick,slice,mixed,old,flat;
+    kick.Spin=slice.Slice=flat.Flat=true;
+    mixed.Spin=mixed.Slice=true;
+    old.Spin=old.Lob=true;
+
+    // Press the first key, overlap the two, then let one go before the other.
+    auto serve=[](ShotButtons start,ShotButtons together,ShotButtons last,Stroke expected)
+    {
+        Rally game;
+        auto tick=[&](ShotButtons keys)
+        {
+            game.Step(Dt,0,0,keys.Held(game),keys.Select(game));
+        };
+        tick(start);
+        Check(game.State==Phase::Toss,"serve keys start the toss");
+        for (int i=0;i<12;++i) tick(together);
+        Check(game.ServeChoice==expected && game.Players[0].Swing==expected,"serve choice and windup agree");
+        for (int i=0;i<240 && game.Toss()<game.IdealRelease();++i) tick(last);
+        tick({});
+        Check(game.Release.Locked(),"release when both serve keys are up");
+        for (int i=0;i<240 && !game.Hits;++i) tick(together);
+        Check(game.Hits==1 && game.LastStroke==expected,"serve stays latched through contact");
+    };
+    serve(mixed,mixed,mixed,Stroke::KickSlice);
+    serve(kick,mixed,slice,Stroke::KickSlice);
+    serve(slice,mixed,kick,Stroke::KickSlice);
+    serve(kick,old,kick,Stroke::Topspin);
+    serve(kick,kick,kick,Stroke::Topspin);
+    serve(slice,slice,slice,Stroke::Slice);
+    serve(flat,flat,flat,Stroke::Drive);
+}
+
 void CheckStrokes()
 {
+    CheckServeButtons();
     Controls k;
     Rally g;
-    k.Spin=k.Lob=true;
-    Check(k.Select(g)==Stroke::KickSlice,"serve combo");
+    k.Spin=k.Slice=true;
+    Check(k.Select(g)==Stroke::KickSlice,"J + I serves with kick and slice");
     g.State=Phase::InPlay;
     Check(k.Select(g)==Stroke::Topspin,"no serve combo during rally");
+    g.State=Phase::Ready;
+    k.Slice=false;
+    k.Lob=true;
+    Check(k.Select(g)==Stroke::Topspin,"J + L no longer mixes the serve");
     k.Spin=false;
+    Check(!k.Held(g),"L cannot start a serve");
+    g.State=Phase::InPlay;
     Check(k.Select(g)==Stroke::Lob,"lob button");
     k={}; k.Drop=true;
     Check(k.Select(g)==Stroke::Drop,"drop button");

@@ -81,8 +81,7 @@ inline int CheckContacts(const std::filesystem::path& playerFile,int detail)
                 if(game.State==Phase::Ready || game.Toss()<game.IdealRelease())
                 {
                     k.Spin=pattern==1 || pattern==4 || game.SecondServe;
-                    k.Lob=pattern==4;
-                    k.Slice=pattern==3;
+                    k.Slice=pattern==4 || (pattern==3 && !game.SecondServe);
                     k.Flat=!k.Slice && !k.Spin;
                 }
                 k.Horizontal=pattern%3==0 ? 1.f : pattern%3==1 ? -1.f : 0.f;

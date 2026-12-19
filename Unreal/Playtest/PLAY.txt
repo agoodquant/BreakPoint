@@ -33,7 +33,7 @@ J        Heavy topspin                     Kick serve
 I        Slice                             Slice serve
 K        Drop shot
 L        Lob
-J + L                                      Kick with sidespin
+J + I                                      Kick with sidespin
 
 EXTRAS
 

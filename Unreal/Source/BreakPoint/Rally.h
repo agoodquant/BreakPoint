@@ -806,14 +806,16 @@ struct Rally : Scoreboard, PracticeSession
             }
             p.Motion = 0;
             p.MotionTime = u - 1;
-            p.Swing=ServeChoice;
             p.SwingTime=-std::ceil((ServePath::Duration(p.Delivery)-Clock)/dt-.0001f)*dt;
             PlaceToss(u);
             bool held = Server == 1 ? SecondPressed : pressing;
-            // A two-key serve can be entered across frames. Keep it latched through release.
-            if (!autoServe && !Release.Locked() && held && ServeChoice == Stroke::Topspin &&
+            // J and I can arrive on different ticks in either order. Once
+            // selected, keep the mixed serve even if one key comes up first.
+            const bool canMix=ServeChoice==Stroke::Topspin || (Server==0 && ServeChoice==Stroke::Slice);
+            if (!autoServe && !Release.Locked() && held && canMix &&
                 (Server == 0 ? shot : SecondShot) == Stroke::KickSlice)
                 ServeChoice = Stroke::KickSlice;
+            p.Swing=ServeChoice;
             if (!autoServe)
             {
                 Release.Register(u,IdealRelease(),ServePath::Duration(p.Delivery),held);

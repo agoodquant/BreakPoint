@@ -33,7 +33,11 @@ struct CourtAcoustics
         const int al=std::max(0,lead),ar=std::max(0,-lead);
         float nearL=0,nearR=0,bankL=0,bankR=0;
         auto at=[&](int i){return i>=0 ? float(pcm[i]) : 0.f;};
-        auto limit=[](float sample){return int16_t(std::clamp(sample,-32767.f,32767.f));};
+        auto limit=[type](float sample)
+        {
+            if (type<=Effect::Touch) return Acoustics::Peak(sample);
+            return int16_t(std::clamp(sample,-32767.f,32767.f));
+        };
         for (int i=0;i<count;++i)
         {
             nearL+=cutoff*(at(i-al)-nearL);

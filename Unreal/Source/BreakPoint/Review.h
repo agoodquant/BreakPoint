@@ -296,11 +296,18 @@ public:
     }
     void ResetView() {call=false; Lens={};}
     void ToggleHold() {if (Active()) {held=!held;call=false;}}
-    void Play(float dt)
+    // Only forward playback can cross a recorded impact. The cursor can
+    // skip several physics ticks at once, so return the launch frame.
+    int Play(float dt)
     {
-        if (!Active() || held) return;
+        if (!Active() || held) return -1;
+        const int first=int(cursor)+1;
         cursor+=dt*(120.f*Rate());
+        const int end=std::min(Count()-1,int(cursor));
         if (int(cursor)>=Count()) cursor=-1;
+        for (int i=first;i<=end;++i)
+            if (Frame(i).Note.Hitter>=0) return i;
+        return -1;
     }
     Moment Read(const Rally& live) const
     {

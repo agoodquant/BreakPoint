@@ -10,7 +10,7 @@ void LoadMatchStands(Rack& Target)
     if (FFileHelper::LoadFileToArray(Pcm,*(FPaths::ProjectContentDir()/TEXT("Match/Contacts.bin"))) &&
         Target.LoadContacts(Pcm.GetData(),Pcm.Num()))
     {
-        UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_SOUND contacts 42"));
+        UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_SOUND layered contacts loaded"));
     }
     else
     {

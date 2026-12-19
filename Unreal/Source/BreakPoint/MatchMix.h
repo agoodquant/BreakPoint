@@ -24,12 +24,10 @@ struct MatchMix
         StrokeSound Stroke{};
     };
 
-    static Effect Strike(const Rally& g,float speed)
+    static Effect Strike(const Rally& g)
     {
-        if (g.Hits==1 && !g.FromPartner()) return Effect::Serve;
-        if (g.LastStroke==Stroke::Drop || speed<62) return Effect::Touch;
-        if (g.LastStroke==Stroke::Slice) return Effect::Cut;
-        return g.LastStroke==Stroke::Topspin ? Effect::Spin : Effect::Drive;
+        if (g.Hits==1 && g.FromPartner()) return Effect::Touch;
+        return StrokeSound::Voice(g.LastStroke,g.Hits==1);
     }
     static Effect Ground(const Rally& g)
     {
@@ -45,6 +43,7 @@ struct MatchMix
                      StrokeSound tone={})
         {
             int variant=sound<=Effect::Net ? int((++accent+unsigned(sound)*7u)%3u) : 0;
+            if (tone.Take>=0) variant=tone.Take;
             if (sound==Effect::Crowd || sound==Effect::Ovation) variant=int((++reaction)%3u);
             const bool crowd=sound>=Effect::Crowd && sound<=Effect::Stadium;
             const int volume=play.Options[crowd?Preferences::Crowd:Preferences::Effects];
@@ -67,41 +66,39 @@ struct MatchMix
         }
         // Drive the slow-motion sound from the playback clock. UI seeks
         // never emit an impact and the original point is never re-scored.
-        auto impact=[&](int side,Effect effect,const StrokeSound& tone,float rate)
+        auto replay=[&](const Moment& frame,int side,bool close,float rate)
         {
-            const float load=tone.Load;
-            if (events.Sweep[side])
-                add(Effect::Air,(tone.Close?.21f:.137f)*load,.73f+.14f*load,{},tone);
+            if (!events.Sweep[side] && !events.ReplayHit) return;
+            const auto& player=frame.Players[side];
+            const auto& strings=frame.Response.Strings;
+            const bool recorded=strings.Hitter==side;
+            const auto effect=recorded ? StrokeSound::Voice(player.Swing,player.Motion==0) : Strike(play.Game);
+            const float speed=recorded ? 3.6f*strings.Outgoing.Length() : play.Game.LastSpeed;
+            auto tone=StrokeSound::Contact(effect,strings,speed);
+            tone.Close=close;
+            tone.Direction=player.Hand*(player.Motion==2 ? -1.f : 1.f);
+            if (events.Sweep[side]) add(Effect::Air,(close?.111f:.076f)*tone.Load,.73f+.14f*tone.Load,{},tone);
             if (events.ReplayHit)
-                add(effect,(tone.Close?.48f:.39f)+.255f*load,.72f+.28f*rate,{},tone);
+                add(effect,(close?.94f:.77f)*tone.Gain(effect),(.76f+.24f*rate)*tone.Pitch(),{},tone);
         };
         if (play.Studio.Active())
         {
             const auto& view=play.Studio;
-            const auto& shot=view.Shot();
-            const auto effect=shot.Wing==0 ? Effect::Serve : shot.Kind==Stroke::Drop ? Effect::Touch :
-                shot.Kind==Stroke::Slice ? Effect::Cut : shot.Kind==Stroke::Topspin ? Effect::Spin : Effect::Drive;
-            const float load=view.Reply().Response.Strings.Strength;
-            const bool close=view.Director.Enabled;
-            impact(view.Subject,effect,{load,view.Wing(),close},view.Rate());
+            replay(view.Reply(),view.Subject,view.Director.Enabled,view.Rate());
             if (events.ReplayBounce) add(Ground(play.Game),.22f,.84f);
             return;
         }
-        if (play.Highlight.Feature())
+        if (play.Highlight.Active() || events.ReplayHit || events.ReplayBounce)
         {
             const auto& clip=play.Highlight;
-            const auto& frame=clip.Strike(play.History);
-            const auto& p=frame.Players[clip.Subject];
-            const float wing=p.Hand*(p.Motion==2 ? -1.f : 1.f);
-            impact(clip.Subject,Strike(play.Game,play.Game.LastSpeed),
-                {frame.Response.Strings.Strength,wing,true},clip.Rate());
-            return;
-        }
-        if (events.ReplayHit || events.ReplayBounce)
-        {
-            const auto& match=play.Game;
-            if (events.ReplayHit) add(Strike(match,match.LastSpeed),.39f,.76f);
-            if (events.ReplayBounce) add(Ground(match),.24f,.82f);
+            if (clip.Active()) replay(clip.Strike(play.History),clip.Subject,clip.Feature(),clip.Rate());
+            else if (events.ReplayFrame>=0 && events.ReplayFrame<play.History.Count())
+            {
+                const auto& frame=play.History.Recorded(events.ReplayFrame);
+                if (frame.Note.Hitter>=0)
+                    replay(frame,frame.Note.Hitter,play.Courtside,play.History.Rate());
+            }
+            if (events.ReplayBounce) add(Ground(play.Game),.24f,.82f);
             return;
         }
         if (play.Lobby || play.Options.Shown || play.Paused || play.History.Active() || play.ConfirmExit || play.Help || play.Stats) return;
@@ -116,10 +113,11 @@ struct MatchMix
         if (events.Contact)
         {
             const auto& p=g.Players[1-g.Receiver];
-            float strength=std::clamp(events.Speed/164.f,.14f,1.f);
-            const float load=g.Response.Strings.Strength;
-            court(Strike(g,events.Speed),.458f+.444f*strength+.071f*load,.927f+.082f*strength,p.X,p.Z,
-                  {load,0,false});
+            const auto& mark=g.Response.Strings;
+            const auto effect=Strike(g);
+            const auto tone=StrokeSound::Contact(effect,mark,events.Speed);
+            court(effect,tone.Gain(effect),tone.Pitch(),mark.Hitter<0 ? p.X : mark.Origin.x,
+                  mark.Hitter<0 ? p.Z : mark.Origin.z,tone);
             if (events.Surprise>0 && !events.Point && !g.InPractice())
                 add(Effect::Hush,.034f+.045f*events.Surprise,1.14f-.078f*events.Surprise);
         }
@@ -140,10 +138,11 @@ struct MatchMix
             if (events.Sweep[i])
             {
                 const float reach=p.Motion==0 ? 1.08f : (.48f+.52f*p.Preparation);
-                const float effort=p.Swing==Stroke::Drop ? .33f : p.Slice ? .71f : 1.f;
+                const float effort=p.Swing==Stroke::Drop ? .33f : p.Slice ? .71f :
+                                   p.Swing==Stroke::Lob ? .78f : 1.f;
                 const float sweep=(i ? -1.f : 1.f)*p.Hand*(p.Motion==2 ? -1.f : 1.f);
                 const float attack=std::clamp(reach*(.991f+.009f*(p.Power-92.f))*effort,0.f,1.f);
-                court(Effect::Air,(.086f+.064f*attack+.022f*p.Steps.Load)*reach*effort,
+                court(Effect::Air,(.037f+.044f*attack+.012f*p.Steps.Load)*reach*effort,
                       .981f+.121f*attack,p.X,p.Z,{attack,sweep,false});
             }
             if (events.Slide[i])

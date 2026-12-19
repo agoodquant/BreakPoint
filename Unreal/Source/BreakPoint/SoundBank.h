@@ -9,7 +9,7 @@ namespace Harbour
 {
 enum class Effect
 {
-    Serve, Drive, Spin, Cut, Touch, Bounce, ClayBounce, GrassBounce,
+    Serve, Drive, Spin, Cut, Lob, Touch, Bounce, ClayBounce, GrassBounce,
     Brake, ClaySlide, GrassSlide, Step, ClayStep, GrassStep, Air, Tape, Net,
     Crowd, Ovation, Hush, Stadium, Choose, Start, Count
 };
@@ -19,6 +19,15 @@ constexpr int SampleRate=44100;
 // resonators before play with a random stream separate from the match.
 namespace Acoustics
 {
+// Leave headroom for coincident effects. A soft knee keeps hot attacks
+// from breaking up when the closer microphone takes more of the signal.
+inline int16_t Peak(float sample)
+{
+    const float excess=std::abs(sample)-26300.f;
+    if (excess<=0) return int16_t(sample);
+    return int16_t(std::copysign(26300.f+5500.f*excess/(5500.f+excess),sample));
+}
+
 class Recording
 {
     uint32_t state;
@@ -74,7 +83,8 @@ class Recording
     {
         Length(.57f);
         bool serve=e==Effect::Serve,cut=e==Effect::Cut,touch=e==Effect::Touch;
-        float pressure=serve?1.1f:touch?.69f:cut?.81f:e==Effect::Spin?.94f:1.f;
+        const bool lob=e==Effect::Lob;
+        float pressure=serve?1.1f:touch?.69f:cut?.81f:lob?.76f:e==Effect::Spin?.94f:1.f;
         float pitch=pressure*Range(.972f,1.029f);
         // Rubber compression, frame recoil, main and cross string modes.
         Ring(.00025f,193*pitch,.018f,.57f,.57f);
@@ -94,7 +104,13 @@ class Recording
         Scatter(0,.0057f,1.46f,.95f,.11f,.00031f);
         Scatter(.00184f,.011f,1.26f,.57f,.029f);
         Scatter(.0041f,.032f,.51f,.17f,.016f);
-        if (!touch && !cut)
+        if (lob)
+        {
+            Ring(.0023f,441*pitch,.041f,.29f,.098f);
+            Ring(.0035f,612*pitch,.028f,.14f,.087f);
+            Scatter(.001f,.021f,.29f,.54f,.11f);
+        }
+        if (!touch && !cut && !lob)
         {
             Scatter(.0064f,.0062f,.65f,.87f,.21f);
             Ring(.0043f,2840*pitch,.0038f,.24f,.38f);
@@ -351,7 +367,10 @@ public:
 
 inline std::vector<int16_t> Synthesize(Effect effect,int variant=0)
 {
-    Acoustics::Recording room(3571u+15389u*uint32_t(effect)+29191u*uint32_t(variant));
+    // The lob is new. Preserve the noise sequences of the other voices.
+    const auto seed=effect==Effect::Lob ? uint32_t(Effect::Count)-1u :
+        uint32_t(effect)-uint32_t(effect>Effect::Lob);
+    Acoustics::Recording room(3571u+15389u*seed+29191u*uint32_t(variant));
     return room.Make(effect);
 }
 }

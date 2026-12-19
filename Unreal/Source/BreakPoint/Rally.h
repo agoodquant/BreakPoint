@@ -356,7 +356,7 @@ struct Rally : Scoreboard, PracticeSession
         const BallStrike impact{atContact,dir,ai,RisingDrive,quality,loss};
         const BallMotion incident=ball;
         const auto landing=impact.Launch(ball,random,contactError,faceAngle);
-        Response.Strings.Strike(i,incident,ball);
+        Response.Strings.Strike(i,incident,ball,serve ? 1.f : p.Preparation,serve ? quality : 1.f-loss);
         p.Impact=ContactLoad::From(incident,ball,i,p.Hand);
         TargetX=landing.X;
         TargetZ=depth=landing.Depth;

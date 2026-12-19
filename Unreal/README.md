@@ -60,6 +60,12 @@ strike is softer and the shoe noise falls away. The arrival of each wall
 reflection depends on where the shot was hit. **F2** gives separate
 volume controls for court sounds and the crowd.
 
+Listen for the pace and the quality of contact. A flat drive cracks,
+topspin brushes up the ball, a slice has a brighter rasp and a lob has
+a lighter ring. Even a slow lob keeps its own character. A late turn or
+a jammed return leaves a shorter, hollow sound. In a replay you hear
+the original strike at the playback speed. [How the sound works](SOUND.md)
+
 | Key | Rally | Serve |
 | --- | --- | --- |
 | H | Flatter drive | Flat |
@@ -412,7 +418,7 @@ directory. The test runs have their own profiles.
 | Swing measurements and replay | RacketTrack.h, ReplayStroke.h, StrokeReview.cpp |
 | Character presentation | HarbourFace.cpp, HarbourExpression.cpp, FittedStrands.cpp, CourtBody.h, MatchKit.h |
 | Venues and crowd | Stadium.cpp, VenueDesign.cpp, Grandstand.cpp, StandCast.cpp |
-| Court audio | SoundBank.h, MatchMix.h, RallyPulse.h, CourtAcoustics.h, MatchSamples.h |
+| Court audio | StringImpact.h, StrokeSound.h, ContactAudio.h, MatchMix.h, CourtAcoustics.h, MatchSamples.h |
 | Broadcast | Opening.cpp, CameraSpring.h, BaselineLens.h, CourtsideLens.h, MatchLive.cpp, PointHighlight.h, ShotMap.cpp |
 
 ## Art and distribution

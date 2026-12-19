@@ -11,8 +11,12 @@ struct StringImpact
     int Hitter=-1;
     float Age=1.f,Strength{},Brush{};
     Vec Origin{},Outgoing{},Normal{};
+    // Keep the launch values. The arm recovers and the spin changes before
+    // a slow display frame or a replay reaches the sound mixer.
+    float Preparation=1.f,Timing=1.f,SpinRPM{};
 
-    void Strike(int player,const BallMotion& incoming,const BallMotion& leaving)
+    void Strike(int player,const BallMotion& incoming,const BallMotion& leaving,
+                float preparation=1.f,float timing=1.f)
     {
         Hitter=player;
         Age=0;
@@ -24,6 +28,9 @@ struct StringImpact
         Strength=std::clamp(speed/53.f,.14f,1.f);
         const float forward=player ? -1.f : 1.f;
         Brush=std::clamp((leaving.Wx-incoming.Wx)*forward/(4600.f*BallMotion::Rpm),-1.f,1.f);
+        Preparation=std::clamp(preparation,0.f,1.f);
+        Timing=std::clamp(timing,0.f,1.f);
+        SpinRPM=BallMotion::Length(leaving.Wx,leaving.Wy,leaving.Wz)/BallMotion::Rpm;
     }
 
     bool Active(int player) const

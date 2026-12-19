@@ -240,7 +240,7 @@ void CheckFieldAudio()
             if (type<Effect::Bounce) break;
         }
     }
-    Check(count==42,"all shot and court speed combinations");
+    Check(count==45,"six shots and nine court and bounce speed combinations, three takes each");
     // A real strike should arrive on the same frame on either side.
     // Reflections depend on the source, not on the camera's zoom.
     auto strike=[&](float x,float z)

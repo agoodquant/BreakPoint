@@ -547,6 +547,7 @@ void CheckGait(const Rig& rig)
 #include "BallCoverTest.h"
 #include "ImpactTest.h"
 #include "ImpactCamTest.h"
+#include "StrokeSoundTest.h"
 #include "PointInspectionTest.h"
 #include "NetGameTest.h"
 
@@ -627,6 +628,7 @@ void CheckMotion()
     CheckLimbMotion(athlete.rig);
     CheckStringContact(athlete);
     CheckDriveAudio(athlete.rig);
+    CheckStrokeSound();
     CheckPointInspection(athlete.rig);
     CheckMatchInspection(athlete.rig);
     CheckStrokeViewer(athlete.rig);

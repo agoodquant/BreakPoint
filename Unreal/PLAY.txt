@@ -136,6 +136,11 @@ SHOTS            Rally                        Serve
   K              Drop shot
   L              Lob
 
+  Listen for a firm crack on H, a rolling brush on J, a thin rasp on I
+  and a lighter, longer ring on L. Start the turn early to hear the full
+  hit. A rushed block sounds short and hollow even against a fast serve.
+  In F2, turn down the crowd to hear contact more clearly.
+
 AT THE NET
   Hold W behind a deep shot. If you reach the ball in the air, H punches
   a volley, J rolls it, I cuts under it and K takes the pace off. A ball

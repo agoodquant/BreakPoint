@@ -66,25 +66,34 @@ public:
         return true;
     }
 
-    const Clip& operator[](MatchMix::Cue Cue) const
+private:
+    const Clip& Source(const MatchMix::Cue& cue,ContactAudio::Layers* layers) const
     {
-        if (const auto* source=Contacts.Find(Cue.Type,Cue.Take,Cue.Falling)) return *source;
-        const auto& voice=Takes[int(Cue.Type)];
-        return voice[Cue.Take].empty()?voice[0]:voice[Cue.Take];
+        if (const auto* source=Contacts.Find(cue.Type,cue.Take,cue.Falling,layers)) return *source;
+        const auto& voice=Takes[int(cue.Type)];
+        return voice[cue.Take].empty()?voice[0]:voice[cue.Take];
     }
 
-    Clip StereoFor(MatchMix::Cue Cue) const
+public:
+    const Clip& operator[](const MatchMix::Cue& cue) const { return Source(cue,nullptr); }
+
+    Clip StereoFor(const MatchMix::Cue& Cue) const
     {
         if (Cue.Type==Effect::Crowd || Cue.Type==Effect::Ovation)
         {
             const auto& live=Audience[Cue.Type==Effect::Ovation?1:0][Cue.Take];
             if (!live.empty()) return live;
         }
-        const auto& Pcm=(*this)[Cue];
+        ContactAudio::Layers layers;
+        const auto& core=Source(Cue,&layers);
+        Clip strike;
+        if (Cue.Type<=Effect::Touch && Cue.Stroke.Load>0)
+            strike=Cue.Stroke.Impact(Cue.Type,core,layers);
+        const auto& Pcm=strike.empty()?core:strike;
         if (Cue.Source)
         {
             auto field=Cue.Source->Stereo(Pcm,Cue.Type);
-            Cue.Stroke.Shape(Cue.Type,field);
+            if (Cue.Type==Effect::Air) Cue.Stroke.Sweep(field);
             return field;
         }
         const int Count=int(Pcm.size());
@@ -108,7 +117,7 @@ public:
                 Stereo[I*2+1]=int16_t(std::clamp(Right*Pcm[R],-32767.f,32767.f));
             }
         }
-        Cue.Stroke.Shape(Cue.Type,Stereo);
+        if (Cue.Type==Effect::Air) Cue.Stroke.Sweep(Stereo);
         return Stereo;
     }
 };

@@ -404,7 +404,7 @@ private:
         auto& ball=g.ball;
         const BallMotion incident=ball;
         impact.Launch(ball,tactics,scatter,angle);
-        g.Response.Strings.Strike(0,incident,ball);
+        g.Response.Strings.Strike(0,incident,ball,p.Preparation);
         p.Impact=ContactLoad::From(incident,ball,0,p.Hand);
         Speed=3.6f*BallMotion::Length(ball.Vx,ball.Vy,ball.Vz);
         Rotation=BallMotion::Length(ball.Wx,ball.Wy,ball.Wz)/BallMotion::Rpm;

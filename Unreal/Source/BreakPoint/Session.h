@@ -61,6 +61,7 @@ struct Cues
     bool CaughtNet{},StepOn[2]{},Slide[2]{},Sweep[2]{},Split[2]{};
     float Surprise{};
     bool ImpactPulse{};
+    int ReplayFrame=-1;
 
     // Only live play can drive a pad. Sound and vibration have separate
     // controls, even when the master audio switch is off.
@@ -601,7 +602,11 @@ public:
                 ReplaySeek=History.LineView();
                 History.ToggleHold();
             }
-            else History.Play(delta);
+            else
+            {
+                cues.ReplayFrame=History.Play(delta);
+                cues.ReplayHit=!Muted && cues.ReplayFrame>=0;
+            }
             if (Analysis.Active())
             {
                 if (!History.Active() || History.LineView()) Analysis.Close();

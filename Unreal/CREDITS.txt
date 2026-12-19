@@ -19,9 +19,15 @@ Creative Commons CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
 Edited for length, filtering and stereo stadium reflections.
 
-Ball impacts use "Tennis ball bounce" by Joseph Sardin, BigSoundBank.
+Racket strikes and swings use recordings from "Tennis" by jamesdrake89.
+https://freesound.org/people/jamesdrake89/packs/37011/
+Freesound IDs 662256, 662257, 662263, 662264, 662265, 662267, 662268,
+662269 and 662270. Creative Commons CC0 1.0 Universal.
+Edited and layered with ball compression, string and frame resonances,
+felt friction and reflections from the court.
+
+Court bounces use "Tennis ball bounce" by Joseph Sardin, BigSoundBank.
 https://bigsoundbank.com/tennis-ball-bounce-s0584.html
 Released into the public domain under CC0 1.0 Universal.
-The game combines edited transients from that field recording with
-simulated strings, frame resonances and surface textures. The racket
-swing, net, footsteps, room reflections and UI sounds are synthesized.
+Edited for different landing speeds, surfaces and stadium reflections.
+The net, footsteps and UI sounds are synthesized.

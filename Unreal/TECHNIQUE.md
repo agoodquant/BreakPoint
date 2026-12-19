@@ -134,6 +134,15 @@ For returns, run first, then hold a shot to load your legs and turn.
 An early read gives time for a full stroke. Starting late can leave a
 short, high ball that invites the opponent inside the baseline.
 
+## Track an overhead
+
+Select **13 / 17** in the stroke viewer. Use **C** for the side view.
+Press **N**, then tap **Shift + Left** five times. A quarter of a second
+before contact, the free hand reaches up and the racket is still high.
+Step forward. The racket drops as the hips open. The hitting shoulder
+rises to meet the ball, and the trailing leg comes through in the air.
+The feet land in reverse order and step back into the ready stance.
+
 ## Review a point you played
 
 After the point, press **R**, then **T**. The replay pauses at the hit
@@ -162,6 +171,20 @@ These are rounded readings from **Two Shots** on the hard court. A live
 return can differ with the incoming ball, positioning and preparation.
 
 ## Reference material
+
+### Slow-motion examples
+
+- [Forehand](https://www.youtube.com/watch?v=DWUK250cQAE) shows the rear
+  heel rising as the hips start to open.
+- Watch the free arm on a [one-handed backhand](https://www.youtube.com/watch?v=RqosPKLtT-4).
+  Compare how the chest comes through on a
+  [two-handed backhand](https://www.youtube.com/watch?v=60WWCzZOf1k).
+- [Serve](https://www.youtube.com/watch?v=aFwFklEQrf0) shows how the
+  shoulders change height between the toss and contact.
+- [Overhead preparation](https://www.youtube.com/watch?v=z6OU4nl92cw&t=196s)
+  shows the free arm rising while the player turns under a lob.
+
+### Other references
 
 - [Cross, Lindsey and Andruczyk on tennis strings](https://www.physics.sydney.edu.au/~cross/PUBLICATIONS/14.%20StringTests.PDF#page=2)
   gives a reference duration for ball contact with the strings.

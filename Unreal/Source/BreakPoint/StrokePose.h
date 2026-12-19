@@ -12,6 +12,7 @@
 #include "DriveStep.h"
 #include "GripClearance.h"
 #include "GroundTurn.h"
+#include "OverheadPose.h"
 #include "WalkPose.h"
 
 namespace Harbour
@@ -176,6 +177,8 @@ struct Pose
             backhand.Body(joint);
             compact.Step(joint,hips,chest);
         }
+        const OverheadPose overhead(p,timing);
+        overhead.Apply(joint,hips,chest);
         const ReadyStep anticipation(p,engage);
         anticipation.Body(joint);
         const Locomotion runPose(p,t);
@@ -206,10 +209,11 @@ struct Pose
         Vec back=bone[1].right.Cross(neck).Unit();
         if (back.Length()>.9f)
             bone[1]={neck.Cross(back),neck,back};
-        if (serve)
+        if (serve || overhead.Weight>0)
         {
+            const float roll=serve ? delivery.ShoulderLift : overhead.ShoulderLift;
             Frame old=bone[1];
-            float c=std::cos(delivery.ShoulderLift),s=std::sin(delivery.ShoulderLift);
+            float c=std::cos(roll),s=std::sin(roll);
             bone[1].right=old.right*c+old.up*s;
             bone[1].up=old.up*c-old.right*s;
             Vec tilt=(bone[1].up-old.up)*.26f;
@@ -242,8 +246,8 @@ struct Pose
             int leg=side<0 ? 4 : 7;
             joint[leg]=joint[0]+bone[0].right*(.095f*side);
             FootPlant::Place(p,side,joint[leg+2],advance,running.Weight);
-            const float toe=running.Toe(side,backhand.Toe(side,forehand.Toe(side,side*.24f)));
-            const float heel=std::max({side>0 ? forehand.Load : backhand.Load,running.Weight,compact.Net});
+            const float toe=overhead.Toe(side,running.Toe(side,backhand.Toe(side,forehand.Toe(side,side*.24f))));
+            const float heel=std::max({side>0 ? forehand.Load : backhand.Load,running.Weight,compact.Net,overhead.Weight});
             const float pitch=heel*std::clamp((joint[leg+2].y-.087f)/.211f,0.f,.55f);
             const float settle=std::max({running.Weight,anticipation.Travel*.68f,compact.Net*compact.Press});
             bone[leg+2]=delivery.Shoe(side,runPose.Shoe(side,toe,pitch,settle));
@@ -261,6 +265,7 @@ struct Pose
                 const float face=side<0 ? delivery.LeftYaw : delivery.RightYaw;
                 knee=Mix(knee,Frame::Torso(face*.85f).front,delivery.Strength*.86f);
             }
+            if (overhead.Weight>0) knee=Mix(knee,Frame::Torso(toe).front,overhead.Weight);
             Limb(leg,.44f,running.Knee(side,knee));
             const Vec socket=Vec{side*.205f,.25f,0}+timing.Shoulder(side);
             joint[side<0?10:13]=joint[1]+bone[1].Apply(socket);
@@ -335,6 +340,7 @@ struct Pose
             joint[12]=ServiceSwing::Balance(seconds,joint[10],bone[1],joint[12]);
             ServiceSwing::Shape(p,seconds,joint[13],joint[15],axis);
         }
+        joint[12]=overhead.Guide(joint[10],bone[1],joint[12]);
         anticipation.Hands(joint,axis);
         BackhandDrive::TakeBack(p,t,compact.Weight,joint[15],axis);
         forehand.Finish(joint[13],joint[15],axis);

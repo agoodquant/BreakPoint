@@ -69,10 +69,13 @@ struct SwingArc
     static Vec OverheadAxis(float t)
     {
         struct Key { float Phase; Vec Axis; };
+        // A raised racket waits beside the guide arm. Drop the hoop
+        // behind the elbow only as the shoulder starts to come over.
         constexpr Key swing[]={
-            {-1,{.72f,.61f,.38f}},{-.81f,{.91f,.29f,-.08f}},{-.68f,{.41f,-.69f,-.55f}},
-            {-.49f,{.09f,-.84f,-.59f}},{-.31f,{.34f,-.66f,-.71f}},
-            {-.21f,{.76f,-.15f,-.58f}},{-.09f,{.58f,.67f,-.49f}},
+            {-1,{.72f,.61f,.38f}},{-.81f,{.66f,.72f,.17f}},{-.64f,{.306f,.91f,.18f}},
+            {-.48f,{.24f,.94f,.17f}},{-.422f,{.427f,.81f,-.375f}},
+            {-.337f,{.367f,.094f,-.91f}},{-.267f,{.23f,-.59f,-.78f}},
+            {-.22f,{.49f,-.43f,-.73f}},{-.168f,{.77f,-.093f,-.63f}},{-.09f,{.58f,.67f,-.49f}},
             {0.f,{.13f,.96f,.24f}},{.22f,{-.16f,.16f,.91f}},
             {.41f,{-.62f,-.65f,.41f}},{.61f,{-.65f,-.71f,-.13f}},
             {.77f,{-.61f,.01f,.65f}},{.91f,{-.44f,.64f,.52f}},{1.f,{-.32f,.305f,.13f}}};
@@ -82,7 +85,7 @@ struct SwingArc
             if (t<=to.Phase)
                 return Between(from.Axis.Unit(),to.Axis.Unit(),(t-from.Phase)/(to.Phase-from.Phase));
         }
-        return swing[13].Axis.Unit();
+        return swing[sizeof(swing)/sizeof(Key)-1].Axis.Unit();
     }
 
     static float Seconds(const Player& p)

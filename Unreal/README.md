@@ -415,7 +415,7 @@ directory. The test runs have their own profiles.
 | Split step, running shots and recovery | ReadyStep.h, RunningStroke.h, FootworkState.h, TorsoGuide.h, PoseInertia.h, RecoveryPose.h |
 | Shoe contact, cloth and service setup | ShoeRoll.h, FootPlant.h, Footfall.h, ClothMotion.h, ServeBounce.h |
 | Animation | StrokePose.h, StrokeTiming.h, SwingArc.h, DeliveryPose.h, ServiceSwing.h, ServeAction.h, Locomotion.h |
-| Body rotation | GroundTurn.h, DriveTiming.h, RunningStroke.h, DeliveryPose.h |
+| Body rotation | GroundTurn.h, DriveTiming.h, RunningStroke.h, DeliveryPose.h, OverheadPose.h |
 | Stroke techniques | ForehandDrive.h, BackhandDrive.h, ArmPath.h, CompactStroke.h, GripClearance.h, DriveStep.h, StrikeZone.h |
 | Stroke viewer | StrokeStudio.h, StudioRun.h, StrokeViewer.cpp, ViewerDiagnostics.cpp |
 | Point viewer and playable finishes | WatchPoints.h, PointRecorder.h, PointView.h, ShotFocus.h, PlayFinish.h, ReplyStudy.h |

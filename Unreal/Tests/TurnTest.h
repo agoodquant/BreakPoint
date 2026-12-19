@@ -18,17 +18,19 @@ void CheckBodyTurn(const Rig& rig)
     };
     int count=0;
     for (int id=0;id<TourSize;++id)
-    for (int shot:{0,1,2,3,4,8,9,10,11,13,14,16})
+    for (int shot:{0,1,2,3,4,8,9,10,11,12,13,14,16})
     {
         StrokeStudio viewer;
         viewer.Prepare(id,(id+1)%TourSize,0,shot,&rig);
         const auto& hitter=viewer.Reply().Players[0];
         const bool serve=hitter.Motion==0;
+        const bool smash=hitter.Overhead;
         const bool single=hitter.SingleDrive();
         const float sign=hitter.Motion==2 ? -1.f : 1.f;
         const int start=serve ? -51 : -36;
         Turn wind,finish,contact,prior;
         float beltSpeed=0,shoulderSpeed=0;
+        float apex=0,atBall=0;
         int beltPeak=0,shoulderPeak=0;
         for (int i=start;i<=40;++i)
         {
@@ -42,6 +44,22 @@ void CheckBodyTurn(const Rig& rig)
                   "turn diagram follows the solved body on both wings");
             if (serve && i>=-38 && i<=0)
                 Check((pose.joint[12]-pose.joint[10]).Length()>.216f,"tossing hand clears the shoulder on the tuck");
+            if (smash)
+            {
+                const auto& j=pose.joint;
+                apex=std::max(apex,j[0].y);
+                if (i==-30)
+                    Check(j[12].y>j[10].y+.42f && pose.StringCentre().y>j[3].y+.13f && j[6].z>j[9].z+.3f,
+                          "overhead tracks the lob with both hands up and a staggered stance");
+                if (i==0)
+                {
+                    atBall=j[0].y;
+                    Check((pose.StringCentre()-StrikeZone::Center(hitter)).Length()*hitter.Scale()<.002f,
+                          "overhead meets the ball as the shoulders roll");
+                }
+                if (i==30)
+                    Check(j[9].z>j[6].z+.26f && j[6].y<.12f,"overhead exchanges feet before landing");
+            }
             if (i==0) contact=now;
             if (i<0 && now.Shoulders>wind.Shoulders) wind=now;
             if (i>0 && now.Shoulders<finish.Shoulders) finish=now;
@@ -65,6 +83,9 @@ void CheckBodyTurn(const Rig& rig)
             if (serve)
                 Check(wind.Belt>47 && wind.Shoulders>78 && wind.Roll<-22 && contact.Roll>17 &&
                       finish.Shoulders<contact.Shoulders-12,"serve rolls up to contact and turns into the landing");
+            else if (smash)
+                Check(wind.Belt>49 && wind.Shoulders>76 && wind.Roll<-20 && contact.Roll>14 &&
+                      finish.Shoulders<-46 && apex-atBall<.026f,"smash turns and reaches near the top of the jump");
             else if (single)
                 Check(wind.Belt>65 && wind.Shoulders>108 && contact.Belt>10 && contact.Shoulders>40 &&
                       finish.Shoulders<-21,"one hand opens later over the lead foot");
@@ -74,7 +95,7 @@ void CheckBodyTurn(const Rig& rig)
         }
         ++count;
     }
-    std::printf("Body turn: %d strokes including wide balls, blocks, cuts and serves\n",count);
+    std::printf("Body turn: %d strokes including wide balls, blocks, cuts, smashes and serves\n",count);
 }
 // Use the match clock as well as the pre-recorded viewer. A held key
 // should keep the loading pose ready until there is a ball to drive.

@@ -43,7 +43,8 @@ StrokeCue Coach(const Harbour::StrokeStudio& Lab)
     if (Time>.37f) return {TEXT("RECOVER"),TEXT("Regain a balanced base.")};
     if (Time>0)
     {
-        if (Shot.Wing==0 || Shot.Wing==5) return {TEXT("FOLLOW THROUGH"),TEXT("Let the racket come across.")};
+        if (Shot.Wing==5) return {TEXT("LAND"),TEXT("Switch feet and find balance.")};
+        if (Shot.Wing==0) return {TEXT("FOLLOW THROUGH"),TEXT("Let the racket come across.")};
         if (Volley) return {TEXT("FINISH"),TEXT("Keep the finish short.")};
         if (Slice) return {TEXT("EXTEND"),TEXT("Carry the strings forward.")};
         if (Shot.Kind==Harbour::Stroke::Drop) return {TEXT("SOFT HANDS"),TEXT("Take the pace off the ball.")};
@@ -60,7 +61,10 @@ StrokeCue Coach(const Harbour::StrokeStudio& Lab)
     if (Volley)
         return {TEXT("PREPARE"),TEXT("Turn with a short take-back.")};
     if (Shot.Wing==5)
-        return {TEXT("SET UP"),TEXT("Turn sideways under the ball.")};
+    {
+        if (Time<-.207f) return {TEXT("SET UP"),TEXT("Point up with the free arm.")};
+        return {TEXT("PUSH OFF"),TEXT("Drive the back shoulder up.")};
+    }
     if (Time<-.172f)
     {
         if (Shot.Wing==1) return {TEXT("UNIT TURN"),TEXT("Load the outside leg.")};
@@ -68,7 +72,7 @@ StrokeCue Coach(const Harbour::StrokeStudio& Lab)
         return {TEXT("UNIT TURN"),TEXT("Turn the shoulders together.")};
     }
     if (Slice || Shot.Kind==Harbour::Stroke::Drop) return {TEXT("CARVE"),TEXT("Approach from above the ball.")};
-    if (Shot.Path!=Harbour::Route::Receive && Shot.Wing!=5)
+    if (Shot.Path!=Harbour::Route::Receive)
     {
         if (OneHand) return {TEXT("UNCOIL"),TEXT("Lead with the front shoulder.")};
         if (Time<-.074f) return {TEXT("UNCOIL"),TEXT("Let the hips lead the turn.")};

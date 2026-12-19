@@ -2,6 +2,7 @@
 #include "Roster.h"
 #include "TennisRig.h"
 #include "ServePath.h"
+#include "OverheadPose.h"
 
 namespace Harbour
 {
@@ -35,8 +36,14 @@ struct StrikeZone
         const float t=p.MotionTime;
         const float lead=-.61f-.39f*(1-Ease(.22f,.57f,p.Preparation));
         const float reflex=1-Ease(.36f,.53f,p.Preparation);
-        const float weight=(reflex*Approach(t,-1.f,-.013f)+(1-reflex)*Ease(lead,-.034f,t))*
-                           (1-Ease(.09f,.71f,t));
+        float weight=(reflex*Approach(t,-1.f,-.013f)+(1-reflex)*Ease(lead,-.034f,t))*
+                     (1-Ease(.09f,.71f,t));
+        // Start adjusting to a wide lob while the feet can still move.
+        if (p.HighPose>0)
+        {
+            const float extend=Ease(-.512f,-.063f,t)*(1-Ease(.044f,.49f,t));
+            weight+=p.HighPose*(extend-weight);
+        }
         if (weight<.0001f) return;
         const Vec target=Center(p);
         const Vec socket{.205f,.25f,0};
@@ -63,6 +70,15 @@ struct StrikeZone
             return target-shoulder+Vec{0,squat,0};
         };
         line=reachFrom(.205f);
+        if (p.HighPose>0)
+        {
+            // Plan from the shoulder at the top of the jump. Chasing
+            // the ball from the low shoulder in the trophy pose pulls
+            // the whole body up. Use the exact socket for contact.
+            const Vec projected{.105f,1.39f+OverheadPose::Jump(target.y),.066f};
+            const float reach=Ease(-.134f,-.006f,t)*(1-Ease(.012f,.168f,t));
+            line=Mix(line,target-projected,p.HighPose*(1-reach));
+        }
         // Move the supporting leg and pelvis for the remaining distance.
         // Never enlarge the racket or lengthen the forearm to reach a ball.
         const float limit=p.TwoHands() ? 1.018f : 1.076f;

@@ -252,7 +252,7 @@ return float3(shift.x*fw+shift.y*side,Lift*(pitch*1.6-1.63*lean)+dz);
                      texture=load('Terre'),sampler_type=sampler.SAMPLERTYPE_COLOR)
     graph.link(uv,photo,'UVs')
     ports=[]
-    inputs={'Pigment':v,'Palette':phase,'SurfaceUV':uv,'Portrait':photo}
+    inputs={'Pigment':v,'Palette':phase,'SurfaceUV':uv,'Portrait':photo,'Summer':uniform('Summer',-1210)}
     for label in inputs:
         pin=ue.CustomInput()
         pin.set_editor_property('input_name',label)
@@ -342,6 +342,15 @@ if (st.x>1.23)
         else if (style<.54) rgb=lerp(rgb,other,.69*(1.-smoothstep(.012,.021,abs(v-.735))));
         float3 dye=.644+.68*phaseColour;
         rgb*=dye;
+        // Leave the strong kit colours to the two players. Summer seats
+        // carry navy, pale cotton and a few muted colour accents.
+        float lightness=dot(rgb,float3(.2126,.7152,.0722));
+        float3 muted=lerp(rgb,lightness*float3(.96,.98,1.),.68);
+        float3 linen=float3(.91,.897,.855)*(.59+.39*phaseColour.r);
+        float3 navy=float3(.016,.023,.033)*(.68+.74*phaseColour.r);
+        float3 fabric=lerp(muted,linen,smoothstep(.56,.87,phaseColour.b));
+        fabric=lerp(fabric,navy,1.-smoothstep(.12,.36,phaseColour.b));
+        rgb=lerp(rgb,fabric,Summer);
     }
     rgb*=.56+.44*smoothstep(.17,.68,v);
 }

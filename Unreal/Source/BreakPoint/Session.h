@@ -51,7 +51,7 @@ struct Controls : ShotButtons
     int FrameStep{};
     bool Configure{},Defaults{},Preset30{},Draw{},ResumeCup{},ShotMap{};
     int OptionIndex=-1,Tile=-1,Slot=-1;
-    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{},Broadcast{},ImpactCam{};
+    bool Roster{},SwitchPlayer{},CompareShot{},Studio{},Trace{},Panels{},Watch{},Broadcast{},Solana{},ImpactCam{};
 };
 
 struct Cues
@@ -85,6 +85,29 @@ class Session
     // Keep the two sets of shot buttons independent on a shared keyboard.
     std::array<bool,2> waitForRelease{};
     int seed=391;
+    struct LobbyState
+    {
+        Settings Setup;
+        int Camera,Seed;
+    };
+    std::optional<LobbyState> beforeFinal;
+    void StartSolana()
+    {
+        beforeFinal=LobbyState{Setup,Camera,seed};
+        // One live exhibition set. Start from a repeatable draw.
+        // Both opponents use the normal tactics and shot simulation.
+        Setup.Options={0,7,1,3,2,int(Event::Exhibition)};
+        Camera=0;
+        seed=5253;
+    }
+    void RestoreLobby()
+    {
+        if (!beforeFinal) return;
+        Setup=beforeFinal->Setup;
+        Camera=beforeFinal->Camera;
+        seed=beforeFinal->Seed;
+        beforeFinal.reset();
+    }
     void Reset(bool advance=false,bool watch=false)
     {
         if (!advance) Cup.Enter(Setup.Options[Settings::Style],Setup.Options[Settings::Rival],seed);
@@ -125,6 +148,14 @@ public:
     }
     Settings Setup;
     MatchTV TV;
+    bool InFinal() const {return beforeFinal.has_value();}
+    const Settings& SavedSetup() const {return InFinal()?beforeFinal->Setup:Setup;}
+    int SavedCamera() const {return InFinal()?beforeFinal->Camera:Camera;}
+    bool MainFeed() const
+    {
+        return TV.Active() && !TV.Playing() && Game.Surface==1 && Camera==0 &&
+               !Paused && !History.Active() && Game.State!=Phase::Finished;
+    }
     bool CanBroadcast() const {return Setup.ModeSelected()==Event::Exhibition;}
     bool Walking() const {return Game.ReturnWalk.Enabled && Game.BetweenServes() && !History.Active();}
     PlayerSelection Selection;
@@ -147,10 +178,14 @@ public:
             !Options.Shown && !ShowingDraw() && !Introducing() && !History.Active() &&
             !Viewing.Active() && !Highlight.Active() && Game.State!=Phase::Finished;
     }
+    bool QuietFinal() const
+    {
+        return InFinal() && !PointerBar && Options[Preferences::Details]!=1;
+    }
     bool PlayBar() const
     {
         return Options[Preferences::Details]==1 || (Options[Preferences::Details]==0 &&
-               (PointerBar || Game.State!=Phase::InPlay));
+               (PointerBar || (!MainFeed() && Game.State!=Phase::InPlay)));
     }
     HarbourCup Cup;
     CupPage Bracket=CupPage::Hidden;
@@ -623,7 +658,8 @@ public:
                 Setup.Navigate(keys.Row,keys.Adjust);
                 Reset();
             }
-            const bool watching=keys.Broadcast && CanBroadcast();
+            if (keys.Solana) StartSolana();
+            const bool watching=keys.Solana || (keys.Broadcast && CanBroadcast());
             if (!keys.Accept && !keys.Held(Game) && !watching) return cues;
             Reset(false,watching);
             if (Setup.IsCup()) { Bracket=CupPage::New; return cues; }
@@ -643,6 +679,7 @@ public:
         }
         else if (keys.Back && (Paused || Game.State==Phase::Finished))
         {
+            RestoreLobby();
             Reset();
             Lobby=true;
             waitForRelease.fill(true);

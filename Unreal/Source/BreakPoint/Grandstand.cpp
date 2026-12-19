@@ -453,6 +453,8 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
         Instance->SetTextureParameterValue(TEXT("Complexion"),Detail);
     Stands.Reset();
     LowerRows.Reset();
+    FrontRow.Reset();
+    ShowFrontRow=false;
     SavedTriangles=0;
     WideRows=false;
     Stands.Add(Instance);
@@ -519,6 +521,34 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
             SavedTriangles+=Sections[I].Num()*((Model.Triangles.Num()-Light.Triangles.Num())/3);
         }
     }
+    // The high camera clips the wall below the lens. Reproject the
+    // visible tops of the first seats along the same rays, just inside
+    // the near plane. Their meshes share the real audience's attention
+    // and applause and cannot cast a shadow on the playing surface.
+    FRandomStream Seats(19715);
+    constexpr int32 Gallery[]={0,2,4,6,9,11,16,22,27};
+    for (int32 I=0;I<int32(UE_ARRAY_COUNT(Gallery));++I)
+    {
+        const int32 Style=Gallery[I];
+        const FStandFace* Profile=Select((5*Style+11)%FStandFace::Count);
+        FMember Fan(Style,ERole::Spectator,true,Profile);
+        TArray<FTransform> Places;
+        for (int32 Seat=I-10;Seat<=10;Seat+=int32(UE_ARRAY_COUNT(Gallery)))
+        {
+            if (Seat==-6 || Seat==5) continue;
+            const double Height=Seats.FRandRange(1.067f,1.268f);
+            const double Offset=Seat*67.+Seats.FRandRange(-7.f,7.f);
+            const double Top=Seats.FRandRange(10.8f,27.1f);
+            const double Yaw=Seats.FRandRange(-10.7f,10.7f)-Offset*.018;
+            Places.Emplace(FRotator(0.,Yaw,0.),FVector(-1705.,Offset,Top-Height*88.),FVector(Height));
+        }
+        if (auto* Group=Fan.Place(Arena,Material(Profile),Places))
+        {
+            Group->SetVisibility(false);
+            FrontRow.Add(Group);
+        }
+    }
+
     auto Crew=[&](int32 Identity,int32 Design,ERole Job,FRotator Facing,FVector Where,double Scale)
     {
         const auto* Profile=Select(Identity);
@@ -545,8 +575,14 @@ void FHarbourView::FillStadium(UProceduralMeshComponent* Arena)
         Spectators,Batches,Stands.Num()-1);
 }
 
-void FHarbourView::SetWideRows(bool Wide)
+void FHarbourView::SetWideRows(bool Wide,bool FromStand)
 {
+    if (ShowFrontRow!=FromStand)
+    {
+        ShowFrontRow=FromStand;
+        for (auto& Group:FrontRow)
+            if (auto* Row=Group.Get()) Row->SetVisibility(FromStand);
+    }
     if (Wide==WideRows) return;
     WideRows=Wide;
     for (auto& Pair:LowerRows)

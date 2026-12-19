@@ -484,9 +484,11 @@ void FHarbourView::SetSurface(UProceduralMeshComponent* Club,int32 Index)
     if (Surface==Index) return;
     Surface=Index;
     Venue.Select(Club,Index);
+    for (auto& Group:Stands)
+        if (auto* Mat=Group.Get()) Mat->SetScalarParameterValue(TEXT("Summer"),Index==1 ? 1.f : 0.f);
     if (CustomFloor && NetLayers[0].Part!=INDEX_NONE)
         if (auto* Net=Cast<UMaterialInstanceDynamic>(Club->GetMaterial(NetLayers[0].Part)))
-            Net->SetScalarParameterValue(TEXT("ThreadCoverage"),Index==1 ? .63f : 1.f);
+            Net->SetScalarParameterValue(TEXT("ThreadCoverage"),Index==1 ? .356f : 1.f);
     if (CustomFloor)
     {
         // Swap maps on the same shader. No scene-proxy rebuild for the stands.
@@ -517,7 +519,7 @@ void FHarbourView::SetSurface(UProceduralMeshComponent* Club,int32 Index)
             Paint->SetScalarParameterValue(TEXT("Roughness"),Layer.Roughness);
             Paint->SetScalarParameterValue(TEXT("Reflection"),Layer.Specular);
             Paint->SetScalarParameterValue(TEXT("Scale"),Layer.Repeat);
-            Paint->SetScalarParameterValue(TEXT("LineClarity"),Index==1 ? .778f : 1.f);
+            Paint->SetScalarParameterValue(TEXT("LineClarity"),Index==1 ? .641f : 1.f);
             UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_COURT %s"),Layer.Field);
         }
         else UE_LOG(LogTemp,Warning,TEXT("BREAKPOINT_COURT missing layer %s"),Layer.Field);

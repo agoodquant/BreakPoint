@@ -1,0 +1,141 @@
+#pragma once
+
+void CheckSolanaFinal(const Rig& rig)
+{
+    // A direct start also works from a practice or local preset. Keep
+    // the user's original exhibition, camera and drills in the save.
+    Session match;
+    match.Openings=false;
+    match.MotionRig=&rig;
+    match.Camera=2;
+    match.Setup.Options={4,1,2,1,3,int(Event::Practice)};
+    match.Setup.Cursor=Settings::Court;
+    match.Load(377);
+    const auto previous=PlayerRecords::Encode(match,true);
+    Controls open;
+    for (const auto size:{std::array<int,2>{960,540},{1280,720},{2560,1080},{1440,1200}})
+    {
+        const MenuLayout menu(match,float(size[0]),float(size[1]));
+        const auto rect=menu[MenuAction::Solana];
+        const auto hit=menu.HitTest((rect.X+rect.W*.5f)*menu.Scale,(rect.Y+rect.H*.5f)*menu.Scale);
+        Check(rect.W>0 && hit.Action==MenuAction::Solana,"Solana Final has a clickable lobby target");
+        hit.Apply(open,match.Setup,true);
+    }
+    Check(open.Solana,"Solana shortcut shares the mouse action");
+    match.Update(open,0);
+    const auto& game=match.Game;
+    Check(match.InFinal() && match.MainFeed() && game.Surface==1 && game.AutoNear &&
+          game.StandardSet && match.Camera==0 && game.Players[0].Identity==0 && game.Players[1].Identity==7,
+          "one click starts a live Vale versus Rios set");
+    Check(PlayerRecords::Encode(match,true)==previous,"featured set leaves saved setup intact");
+    match.PointerBar=false;
+    Check(!match.PlayBar(),"spectator controls clear the picture");
+    match.PointerBar=true;
+    Check(match.PlayBar(),"pointer restores spectator controls");
+    bool queued=false;
+    int strikes=0,marks=0;
+    int sliding[2]{},grounded[2]{};
+    int drive[2]{},support[2][2]{},drift[2]{};
+    Vec prior[2][2]{};
+    float span[2]{},longest=0,lowest[2]={1,1};
+    for (int tick=0;tick<7000;++tick)
+    {
+        Controls input;
+        if (game.Hits>=3 && !queued)
+        {
+            input.Broadcast=true;
+            queued=true;
+        }
+        const auto cue=match.Update(input,Session::Step);
+        if (cue.Contact) ++strikes;
+        if (match.TV.Playing()) break;
+        Check(game.AutoNear,"entry never interrupts a live point");
+        for (int i:{0,1})
+        {
+            const auto& p=game.Players[i];
+            const ClaySlide slide(p);
+            if (slide.Load>.70f)
+            {
+                ++sliding[i];
+                Pose pose;
+                pose.Sample(rig,p);
+                lowest[i]=std::min(lowest[i],pose.joint[0].y);
+                span[i]=std::max(span[i],pose.joint[9].x-pose.joint[6].x);
+                if (p.Steps.Shoe[slide.Side>0].Gap<.008f) ++grounded[i];
+            }
+            const RunningStroke wide(p);
+            const ClayRecovery push(p,wide);
+            const bool moving=push.Energy>.66f && push.Time>.01f && push.Time<.38f;
+            if (moving) ++drive[i];
+            int slidingFeet=0;
+            for (int k:{0,1})
+            {
+                const Vec pad=Footfall::Point(p,k);
+                const float pace=(pad-prior[i][k]).Length()/Dt;
+                prior[i][k]=pad;
+                if (!moving) continue;
+                const float gap=p.Steps.Shoe[k].Gap;
+                if (gap<.012f && pace<1.65f) ++support[i][k==int(push.Side>0)];
+                if (gap<.035f && pace>2.25f) ++slidingFeet;
+            }
+            if (slidingFeet==2) ++drift[i];
+            const auto& mark=game.Response.Shoes[i];
+            const float length=std::hypot(mark.TrailX,mark.TrailZ);
+            longest=std::max(longest,length);
+            Check(length<1.81f && mark.TravelTime<=mark.Age+.0001f,"skid follows a real shoe in time");
+            if (cue.Slide[i] && game.State==Phase::InPlay) ++marks;
+        }
+    }
+    std::printf("Solana Final %d contacts, %d scrapes up to %.2f m, outside sole %d/%d %d/%d, hips %.3f %.3f\n",
+                strikes,marks,longest,grounded[0],sliding[0],grounded[1],sliding[1],lowest[0],lowest[1]);
+    Check(match.TV.Playing() && game.State==Phase::Ready && !game.AutoNear && strikes>=3,
+          "F7 hands over at the start of the next point");
+    for (int i:{0,1})
+        Check(sliding[i]>10 && grounded[i]>.68f*sliding[i] && span[i]>.79f && lowest[i]<.754f,
+              "both athletes compress into a wide grounded clay slide");
+    Check(longest>.14f && marks>1,"a slide extends the original mark");
+    for (int i:{0,1})
+    {
+        std::printf("Recovery %d: %d ticks, inside support %d, outside support %d, both sliding %d\n",
+                    i,drive[i],support[i][0],support[i][1],drift[i]);
+        Check(drive[i]>=30 && support[i][0]>=4 && support[i][1]>=4 && drift[i]<drive[i]*.14f,
+              "the push back into court lands on each shoe in turn");
+    }
+    // Include clearance for the net post during overhead replays.
+    for (float z:{-7.6f,-5.45f,-3.f,-.9f,.9f,3.f,5.45f,7.6f})
+    for (int n=0;n<=60;++n)
+    for (bool finish:{true,false})
+    {
+        const float yaw=ImpactLens::Sideline(z,n/60.f,finish);
+        const float clearance=std::abs(z)-.34f-7.18f*std::cos(yaw);
+        Check(clearance>.3f,"the sideline replay stays on the hitter's side of the net");
+    }
+    Controls pause;
+    pause.Pause=true;
+    match.Update(pause,0);
+    Controls back;
+    back.Back=true;
+    match.Update(back,0);
+    Check(match.Lobby && !match.InFinal() && match.Camera==2 && match.Setup.Cursor==Settings::Court &&
+          match.Setup.IsTraining() && PlayerRecords::Encode(match,true)==previous,
+          "leaving Solana restores the lobby and controls");
+
+    // A slide cannot fire on hard or grass. Reverse direction at pace
+    // on either wing, including when there is no shot in preparation.
+    for (int surface:{0,1,2}) for (int direction:{-1,1})
+    {
+        auto p=Player::Select(7);
+        p.Z=-12;
+        float load=0;
+        for (int tick=0;tick<84;++tick)
+        {
+            const float speed=std::max(-3.f,7.f-19.f*tick*Dt);
+            p.VelocityX=direction*speed;
+            p.Steps.Advance(p.VelocityX,0,0,false,surface,Dt);
+            const ClaySlide pose(p);
+            if (pose.Load>0) Check(pose.Side==direction,"carry the original braking foot through the turn");
+            load=std::max(load,pose.Load);
+        }
+        Check((surface==1?load>.8f:load==0) && ClaySlide(p).Load==0,"clay-only plant releases into recovery");
+    }
+}

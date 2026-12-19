@@ -16,6 +16,15 @@ void AHarbourGameMode::OpeningCamera(FVector& Eye,FVector& Target,float& Fov)
     if (Shot==0)
     {
         const double U=At/Harbour::Session::VenueSeconds;
+        if (Tennis.InFinal())
+        {
+            // From under the corner of the roof, keep the near player's
+            // shoes and both baselines in view for the entire crane move.
+            Eye=FVector(-2300.+25.*U,-1110.+118.*U,974.-80.*U);
+            Target=FVector(-242.+22.*U,37.-9.*U,76.-6.*U);
+            Fov=70.1f-5.1f*float(U);
+            return;
+        }
         Eye=FVector(-1600.-U*170.,-1000.+U*506.,918.-U*342.);
         Target=FVector(65.-183.*U,-15.+U*98.,450.-159.*U);
         Fov=90.f-8.f*float(U);
@@ -32,6 +41,14 @@ void AHarbourGameMode::OpeningCamera(FVector& Eye,FVector& Target,float& Fov)
     Eye=Face+FVector((Who?238.:274.)*Dir,Dir*Across,-24.+12.*T);
     Target=Face+FVector(-12.*Dir,-4.*Dir,-23.);
     Fov=39.f;
+    if (Tennis.InFinal())
+    {
+        // Shoot from a position a sideline camera can hold. A small
+        // truck across the shoulders preserves the direction of gaze.
+        Eye=Face+FVector((Who?389.:417.)*Dir,Dir*(Who ? 202.-21.*T : -189.+19.*T),-31.+3.*T);
+        Target=Face+FVector(-13.*Dir,6.*Dir,-26.);
+        Fov=25.55f-.68f*float(T);
+    }
     if (PortraitLight)
     {
         const FVector Lamp=Face+FVector(157.*Dir,-83.*Dir,70.);
@@ -41,10 +58,63 @@ void AHarbourGameMode::OpeningCamera(FVector& Eye,FVector& Target,float& Fov)
     }
 }
 
+namespace
+{
+// The two cuts share the typographic scale and serve marks of the
+// live score. A cut starts with the names out of the way.
+void SolanaTitles(FMatchCanvas& Screen,int Cut,float Time)
+{
+    const auto& Match=Screen.G;
+    const float Begin=Cut ? Harbour::Session::VenueSeconds+(Cut-1)*Harbour::Session::PlayerSeconds : 0;
+    const float Length=Cut ? Harbour::Session::PlayerSeconds : Harbour::Session::VenueSeconds;
+    const float Enter=Harbour::Ease(.015f,.235f,Time-Begin);
+    const float Leave=Harbour::Ease(Length-.147f,Length-.011f,Time-Begin);
+    const float Alpha=Enter*(1-Leave);
+    const float Left=Screen.W*.046f;
+    const float Y=Screen.H-(Cut ? 151.f : 189.f)+13*(1-Enter);
+    const float Width=Cut ? 349.f : 375.f;
+    const FLinearColor Green(.003f,.041f,.039f,.966f*Alpha);
+    const FLinearColor Jade(.004f,.093f,.072f,.964f*Alpha);
+    const FLinearColor Gold(.98f,.74f,.28f,Alpha);
+    const FLinearColor Ivory(.939f,.95f,.882f,Alpha);
+    Screen.Rect(Left,Y,Width,31,Jade);
+    for (int I=0;I<3;++I) Screen.Rule(Left+16+I*6,Y+21,Left+21+I*6,Y+10,3,Gold);
+    Screen.Type(Cut ? TEXT("SOLANA     /     FINAL") : TEXT("SOLANA     /     SINGLES FINAL"),
+                Left+48,Y+6,12,Ivory);
+    if (!Cut)
+    {
+        for (int I:{0,1})
+        {
+            const auto& Bio=Match.Players[I].Description();
+            const float Top=Y+31+I*48;
+            Screen.Rect(Left,Top,Width,48,Green);
+            Screen.Type(UTF8_TO_TCHAR(Bio.Nation),Left+17,Top+14,12,Gold);
+            Screen.Type(FString(UTF8_TO_TCHAR(Bio.Name)),Left+75,Top+5,22,Ivory);
+        }
+        Screen.Rect(Left+16,Y+79,Width-32,1,FLinearColor(.24f,.39f,.326f,.39f*Alpha));
+    }
+    else
+    {
+        const auto& Bio=Match.Players[Cut-1].Description();
+        Screen.Rect(Left,Y+31,Width,64,Green);
+        Screen.Type(UTF8_TO_TCHAR(Bio.Nation),Left+17,Y+53,12,Gold);
+        Screen.Type(FString(UTF8_TO_TCHAR(Bio.Name)),Left+75,Y+29,23,Ivory);
+        Screen.Type(Bio.Backhand ? TEXT("Two-handed backhand") : TEXT("One-handed backhand"),
+                    Left+76,Y+68,12,Ivory,false,false,true);
+    }
+}
+}
+
 void FMatchCanvas::Opening()
 {
     const int Shot=Play.IntroShot();
     const float Elapsed=Play.Intro;
+    if (Play.InFinal())
+    {
+        SolanaTitles(*this,Shot,Elapsed);
+        Button(Action::Accept,TEXT("ENTER     Skip intro"),12);
+        return;
+    }
     const float Progress=FMath::Clamp(Elapsed/Harbour::Session::IntroSeconds,0.f,1.f);
     FLinearColor Back(.002f,.006f,.014f,.97f);
     Gradient(0,H-329,W,329,Back);

@@ -11,7 +11,7 @@ enum class MenuAction
     Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward,
     ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter,
     NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot,
-    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Preset30, ImpactCam, Count
+    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Solana, Preset30, ImpactCam, Count
 };
 
 struct MenuRect
@@ -60,6 +60,7 @@ struct MenuTarget
         case MenuAction::Studio: keys.Studio=true; break;
         case MenuAction::Watch: keys.Watch=true; break;
         case MenuAction::Broadcast: keys.Broadcast=true; break;
+        case MenuAction::Solana: keys.Solana=true; break;
         case MenuAction::Trace: keys.Trace=true; break;
         case MenuAction::ImpactCam: keys.ImpactCam=true; break;
         case MenuAction::Compare: keys.SwitchPlayer=true; break;
@@ -268,6 +269,7 @@ public:
             put(Action::Studio,{W-787,101,180,51});
             put(Action::Watch,{W-787,161,180,51});
             if (play.CanBroadcast()) put(Action::Broadcast,{W-787,221,180,51});
+            put(Action::Solana,{W-787,281,180,51});
             put(Action::Configure,{W-232,41,176,51});
             if (play.HasSavedCup()) put(Action::ResumeCup,{W-588,106,532,56});
             put(Action::Lighting,{x,y+133,492,43});
@@ -279,6 +281,7 @@ public:
             put(Action::Quit,{x+345,y+674,147,42});
             return;
         }
+        if (play.QuietFinal() && (play.Introducing() || play.Highlight.Active())) return;
         if (play.Introducing())
         {
             put(Action::Accept,{W-251,H-100,197,53});

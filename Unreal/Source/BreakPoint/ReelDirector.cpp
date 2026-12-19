@@ -18,6 +18,7 @@
 struct FHarbourReel
 {
     int32 Clip=0,Through=0,Stride=1,StudyFrames=0;
+    bool Solana=false;
     bool Bitmap=false,Timing=false,NextPoint=false,TransitionOnly=false,JoinedTV=false,ImpactReplay=false;
     int32 SavedTriangles=0;
     int32 MaxTicks() const {return NextPoint ? 12000 : 4800;}
@@ -180,7 +181,7 @@ struct FHarbourReel
                 Keys=Harbour::TVExample::Input(Match);
                 JoinedTV|=Match.TV.Playing() && Match.Game.State==Harbour::Phase::InPlay && Match.Game.Hits>=2;
             }
-            else Keys=Harbour::MatchPilot::Play(Match.Game,Shot().Variation);
+            else if (!Solana) Keys=Harbour::MatchPilot::Play(Match.Game,Shot().Variation);
             ++SimTick;
         }
         return Match.Update(Keys,Harbour::Session::Step);
@@ -261,6 +262,12 @@ void AHarbourGameMode::StartReel()
     else LoadMatchStands(R.Sound);
     R.Clip=Id;
     R.Through=FMath::Clamp(Through,Id,Last);
+    R.Solana=FParse::Param(FCommandLine::Get(),TEXT("BPSolanaFinal"));
+    if (R.Solana && (Id!=1 || R.Through!=Id || FParse::Param(FCommandLine::Get(),TEXT("BPRoutine"))))
+    {
+        FinishDiagnostics(false,TEXT("FILM"));
+        return;
+    }
     R.Stride=Stride;
     if (((R.NextPoint || R.ImpactReplay) && (R.Through!=Id || R.IsStudy() || R.Shot().Line || R.Shot().Contact)) ||
         (R.IsTV() && (R.TransitionOnly || FParse::Param(FCommandLine::Get(),TEXT("BPRoutine")))))
@@ -297,7 +304,7 @@ void AHarbourGameMode::StartReel()
         bNight=Shot.Night;
         LightArena();
         Tennis.Lobby=true;
-        Tennis.Openings=Id==0;
+        Tennis.Openings=Id==0 || (R.Solana && !R.Timing);
         Tennis.AutoReplays=R.NextPoint || R.ImpactReplay;
         if (Tennis.AutoReplays) Tennis.Options.Values[Harbour::Preferences::Highlights]=R.ImpactReplay ? 3 : 1;
         Tennis.PointerBar=false;
@@ -305,11 +312,17 @@ void AHarbourGameMode::StartReel()
             Harbour::BaselineLens::Tracking : Shot.Camera;
         Tennis.Setup.Cursor=Harbour::Settings::Style;
         if (R.IsTV()) Harbour::TVExample::Select(Tennis);
-        else Harbour::MatchPilot::Select(Tennis,Shot.Surface,Shot.Variation);
+        else if (!R.Solana) Harbour::MatchPilot::Select(Tennis,Shot.Surface,Shot.Variation);
         Harbour::Controls Accept;
         Accept.Broadcast=R.IsTV();
-        Accept.Accept=!R.IsTV();
+        Accept.Solana=R.Solana;
+        Accept.Accept=!R.IsTV() && !R.Solana;
         Tennis.Update(Accept,0);
+        if (R.Solana && (!Tennis.InFinal() || !Tennis.TV.Active() || !Tennis.Game.AutoNear))
+        {
+            FinishDiagnostics(false,TEXT("FILM"));
+            return;
+        }
         Tennis.CourtOnly=FParse::Param(FCommandLine::Get(),TEXT("BPCourtOnly"));
         // The close-up and its parent rally must share the lead-in so
         // the incoming flight, pose and sound match at the cut.

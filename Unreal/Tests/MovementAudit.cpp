@@ -2,6 +2,8 @@
 // at the actual 120 Hz simulation rate, including poses between the authored keys.
 #include "StrokeTrace.h"
 #include "CameraTrace.h"
+#include "../Source/BreakPoint/SolanaLens.h"
+#include "../Source/BreakPoint/SolanaScore.h"
 #include "../Source/BreakPoint/MatchPilot.h"
 #include <fstream>
 #include <cstdio>
@@ -45,9 +47,11 @@ int CameraAudit()
         HarbourTest::Distribution changes;
         int feet{},lost{},outside{};
     };
-    Result views[BaselineLens::Count];
+    constexpr int clay=BaselineLens::Count;
+    Result views[clay+1];
     constexpr float step=Session::Step;
-    int points=0,longest=0;
+    int points=0,longest=0,scoreFeet=0,scoreBall=0;
+    const SolanaScore score(true,true);
     for (int surface=0;surface<3;++surface)
     for (int variation=0;variation<100;++variation)
     {
@@ -58,6 +62,7 @@ int CameraAudit()
         start.Accept=true;
         game.Update(start,0);
         BaselineRig rig[BaselineLens::Count];
+        SolanaLens stand;
         // Include the end of long defensive exchanges. The guard prevents
         // a stuck driver from turning the audit into an infinite loop.
         constexpr int twoMinutes=120*120;
@@ -70,18 +75,28 @@ int CameraAudit()
             if (tick%2==0)
             for (int i=0;i<BaselineLens::Count;++i)
             {
-                auto& v=views[i];
-                const auto lens=i==BaselineLens::Tracking ? rig[i].Update(p,ball,step*2,tick==0) :
+                const bool upper=surface==1 && i==0;
+                auto& v=views[upper ? clay : i];
+                const auto lens=upper ? stand.Update(p,ball,step*2,tick==0) :
+                    i==BaselineLens::Tracking ? rig[i].Update(p,ball,step*2,tick==0) :
                     rig[i].Broadcast(i,p,ball,step*2,tick==0);
                 const HarbourTest::CourtProjection screen(lens);
                 const float change=v.trace.Measure(screen,tick);
                 if (tick>=4) v.changes.Put(change);
                 // Include room behind the player for the recovery step.
                 const Vec foot=screen({p.X,0,p.Z-.43f});
-                if (foot.z<=0 || foot.x<100.f/1920 || foot.x>1820.f/1920 || foot.y>1054.f/1080)
+                if (foot.z<=(upper ? SolanaLens::NearPlane : 0.f) || foot.x<100.f/1920 || foot.x>1820.f/1920 || foot.y>1054.f/1080)
                     ++v.feet;
+                if (upper)
+                {
+                    const auto left=screen({p.X-.71f,0,p.Z-.34f});
+                    if (left.x*1440<score.X+score.Width && (1-left.y)*810<score.YFromBottom+score.Strap)
+                        ++scoreFeet;
+                }
                 if (ball.z<p.Z-.3f) continue;
                 const Vec spot=screen(ball);
+                if (upper && spot.x*1440<score.X+score.Width+6 &&
+                    (1-spot.y)*810<score.YFromBottom+score.Strap+6) ++scoreBall;
                 if (spot.z>0 && spot.x>=10.f/1920 && spot.x<=1910.f/1920 &&
                     spot.y>=10.f/1080 && spot.y<=1070.f/1080) continue;
                 // Do not ask the lens to whip into the crowd for a ball
@@ -98,20 +113,23 @@ int CameraAudit()
         }
     }
 
-    bool pass=points==300;
-    constexpr const char* names[]={"Main","Low","High","Track"};
-    constexpr float steady[]={.4f,.55f,.31f,1.7f};
-    constexpr float peak[]={1.f,1.3f,.86f,4.2f};
-    static_assert(std::size(names)==BaselineLens::Count && std::size(steady)==std::size(names) &&
+    std::printf("Clay score clearance: %d approaches, %d balls\n",scoreFeet,scoreBall);
+    bool pass=points==300 && !scoreFeet && !scoreBall &&
+              score.Opacity(117,112)==0 && score.Opacity(212,168)==1 && score.Opacity(326,82)==1 &&
+              score.Opacity(290,82)>.39f && score.Opacity(290,82)<.58f;
+    constexpr const char* names[]={"Main","Low","High","Track","Clay"};
+    constexpr float steady[]={.4f,.55f,.31f,1.7f,.4f};
+    constexpr float peak[]={1.f,1.3f,.86f,4.2f,1.f};
+    static_assert(std::size(names)==std::size(views) && std::size(steady)==std::size(names) &&
                   std::size(peak)==std::size(names));
-    for (int i=0;i<BaselineLens::Count;++i)
+    for (int i=0;i<=clay;++i)
     {
         auto& v=views[i];
         const float p99=v.changes.P(.99f);
         std::printf("%5s %zu samples at 1080p60, pan change p99 %.3f max %.3f px/frame, "
                     "lost feet %d, lost ball %d, outside alley %d\n",
                     names[i],v.changes.values.size(),p99,v.trace.Peak,v.feet,v.lost,v.outside);
-        pass=pass && v.changes.values.size()>100000 && p99<steady[i] &&
+        pass=pass && v.changes.values.size()>(i==clay ? 33000u : i==0 ? 66000u : 100000u) && p99<steady[i] &&
             v.trace.Peak<peak[i] && !v.feet && !v.lost;
     }
     std::printf("%d complete points, longest %d shots: %s\n",points,longest,pass?"PASS":"FAILED");

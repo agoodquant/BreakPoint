@@ -11,6 +11,18 @@ namespace Harbour
 // racket never spins the camera with it.
 struct ImpactLens
 {
+    // A low, diagonal view can put the net or its post between the
+    // camera and a player finishing a short lob. At the net, let the
+    // motion travel along the sideline on the hitter's own half.
+    static float Sideline(float depth,float sweep,bool finish)
+    {
+        const float angle=.813f+.792f*sweep+(finish?.274f:0);
+        const float gap=std::abs(depth);
+        const float turn=1-Ease(3.38f,7.72f,gap);
+        const float side=1.508f+.274f*sweep+(finish?.154f:0)+.23f*(1-Ease(1.45f,3.24f,gap));
+        return angle+turn*(side-angle);
+    }
+
     static CourtsideLens Compose(const StrokeStudio& studio,const Rig& rig,const Moment& scene,Vec shift)
     {
         return Frame({studio.Director,studio.Reply().Players[studio.Subject],studio.Subject,studio.Seconds(),
@@ -83,7 +95,7 @@ private:
             const float reserve=shot.Hidden ? 0.f : 1.f;
             const float height=(.946f+.138f*press+.625f*rise-.081f*reserve)*p.Scale();
             focus={p.X+end*wing*(.061f+.259f*press),height,p.Z+end*(.112f+.219f*press)};
-            const float yaw=wing*(.813f+.792f*sweep+(stage>0?.274f:0));
+            const float yaw=wing*Sideline(strike.Z,sweep,stage>0);
             const float low=tall ? -.121f : -.041f;
             ray=Vec{std::sin(yaw)*end,low+.108f*sweep,std::cos(yaw)*end}.Unit();
             distance=(4.46f-.51f*press+.28f*float(wide)+2.34f*rise+

@@ -123,6 +123,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     }
     K.Watch=Tap(EKeys::F6) || (Play.Lobby && Tap(EKeys::Gamepad_LeftThumbstick));
     K.Broadcast=Tap(EKeys::F7) || Tap(EKeys::Gamepad_LeftTrigger);
+    K.Solana=Play.Lobby && Tap(EKeys::F9);
     if (Play.Viewing.Active() && !Play.Studio.Active())
     {
         K.Pause|=Tap(EKeys::SpaceBar);
@@ -443,15 +444,15 @@ void AHarbourGameMode::LightArena()
     bClaySun=!bNight && Tennis.Game.Surface==1;
     Sun->SetWorldRotation(bNight ? FRotator(-52.,-116.,0.) :
                          bClaySun ? FRotator(-41.84,80.6,0.) : FRotator(-55.,29.,0.));
-    Sun->SetIntensity(bNight ? 1.71f : bClaySun ? 4.71f : 4.61f);
-    Sun->SetLightSourceAngle(bNight ? 2.3f : bClaySun ? 2.69f : .74f);
+    Sun->SetIntensity(bNight ? 1.71f : bClaySun ? 4.19f : 4.61f);
+    Sun->SetLightSourceAngle(bNight ? 2.3f : bClaySun ? 3.34f : .74f);
     Sun->SetLightColor(bNight ? FLinearColor(.56f,.71f,1.f) :
-                       bClaySun ? FLinearColor(1.f,.90f,.79f) : FLinearColor(1.f,.91f,.8f));
-    Sun->SetShadowAmount(bClaySun ? .801f : 1.f);
+                       bClaySun ? FLinearColor(1.f,.87f,.771f) : FLinearColor(1.f,.91f,.8f));
+    Sun->SetShadowAmount(bClaySun ? .76f : 1.f);
     Sun->SetCascadeDistributionExponent(bClaySun ? 1.36f : 2.16f);
     Sky->SetLowerHemisphereColor(bNight ? FLinearColor(.047f,.073f,.097f) :
                                  bClaySun ? FLinearColor(.37f,.29f,.25f) : FLinearColor(.265f,.284f,.317f));
-    Sky->SetIntensity(bNight ? 1.54f : bClaySun ? 2.29f : 1.64f);
+    Sky->SetIntensity(bNight ? 1.54f : bClaySun ? 2.38f : 1.64f);
     for (USpotLightComponent* Beam : Floods) Beam->SetVisibility(bNight);
     Sky->RecaptureSky();
 }
@@ -544,13 +545,23 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     const bool Applied=Tennis.Selection.Open() && !Tennis.Studio.Active() && Keys.Accept && !Keys.Back;
     const auto Saved=Tennis.Revision;
     const bool Watching=Harbour::WatchPoints::Handles(Tennis,Keys);
-    const bool PriorLight=bNight;
+    const bool PriorLight=bNight,WasFinal=Tennis.InFinal();
     auto Cues=Watching ? Exhibition.Update(Tennis,Keys,DeltaSeconds,bNight) : Tennis.Update(Keys,DeltaSeconds);
+    if (Tennis.InFinal()!=WasFinal)
+    {
+        if (WasFinal) bNight=bPriorNight;
+        else {bPriorNight=bNight;bNight=false;}
+    }
     if (bNight!=PriorLight) LightArena();
     const bool ShowPointMenu=Watching && (Keys.Watch || Keys.Pause || Keys.Camera || Keys.Panels || Keys.Accept || Keys.Back ||
                      (!Tennis.Viewing.Trying() && (Keys.Row || Keys.PlaybackRate || Keys.NextHit || Keys.FrameStep ||
                                                    Keys.Scrub>=0 || Keys.Review)));
-    if (Keys.Broadcast || ShowPointMenu)
+    if (Keys.Solana && Tennis.InFinal())
+    {
+        BarTime=0;
+        Tennis.PointerBar=false;
+    }
+    else if (Keys.Broadcast || ShowPointMenu)
     {
         BarTime=2.4f;
         Tennis.PointerBar=true;
@@ -662,7 +673,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     // every seat back to the full mesh in the same frame as the close
     // face and kit costs over a million extra triangles on this court.
     // Keep the audience's positions, gestures and reaction clocks.
-    View->SetWideRows((Quality==0 && !Lobby && !Studio) || (Quality==1 && Track));
+    View->SetWideRows((Quality==0 && !Lobby && !Studio) || (Quality==1 && (Track || FromStand)),FromStand);
     View->WatchPoint(React,M.Hits,MotionDelta,Cut,Watching ? M.Attention : 0.f,Tennis.Game.Pulse.Response);
     View->FlexNet(Arena,M.Response.Net);
     View->Delta=MotionDelta;

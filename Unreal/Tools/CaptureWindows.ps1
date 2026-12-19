@@ -12,6 +12,7 @@ param(
     [ValidateSet('png','bmp')][string]$FrameFormat='png',
     [switch]$Tracking,
     [switch]$CourtOnly,
+    [switch]$SolanaFinal,
     [switch]$Routine,
     [switch]$NextPoint,
     [switch]$ImpactReplay,
@@ -21,6 +22,9 @@ param(
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
 if ($First -gt $Last) {throw 'Clip order is reversed.'}
+if ($SolanaFinal -and ($First -ne 1 -or $Last -ne 1 -or $Tracking -or $Routine)) {
+    throw 'Use -SolanaFinal with -First 1 -Last 1. The live final chooses the main camera and first serve routine.'
+}
 if ($Last -eq 44 -and $Routine) {throw 'Match TV handles the first serve routine automatically.'}
 if (($NextPoint -or $ImpactReplay) -and ($First -ne $Last -or $First -notin 0,1,2,10,12,14,32,36,39,44)) {
     throw 'Choose one full point with the same First and Last to include a replay or the following point.'
@@ -42,6 +46,7 @@ $Flags=@('-BreakPointVerify','-BreakPointFilm','-RenderOffscreen','-ForceRes','-
 $FrameFormat=$FrameFormat.ToLowerInvariant()
 if ($FrameFormat -eq 'bmp') { $Flags+='-BPFilmBmp' }
 if ($Tracking) { $Flags+='-BPTrack' }
+if ($SolanaFinal) { $Flags+='-BPSolanaFinal' }
 if ($CourtOnly) { $Flags+='-BPCourtOnly' }
 if ($Routine) { $Flags+='-BPRoutine' }
 if ($NextPoint) { $Flags+='-BPNextPoint' }

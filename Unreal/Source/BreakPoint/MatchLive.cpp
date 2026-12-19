@@ -1,5 +1,6 @@
 #include "MatchCanvas.h"
 #include "PointLabel.h"
+#include "SolanaScore.h"
 #include "Engine/Canvas.h"
 
 namespace
@@ -100,6 +101,68 @@ void FMatchCanvas::Score()
             Play.TV.Queued() ? TEXT("YOU PLAY NEXT") : TEXT("MATCH TV");
         Rect(Left,Y,Width,27,Play.TV.Playing()?Mint:Navy);
         Type(Label,Left+16,Y+5,11,Play.TV.Playing()?Navy:Mint);
+    }
+}
+
+// The TV view reserves the left corner for the score. Keep the server
+// flag, games and points in fixed columns even on a change of server.
+void FMatchCanvas::TVScore()
+{
+    const bool Sets=G.SetsNeeded>1,Games=G.SetPlay();
+    const Harbour::SolanaScore Panel(Sets,Games);
+    const float X=Panel.X,Y=H-Panel.YFromBottom,Row=Panel.Row;
+    const float Width=Panel.Width,Box=X+Width-44;
+    const auto& Near=G.Players[0];
+    const auto Foot=Canvas.Project(100.*FVector(Near.Z-.34,Near.X-.71,0.))/S;
+    const float Alpha=Panel.Opacity(float(Foot.X),H-float(Foot.Y));
+    if (Alpha<.004f) return;
+    const FLinearColor Deep(.003f,.041f,.039f,.97f*Alpha),Green(.004f,.102f,.08f,.97f*Alpha);
+    const FLinearColor Gold(.98f,.74f,.28f,Alpha),Paper(.939f,.95f,.882f,Alpha);
+    const FLinearColor PlayerInk(White.R,White.G,White.B,Alpha),PointsInk(Navy.R,Navy.G,Navy.B,Alpha);
+    for (int I:{0,1})
+    {
+        const float Top=Y+I*Row;
+        Rect(X,Top,Box-X,Row,Deep);
+        if (G.Server==I)
+        {
+            Rule(X+9,Top+20,X+13,Top+11,2.7f,Gold);
+            Rule(X+14,Top+20,X+18,Top+11,2.7f,Gold);
+        }
+        Type(Family(I),X+27,Top+5,13,PlayerInk);
+        float Col=X+Panel.Name;
+        if (Sets)
+        {
+            Type(FString::FromInt(G.Sets[I]),Col+16,Top+5,13,Gold,true);
+            Col+=32;
+        }
+        if (Games)
+        {
+            Rect(Col,Top,34,Row,Green);
+            Type(FString::FromInt(G.Games[I]),Col+17,Top+5,13,PlayerInk,true);
+        }
+        Rect(Box,Top,44,Row,Paper);
+        Type(Harbour::PointLabel(G,I),Box+22,Top+5,13,PointsInk,true);
+    }
+    Rect(X,Y+Row-.5f,Width,1,FLinearColor(.025f,.096f,.077f,.35f*Alpha));
+    FString Strap;
+    if (Play.TV.Queued()) Strap=TEXT("YOU PLAY NEXT");
+    else if (G.State==Phase::Point && G.Clock<2.05f)
+    {
+        const FString Call=G.DoubleFault ? TEXT("DOUBLE FAULT") : G.Fault ? TEXT("OUT") :
+            G.Hits==1 ? TEXT("ACE") : TEXT("POINT");
+        Strap=Call+TEXT("   /   ")+Family(G.LastWinner);
+    }
+    else if (G.State==Phase::Retry) Strap=G.Let ? TEXT("LET") : TEXT("SECOND SERVE");
+    else if (G.MatchPoint(0) || G.MatchPoint(1)) Strap=Play.InFinal()?TEXT("CHAMPIONSHIP POINT"):TEXT("MATCH POINT");
+    else if (G.SetPoint(0) || G.SetPoint(1)) Strap=TEXT("SET POINT");
+    else if (G.RegularGame() && G.GamePoint(1-G.Server)) Strap=TEXT("BREAK POINT");
+    else if (G.Breaker()) Strap=TEXT("TIEBREAK");
+    else if (G.SecondServe && !G.Hits) Strap=TEXT("SECOND SERVE");
+    else if (Play.InFinal() && G.State==Phase::Ready) Strap=TEXT("SOLANA    /    FINAL");
+    if (!Strap.IsEmpty())
+    {
+        Rect(X,Y-Panel.Strap,Width,Panel.Strap,Deep);
+        Type(Strap,X+12,Y-21,10,Gold);
     }
 }
 
@@ -253,6 +316,7 @@ void FMatchCanvas::PlayControls()
     Button(Action::Lighting,TEXT("X    Lighting"),10);
     Button(Action::Help,TEXT("F1   Controls"),10);
     Button(Action::Pause,TEXT("P    Pause"),10);
+    if (Play.MainFeed()) return;
     if (G.State==Phase::Retry)
     {
         if (G.Clock<2.1f) Banner(G.Let ? TEXT("LET     /     SERVE AGAIN") : TEXT("FAULT     /     SECOND SERVE"));
@@ -461,8 +525,9 @@ void FMatchCanvas::Spectate()
 
 void FMatchCanvas::Match()
 {
-    Score();
-    if (G.Hits>0)
+    if (Play.MainFeed()) TVScore();
+    else Score();
+    if (G.Hits>0 && (!Play.MainFeed() || Play.PlayBar()))
     {
         Rect(W-243,32,209,68,Navy);
         Type(FString::Printf(TEXT("%d km/h     /     %02d"),FMath::RoundToInt(G.LastSpeed),G.Hits),W-224,41,14,White);
@@ -491,6 +556,22 @@ void FMatchCanvas::Replay()
     const bool LineCall=Tape.LineView();
     if (Play.Highlight.Active())
     {
+        if (Play.QuietFinal() && !LineCall)
+        {
+            // The automatic replay stays clean until the pointer moves.
+            // Keep the impact close-up free of the lower third.
+            const FLinearColor Deep(.003f,.041f,.039f,.96f),Gold(.98f,.74f,.28f);
+            Rect(35,32,106,32,Deep);
+            for (int I=0;I<3;++I) Rule(46+I*5,53,50+I*5,43,2.5f,Gold);
+            Type(TEXT("REPLAY"),68,38,12,White);
+            if (!Play.Highlight.AtStrings())
+            {
+                Rect(35,H-64,225,34,Deep);
+                Type(Family(Play.Highlight.Subject),48,H-58,13,White);
+                Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(G.LastSpeed)),154,H-58,13,Gold);
+            }
+            return;
+        }
         const float Y=H-128;
         Gradient(0,H-186,W,186,FLinearColor(.002f,.008f,.018f,.71f));
         Rect(36,34,152,44,Mint);

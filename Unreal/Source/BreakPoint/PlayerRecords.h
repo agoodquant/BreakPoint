@@ -30,10 +30,10 @@ struct PlayerRecords
     }
     static Data Encode(const Session& game,bool night)
     {
-        Data values{Version,int(night),int(game.Muted),game.Camera,game.Matches,game.Wins,game.Titles,game.BestRally};
+        Data values{Version,int(night),int(game.Muted),game.SavedCamera(),game.Matches,game.Wins,game.Titles,game.BestRally};
         std::copy_n(game.BestDrills.begin(),OriginalDrills,values.begin()+8);
         std::copy(game.BestDrills.begin()+OriginalDrills,game.BestDrills.end(),values.begin()+OptionsSize);
-        std::copy(game.Setup.Options.begin(),game.Setup.Options.end(),values.begin()+12);
+        std::copy(game.SavedSetup().Options.begin(),game.SavedSetup().Options.end(),values.begin()+12);
         std::copy_n(game.Options.Values.begin(),OriginalSettings,values.begin()+LegacySize);
         values[DrillsSize]=game.Options[Preferences::Highlights];
         values[HighlightsSize]=game.Options[Preferences::Pace];

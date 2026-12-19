@@ -82,6 +82,7 @@ void FMatchCanvas::Lobby()
     Button(Action::Studio,TEXT("F4    STROKES"),11);
     Button(Action::Watch,TEXT("F6    WATCH POINTS"),11);
     Button(Action::Broadcast,TEXT("F7    MATCH TV"),11);
+    Button(Action::Solana,TEXT("F9   SOLANA FINAL"),11,true);
     Button(Action::Roster,TEXT("F3    PLAYERS"),11);
     Button(Action::Configure,TEXT("F2   SETTINGS"),11);
     Spotlight();

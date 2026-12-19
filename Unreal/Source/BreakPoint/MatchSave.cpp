@@ -67,7 +67,7 @@ void AHarbourGameMode::LoadRecords()
 void AHarbourGameMode::SaveRecords()
 {
     if (!bSaveRecords) return;
-    if (!WriteRecord(RecordPath(bDiagnosticMode),Harbour::PlayerRecords::Encode(Tennis,bNight)))
+    if (!WriteRecord(RecordPath(bDiagnosticMode),Harbour::PlayerRecords::Encode(Tennis,Tennis.InFinal()?bPriorNight:bNight)))
         UE_LOG(LogTemp,Warning,TEXT("Unable to write local Break Point records"));
     if (LastCupRevision!=Tennis.CupRevision)
     {

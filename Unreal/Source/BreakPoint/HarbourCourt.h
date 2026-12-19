@@ -121,9 +121,10 @@ struct FHarbourView
         TWeakObjectPtr<UInstancedStaticMeshComponent> Full,Wide;
     };
     TArray<FLowerTier> LowerRows;
-    bool WideRows=false;
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> FrontRow;
+    bool WideRows=false,ShowFrontRow=false;
     int32 SavedTriangles=0;
-    void SetWideRows(bool Wide);
+    void SetWideRows(bool Wide,bool FromStand);
     float CrowdResponse=0,TrackLength=0,TrackWidth=0;
     void WatchPoint(bool Scored,int RallyLength,float Dt,bool Cut,float Attention=0,float Response=0);
     void FillStadium(UProceduralMeshComponent* Arena);

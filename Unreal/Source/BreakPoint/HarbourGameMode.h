@@ -58,7 +58,7 @@ private:
     UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Floods;
     UPROPERTY() TObjectPtr<class USpotLightComponent> PortraitLight;
     bool bNight=true,bSaveRecords=false;
-    bool bClaySun=false,bSoftShadows=false;
+    bool bClaySun=false,bSoftShadows=false,bPriorNight=false;
     int32 PreviousQuality=INDEX_NONE,AppliedLimit=INDEX_NONE,DiagnosticLimit=0;
     int32 TemporalAction=INDEX_NONE;
     FIntPoint ViewportSize{0,0};

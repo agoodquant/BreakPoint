@@ -99,9 +99,9 @@ def build(name, box, rail, oval, solid, lettering):
             oval(rng.choice(['214231','376137','6d8041']),a,b,base+.227,.17,.193,rng.uniform(.092,.175))
             for _ in range(2):
                 a,b=pos(u+rng.uniform(-.069,.069),rng.uniform(-.07,.19))
-                col=rng.choice(['fcf7ee','ab3257','b64163'] if clay else
+                col=rng.choice(['e2cebd','832942','a64152'] if clay else
                                ['ead3df','efe9f3','9b59a7','f2ede2','62447a'])
-                oval(col,a,b,base+rng.uniform(.278,.396),.055,.06,.048)
+                oval(col,a,b,base+rng.uniform(.278,.396)-(.045 if clay else 0),.055,.06,.048)
 
     for s in [-1,1]:
         yaw = 0 if s==1 else math.pi
@@ -112,14 +112,21 @@ def build(name, box, rail, oval, solid, lettering):
             for u in range(3):
                 rail(trim,mark(-3.63+u*.207,1.127),mark(-3.32+u*.207,1.623),.117)
         elif clay:
-            lettering('S O L A N A',*mark(.6,1.336),.829,BONE,yaw)
-            # Stylised gold sunrise with alternating rays.
-            circle(trim,mark(-2.762,1.36),(s,0,0),(0,0,1),.20,.053)
-            for k in range(16):
-                a=k*TAU/16
-                def ray(d):
-                    return mark(-2.762+d*math.sin(a),1.36+d*math.cos(a))
-                rail(trim,ray(.272),ray(.429 if k%2==0 else .375),.047)
+            # A matte linen fascia in the central bay. Keep the lower
+            # court wall dark, especially at the height of a ball in flight.
+            box('172b28',*mark(0,1.924,.064),10.14,.096,.969)
+            box('dacfb9',*mark(0,1.93,.123),10.025,.032,.84)
+            lettering('S O L A N A',*mark(0,1.93,.158),.733,'143632',yaw)
+            for sign in [-1.,1.]:
+                x=sign*3.918
+                box('164739',*mark(x,1.93,.149),.931,.019,.838)
+                circle('efe0ba',mark(x,1.93,.18),(s,0,0),(0,0,1),.116,.03)
+                for k in range(12):
+                    a=k*TAU/12
+                    def ray(d):
+                        return mark(x+d*math.sin(a),1.93+d*math.cos(a),.178)
+                    rail('efe0ba',ray(.17),ray(.312 if k%2==0 else .24),.032)
+                lettering('BREAK  POINT',*mark(sign*2.53,.687,.049),.244,'a1ad9e',yaw)
         else:
             lettering('WESTMERE',*mark(.521,1.373),.849,BONE,yaw)
             for d in [-1,1]:
@@ -156,8 +163,9 @@ def build(name, box, rail, oval, solid, lettering):
                     slab('164366',j*1.48,-.021,.335,1.43,.028,.02)
             else:
                 # Moulded, timber rail at the edge of the seating bowl.
-                for h,z,c in [(.094,2.572,plaster),(.045,2.459,trim),(.072,2.391,frame),
-                              (.092,.211,frame),(.021,.32,trim)]:
+                rim,lip,joint=('7c8175','38433f','263430') if clay else (plaster,trim,frame)
+                for h,z,c in [(.094,2.572,rim),(.045,2.459,lip),(.072,2.391,joint),
+                              (.092,.211,joint),(.021,.32,lip)]:
                     slab(c,0,-.069,z,length,.069,h)
                 for j in range(13):
                     u=(j-6)*length/13
@@ -165,8 +173,9 @@ def build(name, box, rail, oval, solid, lettering):
                 for e in [-1,1]:
                     for j in range(2):
                         u=e*((9.638-4.47*j) if end else (12.795-5.7*j))
-                        slab(frame,u,-.05,1.312,.179,.117,2.163)
-                        slab(plaster,u,-.119,1.312,.033,.024,2.156)
+                        if clay and end and j: continue
+                        slab(joint,u,-.05,1.312,.179,.117,2.163)
+                        slab(lip if clay else plaster,u,-.119,1.312,.033,.024,2.156)
                     for u in ([4.25,9.9] if end else [4.16,12.74,17.29]):
                         flowers(*at(e*u,-.071,0.)[:2],end,2.96,2.55,-s)
 

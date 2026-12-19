@@ -4,17 +4,25 @@
 param(
     [Parameter(Mandatory)][string]$GameDirectory,
     [string]$ResultFolder=(Join-Path $PSScriptRoot '..\Saved\Benchmarks'),
-    [ValidateSet(32,36,39,44)][int]$Clip=32,
+    [ValidateSet(1,32,36,39,44)][int]$Clip=32,
     [ValidateRange(640,4096)][int]$Width=1920,
     [ValidateRange(360,2160)][int]$Height=1080,
     [ValidateSet('Performance','Balanced','Native')][string]$Quality='Balanced',
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
     [ValidateSet(0,30,45,60,90,120)][int]$Limit=60,
     [switch]$Tracking,
+    [switch]$SolanaFinal,
     [switch]$NextPoint,
     [switch]$TransitionOnly
 )
 $ErrorActionPreference='Stop'
+if ($SolanaFinal) {
+    if (($PSBoundParameters.ContainsKey('Clip') -and $Clip -ne 1) -or $Tracking -or $TransitionOnly) {
+        throw 'Solana Final uses the main camera on clay. Omit Clip, Tracking and TransitionOnly.'
+    }
+    $Clip=1
+}
+$Leaf='{0:d2}-60' -f $Clip
 if ($Clip -eq 44) {
     if ($TransitionOnly) {throw 'Match TV measures both points including the handoff.'}
     $NextPoint=[switch]::Present
@@ -37,24 +45,25 @@ $Flags=@('-BreakPointVerify','-BreakPointFilm','-BPFrameTimes','-RenderOffscreen
     '-d3d11','-unattended','-nosplash','-NoSound','-NoAnalytics','-NoSteam','-NoScreenMessages',
     ('-UserDir="'+$Destination+'"'),('-AbsLog="'+$Destination+'\Benchmark.log"'))
 if ($Tracking) { $Flags+='-BPTrack' }
+if ($SolanaFinal) { $Flags+='-BPSolanaFinal' }
 if ($NextPoint) { $Flags+='-BPNextPoint' }
 if ($TransitionOnly) { $Flags+='-BPTransition' }
 $Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
 $Process.WaitForExit()
 if ($Process.ExitCode) {throw "Benchmark exited with code $($Process.ExitCode)"}
 $Check=Get-Item -LiteralPath "$Root\BreakPointChecks.txt"
-$CSV=Get-Item -LiteralPath "$Root\Film\$Clip-60\FrameTimes.csv"
+$CSV=Get-Item -LiteralPath "$Root\Film\$Leaf\FrameTimes.csv"
 if ($Check.LastWriteTimeUtc -lt $Started.AddSeconds(-1) -or $CSV.LastWriteTimeUtc -lt $Started.AddSeconds(-1) -or
     (Get-Content -LiteralPath $Check.FullName -Raw) -notmatch '^FILM PASS .* \| ([1-9]\d*\.\d+) fps') {
     throw 'The game did not finish the benchmark.'
 }
 $Reported=[double]$Matches[1]
-$Display=(Get-Content -LiteralPath "$Root\Film\$Clip-60\Display.txt" -Raw).Trim() -split '\s+'
+$Display=(Get-Content -LiteralPath "$Root\Film\$Leaf\Display.txt" -Raw).Trim() -split '\s+'
 if ($Display.Count -ne 6 -or ($Display[0..4] -join ' ') -ne "$Width $Height $Preset $AA $Limit") {
     throw "Renderer did not apply the requested settings. Received $Display"
 }
 $Saved=[int]$Display[5]
-$WideRows=($Preset -eq 0 -or ($Preset -eq 1 -and $Tracking))
+$WideRows=($Preset -eq 0 -or ($Preset -eq 1 -and ($Tracking -or $Clip -eq 1)))
 if (($WideRows -and $Saved -le 0) -or (!$WideRows -and $Saved -ne 0)) {
     throw "Unexpected crowd geometry for $Quality"
 }

@@ -132,7 +132,14 @@ struct Locomotion
         }
         float upper=p.Motion<0 ? Weight : Weight*(1-Ease(-.95f,-.54f+.39f*(1-Ease(.25f,.73f,p.Preparation)),p.MotionTime));
         if (p.Motion>=0 && p.MotionTime>0) upper=Weight*Ease(.43f,.92f,p.MotionTime);
-        hip+=(HipYaw-hip)*Weight;
+        // Let the player keep running while loading a groundstroke.
+        // The feet still follow the stride, but the pelvis joins the
+        // shoulder turn before the last step comes to rest. Keeping
+        // the entire running yaw here twists the waist on a crossover.
+        const float turn=p.Motion>0 && !p.Feeding && !p.Volley && !p.Overhead ?
+            .82f*Ease(.28f,.82f,p.Preparation)*(1-p.HighPose)*(1-p.VolleyPose) : 0.f;
+        const float lower=Weight+(upper-Weight)*turn;
+        hip+=(HipYaw-hip)*lower;
         chest+=(ChestYaw-chest)*upper;
         Vec travel=Direction*(p.ServingStance ? .009f : .035f+.084f*Sprint);
         Vec delta=(hips-joint[0])*Weight;

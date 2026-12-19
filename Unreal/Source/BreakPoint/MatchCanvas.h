@@ -36,6 +36,7 @@ struct FMatchCanvas
     void Lobby();
     void Players();
     void Strokes();
+    void TurnDiagram(const Harbour::StrokeStudio& Lab,int32 Now,float X,float Y);
     void SwingPath(const Harbour::RacketTrack& Feed,int32 Now,const Harbour::BallMotion& Ball,Harbour::Vec Offset={});
     void StrokeReview();
     void Spotlight();

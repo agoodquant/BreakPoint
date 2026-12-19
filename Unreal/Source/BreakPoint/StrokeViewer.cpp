@@ -46,8 +46,9 @@ StrokeCue Coach(const Harbour::StrokeStudio& Lab)
         if (Shot.Wing==0 || Shot.Wing==5) return {TEXT("FOLLOW THROUGH"),TEXT("Let the racket come across.")};
         if (Volley) return {TEXT("FINISH"),TEXT("Keep the finish short.")};
         if (Slice) return {TEXT("EXTEND"),TEXT("Carry the strings forward.")};
-        if (OneHand) return {TEXT("EXTEND"),TEXT("Open the arms for balance.")};
         if (Shot.Kind==Harbour::Stroke::Drop) return {TEXT("SOFT HANDS"),TEXT("Take the pace off the ball.")};
+        if (OneHand) return {TEXT("EXTEND"),TEXT("Open the arms for balance.")};
+        if (Shot.Wing==2) return {TEXT("FOLLOW THROUGH"),TEXT("Turn through with both arms.")};
         return {TEXT("FOLLOW THROUGH"),TEXT("Let the elbow come through.")};
     }
     if (Shot.Wing==0)
@@ -66,10 +67,65 @@ StrokeCue Coach(const Harbour::StrokeStudio& Lab)
         if (OneHand) return {TEXT("STEP IN"),TEXT("Plant the racket-side foot.")};
         return {TEXT("UNIT TURN"),TEXT("Turn the shoulders together.")};
     }
-    if (Slice) return {TEXT("CARVE"),TEXT("Approach from above the ball.")};
+    if (Slice || Shot.Kind==Harbour::Stroke::Drop) return {TEXT("CARVE"),TEXT("Approach from above the ball.")};
+    if (Shot.Path!=Harbour::Route::Receive && Shot.Wing!=5)
+    {
+        if (OneHand) return {TEXT("UNCOIL"),TEXT("Lead with the front shoulder.")};
+        if (Time<-.074f) return {TEXT("UNCOIL"),TEXT("Let the hips lead the turn.")};
+    }
     if (Shot.Kind==Harbour::Stroke::Topspin) return {TEXT("BRUSH UP"),TEXT("Swing from low to high.")};
     return {TEXT("DRIVE"),TEXT("Lead the racket with the hand.")};
 }
+}
+
+// From behind the player the net is always up. The bright end of
+// each line marks the racket side. Sample the stored poses directly
+// so scrubbing, pausing and switching ends cannot leave a stale trail.
+void FMatchCanvas::TurnDiagram(const Harbour::StrokeStudio& Lab,int32 Now,float X,float Y)
+{
+    const auto& Pose=Lab.Measure(Now);
+    const float Hand=Harbour::Profile(Lab.Identity()).Hand;
+    const FLinearColor Blue(.096f,.55f,1.f);
+    const float Mid=X+251,Axis=Y+74;
+    auto Row=[&](float Offset,const TCHAR* Name,float Angle,FLinearColor Tint)
+    {
+        Rule(X+18,Y+Offset+9,X+31,Y+Offset+9,3,Tint);
+        Type(Name,X+41,Y+Offset,12,White);
+        const int32 Degrees=FMath::RoundToInt(Hand*Angle);
+        const TCHAR* Side=Degrees>0 ? TEXT(" R") : Degrees<0 ? TEXT(" L") : TEXT("");
+        Type(FString::Printf(TEXT("%d\u00B0%s"),FMath::Abs(Degrees),Side),X+134,Y+Offset,12,Tint);
+    };
+    Type(TEXT("BODY TURN"),X+18,Y+11,10,Cool);
+    Row(35,TEXT("Shoulders"),Pose.Shoulder,Mint);
+    Row(62,TEXT("Hips"),Pose.Hip,Blue);
+    Type(TEXT("Gap"),X+41,Y+89,12,Cool);
+    Type(FString::Printf(TEXT("%d\u00B0"),FMath::RoundToInt(Pose.Separation())),X+134,Y+89,12,White);
+    Type(TEXT("NET"),Mid,Y+8,9,Cool,true);
+    Rule(Mid-49,Axis,Mid+49,Axis,1,Line);
+    Rule(Mid,Axis-43,Mid,Axis+43,1,Line);
+    auto Draw=[&](float Angle,float Length,FLinearColor Tint,int32 Ago)
+    {
+        float Sine,Cosine;
+        FMath::SinCos(&Sine,&Cosine,FMath::DegreesToRadians(Angle));
+        const float Dx=Hand*Cosine*Length,Dy=Sine*Length;
+        // Canvas lines are opaque. Fade their colour with age instead.
+        const bool Current=Ago==0;
+        if (!Current)
+        {
+            Tint=Tint*(.30f-.028f*Ago);
+            Tint.A=1.f;
+        }
+        Rule(Mid-Dx,Axis-Dy,Mid+Dx,Axis+Dy,Current?3.f:1.5f,Tint);
+        if (Current) Rect(Mid+Dx-3,Axis+Dy-3,6,6,Tint);
+    };
+    for (int32 Ago:{9,6,3,0})
+    {
+        if (Ago>Now) continue;
+        const auto& Sample=Lab.Measure(Now-Ago);
+        Draw(Sample.Shoulder,43,Mint,Ago);
+        Draw(Sample.Hip,29,Blue,Ago);
+    }
+    Rect(Mid-2,Axis-2,4,4,White);
 }
 
 void FMatchCanvas::Strokes()
@@ -104,18 +160,17 @@ void FMatchCanvas::Strokes()
     }
     if (!Paired && Lab.Trace && Lab.Measured())
     {
-        const auto& Pose=Lab.Measure(Now);
-        constexpr float Width=253;
+        constexpr float Width=323;
         const float Bar=Top+181;
-        Rect(Left,Bar,Width,103,Ink);
+        Rect(Left,Bar,Width,198,Ink);
         Rule(Left+19,Bar+21,Left+42,Bar+21,3,Amber);
         Rule(Left+128,Bar+21,Left+151,Bar+21,3,Teal);
         Type(TEXT("STRINGS"),Left+51,Bar+13,10,White);
         Type(TEXT("HAND"),Left+160,Bar+13,10,White);
         Type(TEXT("Racket speed"),Left+18,Bar+40,12,Cool);
-        Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(Lab.RacketSpeed(Now))),Left+157,Bar+40,12,White);
-        Type(TEXT("Shoulder / hip gap"),Left+18,Bar+69,12,Cool);
-        Type(FString::Printf(TEXT("%d deg"),FMath::RoundToInt(Pose.Separation())),Left+157,Bar+69,12,White);
+        Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(Lab.RacketSpeed(Now))),Left+134,Bar+40,12,White);
+        Rule(Left+18,Bar+66,Left+Width-18,Bar+66,1,Line);
+        TurnDiagram(Lab,Now,Left,Bar+67);
     }
     Button(Action::Trace,Lab.Trace?TEXT("T    PATHS ON"):TEXT("T    PATHS OFF"),11,Lab.Trace);
     const auto& Director=Lab.Director;

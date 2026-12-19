@@ -23,7 +23,8 @@ singles, an eight-player cup and eight training drills. Matches use a
 an interactive stroke viewer, automatic highlights, replay controls,
 bounce inspection and a shot map. Press **F3** for player selection or
 **F4** to step through a stroke from four camera angles. Press **T** in
-the viewer to trace the hand and strings, then **N** to freeze contact.
+the viewer to trace the hand and strings. The overhead diagram shows
+the shoulders in green and hips in blue. Press **N** to freeze contact.
 Press **B** for two shots by the same athlete or **Tab** to compare
 the players in your lineup at the same instant in their swings.
 

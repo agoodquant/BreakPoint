@@ -187,7 +187,11 @@ the incoming bounce. The lower panel gives ball speed and spin at launch.
 Press **T** to follow the hand in teal and the centre of the strings in
 orange over the previous 0.19 seconds. Look at the gap between the two
 paths as the hand moves forward and the racket drops. The upper panel
-shows racket speed and the difference between shoulder and hip angles.
+shows racket speed and an overhead view of the turn. The green shoulder
+line and blue hip line both show a square on the racket side. The net is
+at the top. Faded lines show the preceding 75 ms. Try **N**, step back
+with **Shift + Left** and watch the hips start to open while the shoulders
+are still turned. The gap gets smaller as the shoulders catch up.
 In a comparison, path angle measures the string centre's travel relative
 to horizontal. A positive angle means the strings are moving upwards.
 For a backhand comparison, select Nico Vale and Malik Dossou. Both prepare
@@ -411,6 +415,7 @@ directory. The test runs have their own profiles.
 | Split step, running shots and recovery | ReadyStep.h, RunningStroke.h, FootworkState.h, TorsoGuide.h, PoseInertia.h, RecoveryPose.h |
 | Shoe contact, cloth and service setup | ShoeRoll.h, FootPlant.h, Footfall.h, ClothMotion.h, ServeBounce.h |
 | Animation | StrokePose.h, StrokeTiming.h, SwingArc.h, DeliveryPose.h, ServiceSwing.h, ServeAction.h, Locomotion.h |
+| Body rotation | GroundTurn.h, DriveTiming.h, RunningStroke.h, DeliveryPose.h |
 | Stroke techniques | ForehandDrive.h, BackhandDrive.h, ArmPath.h, CompactStroke.h, GripClearance.h, DriveStep.h, StrikeZone.h |
 | Stroke viewer | StrokeStudio.h, StudioRun.h, StrokeViewer.cpp, ViewerDiagnostics.cpp |
 | Point viewer and playable finishes | WatchPoints.h, PointRecorder.h, PointView.h, ShotFocus.h, PlayFinish.h, ReplyStudy.h |

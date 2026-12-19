@@ -85,12 +85,17 @@ STROKE VIEWER
   Space / P   Pause or play         V          Change speed
   C           Change view           Home       Reset the view
   Left/Right  Step a frame          Esc        Back to setup
-  T           Toggle swing paths    Shift      Step six frames with arrows
+  T           Paths and body turn   Shift      Step six frames with arrows
   F5          Hide or show controls. Move the mouse to show the button.
   Drag the view to orbit, scroll to zoom or drag the time bar to scrub.
   Orange follows the centre of the strings and teal follows the hand.
-  The upper panel measures racket speed and the angle between shoulders
-  and hips. The lower panel shows ball speed and spin after impact.
+  With one player, T also shows an overhead view of the turn. Green
+  marks the shoulders and blue marks the hips. The squares mark the
+  racket side. L and R show which way the player turns. The net stays
+  at the top as you orbit the camera.
+  Press N and step back four times with Shift + Left. Step forward to
+  see the hips start the drive and the shoulders follow through.
+  The lower panel shows ball speed and spin after impact.
   In either comparison, T shows the angle of each swing relative to
   horizontal. The clocks line up at contact. Press B or Tab again to
   return to a single player. The last four strokes show a running

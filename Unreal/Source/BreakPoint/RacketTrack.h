@@ -29,12 +29,14 @@ public:
                 const float end=side==0 ? 1.f : -1.f;
                 return Vec{player.X+end*player.Hand*q.x,q.y,player.Z+end*q.z};
             };
-            const auto angle=[](Frame basis)
+            // Measure what the viewer sees. A reaching shoulder blade
+            // can lead the rib cage, even when the trunk is side-on.
+            const auto angle=[](Vec axis)
             {
-                return std::atan2(-basis.right.z,basis.right.x)*57.2957795f;
+                return std::atan2(-axis.z,axis.x)*180.f/Pi;
             };
             return {world(pose.joint[15]),world(pose.StringCentre()),
-                    angle(pose.bone[1]),angle(pose.bone[0])};
+                    angle(pose.joint[13]-pose.joint[10]),angle(pose.joint[7]-pose.joint[4])};
         }
         float Separation() const
         {

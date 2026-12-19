@@ -552,6 +552,7 @@ void CheckGait(const Rig& rig)
 #include "NetGameTest.h"
 
 #include "TechniqueTest.h"
+#include "TurnTest.h"
 #include "StrokeViewerTest.h"
 #include "PursuitTest.h"
 #include "EquipmentTest.h"
@@ -621,6 +622,9 @@ void CheckMotion()
     CheckArmReplay(athlete.rig);
     CheckMatchPaths(athlete.rig);
     CheckKineticChain(athlete.rig);
+    CheckBodyTurn(athlete.rig);
+    CheckHeldTurn(athlete.rig);
+    CheckMovingTurn(athlete.rig);
     CheckDriveRelease(athlete.rig);
     CheckGripContact(athlete.rig);
     CheckLoadTransfer();

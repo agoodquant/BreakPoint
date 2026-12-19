@@ -51,7 +51,7 @@ void CheckKineticChain(const Rig& rig)
     trace<<"player,stroke,tick,phase,hipYaw,chestYaw,reach,eyeYaw,eyePitch";
     for (const auto* joint:{"hip","lead","rear","balance","shoulder","elbow","grip","string"})
         for (auto letter:{'X','Y','Z'}) trace<<','<<joint<<letter;
-    trace<<'\n';
+    trace<<",shoulderYaw\n";
     float error=0,peakStep=0;
     for (int i=0;i<TourSize;++i)
     for (int swing=0;swing<4;++swing)
@@ -123,7 +123,7 @@ void CheckKineticChain(const Rig& rig)
                 <<(j[15]-j[13]).Length()<<','<<track.Yaw<<','<<track.Pitch;
             for (Vec v:{j[0],j[6],j[9],j[12],j[13],j[14],j[15],centre})
                 trace<<','<<v.x<<','<<v.y<<','<<v.z;
-            trace<<'\n';
+            trace<<','<<RacketTrack::Measurement::From(p,pose).Shoulder<<'\n';
             if (frame==0) error=std::max(error,(centre-target).Length()*p.Scale());
             if (frame>-67) peakStep=std::max(peakStep,(centre-prev).Length()/step);
             prev=centre;

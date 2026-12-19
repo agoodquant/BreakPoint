@@ -25,6 +25,26 @@ The game measures it from the positions one tick before and after the
 frame you see. The ball leaves at a different angle. The game uses the
 chosen shot, placement, timing, balance and player ratings for the launch.
 
+## See how the body turns
+
+In **F4**, use **T** with a single player. The **Body Turn** diagram
+looks down from above with the net at the top, even when you orbit the
+camera. The green line joins the shoulders and the blue line joins the
+hips. The square on each line marks the racket side. Faded lines show
+the previous 75 milliseconds of play.
+
+Try a flat forehand. Press **N** and step back four times with **Shift +
+Left**. Watch the blue line as you step forward. The hips open while the
+shoulders still face the sideline. The longer green line then swings
+past the blue one. On a wide ball, watch the same sequence over the
+outside leg. Try the serve return to see a shorter turn.
+
+Each number shows the turn from square to the net, to the player's
+left (**L**) or right (**R**). If the shoulders face 23 degrees right
+and the hips face 19 degrees left, the **Gap** is 42 degrees.
+The gap stays small when the hips and shoulders move together. In a
+recorded point, use **N**, **G**, then **T** to inspect the actual shot.
+
 ## Follow the drive through the ball
 
 From setup choose **F4**, then **G** for **Impact Cam**. Start with a
@@ -72,14 +92,16 @@ to the centre of the grip. These describe the two game characters.
 
 | Time relative to impact | Vale shoulder angle | Vale reach | Dossou shoulder angle | Dossou reach |
 | --- | ---: | ---: | ---: | ---: |
-| 200 ms before | 98° | 52 cm | 84° | 54 cm |
-| 100 ms before | 89° | 58 cm | 68° | 40 cm |
-| Contact | 53° | 65 cm | 9° | 54 cm |
-| 100 ms after | 18° | 63 cm | 55° | 57 cm |
+| 200 ms before | 117° | 47 cm | 92° | 51 cm |
+| 100 ms before | 100° | 53 cm | 73° | 37 cm |
+| Contact | 48° | 65 cm | 6° | 57 cm |
+| 100 ms after | 8° | 63 cm | 50° | 58 cm |
 
 For the exact measurements, run `Tests/Run.cmd` and open
 `Saved/MatchTests/Technique.csv`. Filter by player and stroke 2. Tick zero
-is contact. Each tick spans 1/120 second. The file stores signed angles.
+is contact. Each tick spans 1/120 second. Use the absolute value of
+`shoulderYaw` for the table. The `chestYaw` column tracks the rib cage.
+The shoulder blades can travel a little farther as the arms reach.
 
 Watch Dossou from the side as you advance through the last 100 ms.
 Both hands pass in front of the shirt. On a short ball he can push

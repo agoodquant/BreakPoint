@@ -6,6 +6,7 @@
 #include "TorsoGuide.h"
 #include "ClothMotion.h"
 #include "MuscleMotion.h"
+#include "ContactLoad.h"
 #include "ServeBounce.h"
 #include <cstdint>
 
@@ -98,6 +99,7 @@ struct Player
     TorsoGuide Trunk{};
     ClothMotion Cloth{};
     MuscleMotion Tissue{};
+    ContactLoad Impact{};
     ServeBounce Routine{};
     static Player Select(int id)
     {

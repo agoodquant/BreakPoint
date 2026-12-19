@@ -277,6 +277,18 @@ struct SwingArc
         const Vec wanted=Vec{0,pitch,1}.Unit();
         Vec square=wanted-impactAxis*impactAxis.Dot(wanted);
         if (square.Length()<.017f) square=hinge.Cross(impactAxis);
+        const float carve=p.Motion>0 && !high && !p.Volley && p.Slice && !drop ?
+            Ease(.52f,.91f,p.Preparation) : 0.f;
+        if (full+carve>0)
+            InsideDrive(target,square.Unit(),full+carve,side,driveTime,carve>0,wrist,shaft);
+        // On a last-second block the wrist already gives with the
+        // incoming ball. Leave the shock in the forearm but avoid paying
+        // for it again in the path of an almost stationary racket.
+        if (time>0 && time<.18f)
+        {
+            const float braced=high ? 1.f : Ease(.29f,.82f,p.Preparation)*(1-.95f*stretch);
+            ContactLoad{p.Impact.Push*(braced*retained)}.Deflect(time,p.TwoHands(),wrist,shaft);
+        }
         // On a serve, the forearm rolls over a nearly vertical handle
         // while both shoulders tip. Move its reference through the same
         // arc before adding the turn about the shaft.
@@ -286,6 +298,25 @@ struct SwingArc
             return {wrist,shaft,shaft,Rotate(square.Unit(),hinge,angle*snap),blend,-.67f*angle};
         const float roll=high?.036f:lift?.56f:one?.15f:p.Slice?.035f:.27f;
         return {wrist,shaft,impactAxis,square.Unit(),blend,roll*angle*(high?-1.f:-side)};
+    }
+
+    // Close to the body, the arm and racket can be on opposite sides
+    // of the shoulder. A turn around that shoulder then accelerates the
+    // grip forwards but sends the strings backwards. Lead with the bent
+    // elbow and roll through the face of a prepared inside return.
+    static void InsideDrive(Vec target,Vec normal,float prepared,float side,float time,bool slice,Vec& wrist,Vec& shaft)
+    {
+        const float narrow=1-Ease(.38f,.646f,side*target.x);
+        const float blend=narrow*prepared*Ease(.07f,.307f,target.z)*(1-Ease(.023f,.087f,std::abs(time)));
+        if (blend<=0 || time==0) return;
+        const float travel=(wrist+shaft*RacketGeometry::Centre-target).Dot(normal);
+        const float wish=.214f*std::tanh((slice?7.92f:13.6f)*time/.214f);
+        const float extra=time>0 ? std::max(0.f,wish-travel) : std::min(0.f,wish-travel);
+        const float add=blend*.217f*std::tanh(extra/.217f);
+        const Vec around=shaft.Cross(normal);
+        if (around.Dot(around)<1.e-6f) return;
+        wrist=wrist+normal*(add*.20f);
+        shaft=Rotate(shaft,around.Unit(),add*(.80f/RacketGeometry::Centre)).Unit();
     }
 
     // Carry the cross strings around the shortest rotation between shafts.

@@ -1,5 +1,67 @@
 #pragma once
 
+void CheckPadFeedback()
+{
+    Session s;
+    s.Lobby=false;
+    auto& hit=s.Game.Response.Strings;
+    hit.Hitter=0;
+    hit.Strength=.98f;
+    Cues cue;
+    cue.Contact=true;
+    auto pulse=[&](){return RacketFeedback::Contact(s,cue,true);};
+    auto& level=s.Options.Values[Preferences::Vibration];
+    level=2;
+    const auto drive=pulse();
+    hit.Brush=-.9f;
+    Check(drive.Weight>.8f && drive.Duration<.1f && drive.Brush<pulse().Brush &&
+          pulse().TextureTime>drive.TextureTime,"independent drive and bite on a controller");
+    s.Game.Players[0].Swing=Stroke::Drop;
+    Check(pulse().Weight<drive.Weight*.4f,"soft hands get a light response");
+    s.Game.Players[0].Swing=Stroke::Drive;
+    level=1;
+    Check(pulse().Weight>0 && pulse().Weight<drive.Weight*.6f,"light setting");
+    level=0;
+    Check(!pulse().Weight && !pulse().Brush,"vibration off");
+    level=2;
+    Check(!RacketFeedback::Contact(s,cue,false).Weight,"keyboard strokes stay quiet");
+    hit.Hitter=1;
+    Check(!pulse().Weight,"no pulse from the other racket");
+    hit.Hitter=0;
+    s.Game.AutoNear=true;
+    Check(!pulse().Weight,"watching a match stays quiet");
+    s.Game.AutoNear=false;
+    cue.Contact=false;
+    cue.ReplayHit=true;
+    Check(!pulse().Weight,"no feedback for a miss or a recording");
+}
+
+void CheckLoadTransfer()
+{
+    BallMotion arriving{},leaving{};
+    arriving.Vz=-21.f;
+    leaving.Vz=32.f;
+    const auto hit=ContactLoad::From(arriving,leaving,0,1);
+    const auto far=ContactLoad::From(leaving,arriving,1,-1);
+    Check(hit.Push.z==-1.f && far.Push.z==-1.f,"both ends yield against the outgoing ball");
+    const Vec up{0,1,0},along{1,0,0};
+    auto trial=[&](ContactLoad load,float seconds,bool both=false)
+    {
+        Vec grip{},shaft=up;
+        load.Deflect(seconds,both,grip,shaft);
+        Check(std::abs(shaft.Length()-1.f)<.00001f,"the head follows a rigid lever");
+        return Vec{grip.z,shaft.z*RacketGeometry::Centre,load.Ripple(seconds,along,true,1.f).z};
+    };
+    for (int ms:{-1,0,18,29,220})
+        Check(trial({},ms*.001f).Length()==0,"no reaction on a missed stroke");
+    Check(trial(hit,0.f).Length()==0 && trial(hit,.22f).Length()==0,"no contact drift or sustained shake");
+    const Vec head=trial(hit,.018f),hand=trial(hit,.029f),two=trial(hit,.018f,true);
+    Check(head.y<-.028f && hand.y>head.y && hand.x<-.005f && head.x>hand.x &&
+          head.z==0 && hand.z<0 && two.y>head.y && two.y<0,"head yields before hand and shoulder");
+    Check(hit.Ripple(.014f,up,false,1.f).Length()>.001f &&
+          hit.Ripple(.014f,hit.Push,false,1.f).Length()==0,"soft tissue shifts across the limb only");
+}
+
 // Test the final skin against the actual shaft. A palm origin at the
 // correct location doesn't prevent curled fingers from crossing the wrap.
 void CheckGripContact(const Rig& rig)

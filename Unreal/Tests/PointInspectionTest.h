@@ -95,6 +95,13 @@ void CheckPointInspection(const Rig& rig)
             const auto& centre=lab.Measure(lab.Impact).Strings;
             const Vec ball{hit.Ball.X,hit.Ball.Y,hit.Ball.Z};
             Check((centre-ball).Length()<.001f,"far and near samples agree with the original contact");
+            if (player.Motion==1 && player.Swing==Stroke::Topspin && !player.Volley &&
+                player.Preparation>.95f && player.HitWidth<.4f && player.HitDepth>.34f)
+            {
+                const float end=who ? -1.f : 1.f;
+                const float carry=(lab.Measure(lab.Impact+1).Strings.z-lab.Measure(lab.Impact-1).Strings.z)*end;
+                Check(carry>.096f,"a prepared topspin at the hip still drives through the ball");
+            }
             const auto close=ImpactLens::Compose(lab,rig,hit,{});
             Check((close.Focus-ball).Length()<.01f && (close.Focus-close.Eye).Length()>.86f,
                   "macro focus remains on the selected string bed");

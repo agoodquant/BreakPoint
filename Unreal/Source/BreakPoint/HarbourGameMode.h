@@ -40,6 +40,7 @@ public:
 
 private:
     Harbour::Session Tennis;
+    bool bPadStroke=false;
     Harbour::WatchPoints Exhibition;
     Harbour::MenuTarget Hover;
     TSharedPtr<FHarbourView> View;

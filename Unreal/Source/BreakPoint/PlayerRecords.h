@@ -16,16 +16,17 @@ struct PlayerRecords
     static constexpr int OriginalDrills=4;
     static constexpr int DrillsSize=OptionsSize+PracticeSession::Count-OriginalDrills;
     static constexpr int HighlightsSize=DrillsSize+1;
-    static constexpr int Version=5;
+    static constexpr int PaceSize=HighlightsSize+1;
+    static constexpr int Version=6;
     static_assert(Preferences::Highlights==OriginalSettings && Preferences::Pace==OriginalSettings+1 &&
-                  Preferences::Count==OriginalSettings+2);
-    using Data=std::array<int,HighlightsSize+1>;
+                  Preferences::Vibration==OriginalSettings+2 && Preferences::Count==OriginalSettings+3);
+    using Data=std::array<int,PaceSize+1>;
 
     static constexpr bool Matches(int version,int length)
     {
         return (version==1 && length==LegacySize) || (version==2 && length==OptionsSize) ||
                (version==3 && length==DrillsSize) || (version==4 && length==HighlightsSize) ||
-               (version==Version && length==int(Data{}.size()));
+               (version==5 && length==PaceSize) || (version==Version && length==int(Data{}.size()));
     }
     static Data Encode(const Session& game,bool night)
     {
@@ -36,6 +37,7 @@ struct PlayerRecords
         std::copy_n(game.Options.Values.begin(),OriginalSettings,values.begin()+LegacySize);
         values[DrillsSize]=game.Options[Preferences::Highlights];
         values[HighlightsSize]=game.Options[Preferences::Pace];
+        values[PaceSize]=game.Options[Preferences::Vibration];
         return values;
     }
 
@@ -58,6 +60,7 @@ struct PlayerRecords
             std::copy(values.begin()+LegacySize,values.begin()+OptionsSize,game.Options.Values.begin());
             if (values[0]>=4) game.Options.Values[Preferences::Highlights]=values[DrillsSize];
             if (values[0]>=5) game.Options.Values[Preferences::Pace]=values[HighlightsSize];
+            if (values[0]>=6) game.Options.Values[Preferences::Vibration]=values[PaceSize];
             game.Options.Validate();
         }
         if (values[0]>=3)

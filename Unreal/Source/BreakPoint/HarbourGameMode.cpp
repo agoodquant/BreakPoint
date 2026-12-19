@@ -1,6 +1,7 @@
 #include "HarbourGameMode.h"
 #include "BaselineLens.h"
 #include "ImpactLens.h"
+#include "RacketFeedback.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #endif
@@ -483,6 +484,14 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
         return;
     }
     auto Keys=ReadKeys(PC,Tennis);
+    // Keep the last stroke input through the toss and release. Moving a
+    // stick alone shouldn't vibrate a pad while playing on the keyboard.
+    if (Keys.Any())
+        bPadStroke=PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom) ||
+            PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left) ||
+            PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Right) ||
+            PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Top) ||
+            PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder);
     int32 Width=0,Height=0;
     float X=0,Y=0;
     PC->GetViewportSize(Width,Height);
@@ -546,6 +555,15 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
         return;
     }
     UpdateSound(Keys,Cues,DeltaSeconds);
+    if (Cues.Contact && !bDiagnosticMode && !FApp::IsUnattended() && FApp::HasFocus())
+    {
+        const auto Hit=Harbour::RacketFeedback::Contact(Tennis,Cues,bPadStroke);
+        if (Hit.Weight>0)
+        {
+            PC->PlayDynamicForceFeedback(Hit.Weight,Hit.Duration,true,false,true,false);
+            PC->PlayDynamicForceFeedback(Hit.Brush,Hit.TextureTime,false,true,false,true);
+        }
+    }
     if (Tennis.Options.Shown || Tennis.Stats || Tennis.ConfirmExit || Tennis.Help || (Tennis.Paused && !Tennis.History.Active() && !WasReplay)) return;
     Present(DeltaSeconds);
 }

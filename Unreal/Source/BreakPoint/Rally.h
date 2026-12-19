@@ -157,7 +157,8 @@ struct Rally : Scoreboard, PracticeSession
             p.Trunk={};
             p.Arms[0]=p.Arms[1]={};
             p.Cloth={};
-        p.Tissue={};
+            p.Tissue={};
+            p.Impact={};
             p.Routine={};
             p.Alert=float(i!=Server);
             p.Swing=Stroke::Drive;
@@ -356,6 +357,7 @@ struct Rally : Scoreboard, PracticeSession
         const BallMotion incident=ball;
         const auto landing=impact.Launch(ball,random,contactError,faceAngle);
         Response.Strings.Strike(i,incident,ball);
+        p.Impact=ContactLoad::From(incident,ball,i,p.Hand);
         TargetX=landing.X;
         TargetZ=depth=landing.Depth;
         drop=stroke==Stroke::Drop;
@@ -434,6 +436,7 @@ struct Rally : Scoreboard, PracticeSession
         {
             p.BlockGrip.Capture(p.Arms[1],p.Steps.Receive);
             p.FollowPace=1.f;
+            p.Impact={};
             float lateral=Incoming.X-p.X-p.VelocityX*Limit(seconds,0,.14f);
             p.StrokeSide=lateral*dir*p.Hand>=0 ? 1 : -1;
             p.ReturnLoad=service && !InPractice() ? ServeReturn::Load(p,ServeSpeed,Incoming.X-p.X,seconds) : 0.f;

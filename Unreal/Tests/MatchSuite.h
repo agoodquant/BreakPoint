@@ -8,6 +8,7 @@
 #include "../Source/BreakPoint/PlayerLayers.h"
 #include "../Source/BreakPoint/CourtDetail.h"
 #include "../Source/BreakPoint/PlayerRecords.h"
+#include "../Source/BreakPoint/RacketFeedback.h"
 #include <map>
 #include <cstdio>
 #include <cstdlib>
@@ -620,6 +621,8 @@ void CheckMotion()
     CheckKineticChain(athlete.rig);
     CheckDriveRelease(athlete.rig);
     CheckGripContact(athlete.rig);
+    CheckLoadTransfer();
+    CheckPadFeedback();
     CheckLimbMotion(athlete.rig);
     CheckStringContact(athlete);
     CheckDriveAudio(athlete.rig);
@@ -1460,7 +1463,7 @@ void CheckSave()
     Session old;
     old.Setup.Options={8,7,2,3,3,1};
     old.Muted=true;
-    old.Options.Values={2,0,2,2,0,0,4,6,1,2,1};
+    old.Options.Values={2,0,2,2,0,0,4,6,1,2,1,2};
     old.Matches=97; old.Wins=69; old.Titles=9; old.Camera=2;
     old.BestDrills={3,6,10,2,7,4,8,6};
     auto data=PlayerRecords::Encode(old,false);
@@ -1493,10 +1496,16 @@ void CheckSave()
     Check(PlayerRecords::Decode(prior,night,v4) && prior.BestDrills==old.BestDrills &&
           prior.Options[Preferences::Highlights]==2 && prior.Options[Preferences::Pace]==0 &&
           fresh.Options[Preferences::Pace]==1,"older saves retain quick timing and their highlight setting");
+    auto v5=data;
+    v5[0]=5;
+    Check(PlayerRecords::Decode(prior,night,v5) && prior.Options[Preferences::Pace]==1 &&
+          prior.Options[Preferences::Vibration]==1 && fresh.Options[Preferences::Vibration]==2,
+          "retain version five settings and select light gamepad feedback");
     Check(PlayerRecords::Matches(2,PlayerRecords::OptionsSize) && !PlayerRecords::Matches(3,PlayerRecords::OptionsSize) &&
           PlayerRecords::Matches(3,PlayerRecords::DrillsSize) && !PlayerRecords::Matches(3,int(data.size())) &&
           PlayerRecords::Matches(4,PlayerRecords::HighlightsSize) && !PlayerRecords::Matches(4,int(data.size())) &&
-          PlayerRecords::Matches(5,int(data.size())) && !PlayerRecords::Matches(5,PlayerRecords::HighlightsSize),
+          PlayerRecords::Matches(5,PlayerRecords::PaceSize) && !PlayerRecords::Matches(5,int(data.size())) &&
+          PlayerRecords::Matches(6,int(data.size())) && !PlayerRecords::Matches(6,PlayerRecords::PaceSize),
           "validate version-specific lengths");
     auto legacy=data;
     legacy[0]=1;

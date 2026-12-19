@@ -396,7 +396,7 @@ private:
     PairFrame Lanes[4]{};
     std::vector<Moment> Frames;
     Exercise Recorded{};
-    void Strike(Rally& g,const Player& p,bool serve)
+    void Strike(Rally& g,Player& p,bool serve)
     {
         const Situation play{p,g.Players[1],{p.Swing,.27f},2,g.Surface,1,serve,false,false,false,false};
         MatchRandom tactics(27),scatter(19),angle(9);
@@ -405,6 +405,7 @@ private:
         const BallMotion incident=ball;
         impact.Launch(ball,tactics,scatter,angle);
         g.Response.Strings.Strike(0,incident,ball);
+        p.Impact=ContactLoad::From(incident,ball,0,p.Hand);
         Speed=3.6f*BallMotion::Length(ball.Vx,ball.Vy,ball.Vz);
         Rotation=BallMotion::Length(ball.Wx,ball.Wy,ball.Wz)/BallMotion::Rpm;
         if (serve) g.ServeSpeed=Speed;

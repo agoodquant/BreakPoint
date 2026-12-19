@@ -74,8 +74,13 @@ struct MuscleLoad
             for (int bone:{arm,arm+1,leg,leg+1})
             {
                 auto& muscle=load.Limb[bone];
-                muscle.Travel=p.Tissue.Offset(bone,(j[bone]-j[bone+1]).Unit(),
-                                               std::max(muscle.Flex,muscle.Extend));
+                const Vec axis=(j[bone]-j[bone+1]).Unit();
+                muscle.Travel=p.Tissue.Offset(bone,axis,std::max(muscle.Flex,muscle.Extend));
+                if (bone>=10 && (hitting || support))
+                {
+                    const float portion=p.TwoHands() ? (hitting ? .63f : .55f) : 1.f;
+                    muscle.Travel=muscle.Travel+p.Impact.Ripple(t,axis,bone==arm,portion);
+                }
             }
             // The elbow steers the ulna, the grip rolls the radius.
             // Use a signed projection instead of an angle with a wrap

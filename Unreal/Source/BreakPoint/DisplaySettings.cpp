@@ -13,6 +13,7 @@ FString Selection(const Pref& P,int32 I)
     const TCHAR* Details[]={TEXT("Contextual"),TEXT("Always on"),TEXT("Hidden")};
     const TCHAR* Guides[]={TEXT("Off"),TEXT("Practice"),TEXT("All matches")};
     const TCHAR* Highlights[]={TEXT("Off"),TEXT("Best points"),TEXT("All winners")};
+    const TCHAR* Vibration[]={TEXT("Off"),TEXT("Light"),TEXT("Full")};
     const int32 Value=P.Values[I];
     switch (I)
     {
@@ -23,6 +24,7 @@ FString Selection(const Pref& P,int32 I)
         case Pref::Guides: return Guides[Value];
         case Pref::Highlights: return Highlights[Value];
         case Pref::Pace: return Value?TEXT("Continuous"):TEXT("Quick");
+        case Pref::Vibration: return Vibration[Value];
         case Pref::Effects:
         case Pref::Crowd: return FString::Printf(TEXT("%d%%"),Value*10);
         default: return Value?TEXT("On"):TEXT("Off");
@@ -37,7 +39,7 @@ void FMatchCanvas::Configure()
     const float X=Rows.X-37,Y=Rows.Y-119;
     const TCHAR* Labels[]={TEXT("GRAPHICS"),TEXT("SMOOTHING"),TEXT("FRAME LIMIT"),TEXT("MATCH BUTTONS"),
         TEXT("BOUNCE GUIDE"),TEXT("MATCH INTRO"),TEXT("COURT SOUND"),TEXT("SPECTATORS"),TEXT("FRAME RATE"),TEXT("AUTO REPLAYS"),
-        TEXT("MATCH PACE")};
+        TEXT("MATCH PACE"),TEXT("CONTROLLER VIBRATION")};
     const TCHAR* Notes[]={
         TEXT("Render at up to 720p, 1080p or full display size."),
         TEXT("FXAA favours motion. Temporal AA smooths edges."),
@@ -51,7 +53,8 @@ void FMatchCanvas::Configure()
         TEXT("Replays and main camera reactions. Space skips replay."),
         Play.TV.Active() ? TEXT("Match TV always walks back. Space skips the walk.") :
         P[Pref::Pace] ? TEXT("Walk back between points. Space skips the walk.") :
-        TEXT("Choose Continuous to walk back between points.")};
+        TEXT("Choose Continuous to walk back between points."),
+        TEXT("Feel racket contact when using a gamepad.")};
     static_assert(UE_ARRAY_COUNT(Labels)==Pref::Count && UE_ARRAY_COUNT(Notes)==Pref::Count);
     Rect(0,0,W,H,FLinearColor(.001f,.003f,.009f,.56f));
     Rect(X,Y,878,Layout.SettingsHeight,Navy);

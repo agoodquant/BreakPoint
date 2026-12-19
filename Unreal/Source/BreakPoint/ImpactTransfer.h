@@ -24,6 +24,7 @@ struct ImpactTransfer
         sample.SwingTime=dt;
         sample.MotionTime=dt/sample.FollowTime();
         sample.FollowPace=1.f;
+        sample.Impact={}; // estimate the unobstructed swing
         Pose natural;
         natural.Sample(rig,sample,true);
         const Vec travel=(natural.StringCentre()-StrikeZone::Center(hitter))*(hitter.Scale()/dt);

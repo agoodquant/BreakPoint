@@ -10,6 +10,7 @@
 #include "FootPlant.h"
 #include "RunningStroke.h"
 #include "ClaySlide.h"
+#include "ClayRecovery.h"
 #include "DriveStep.h"
 #include "GripClearance.h"
 #include "GroundTurn.h"
@@ -195,6 +196,8 @@ struct Pose
         slide.Apply(joint,hips,chest);
         const RunningStroke running(p);
         running.Apply(joint,hips,chest);
+        const ClayRecovery recovery(p,running);
+        recovery.Body(joint);
         const DriveStep driveStep(p);
         driveStep.Apply(joint,hips,chest);
         const RecoveryPose rest(p);
@@ -245,24 +248,29 @@ struct Pose
         bone[2]=Frame::Torso(.4f*chest);
         bone[3]=Frame::Torso(.13f*chest);
         running.Steps(joint);
+        recovery.Steps(joint);
         for (int side : {-1,1})
         {
             int leg=side<0 ? 4 : 7;
             joint[leg]=joint[0]+bone[0].right*(.095f*side);
             FootPlant::Place(p,side,joint[leg+2],advance,running.Weight);
-            const float toe=overhead.Toe(side,running.Toe(side,backhand.Toe(side,forehand.Toe(side,side*.24f))));
+            const float toe=overhead.Toe(side,recovery.Toe(side,running.Toe(side,backhand.Toe(side,forehand.Toe(side,side*.24f)))));
             const float heel=std::max({side>0 ? forehand.Load : backhand.Load,running.Weight,compact.Net,overhead.Weight});
             const float pitch=heel*std::clamp((joint[leg+2].y-.087f)/.211f,0.f,.55f);
             const float settle=std::max({running.Weight,anticipation.Travel*.68f,compact.Net*compact.Press});
             bone[leg+2]=delivery.Shoe(side,slide.Shoe(side,runPose.Shoe(side,toe,pitch,settle)));
-            FootPlant::Roll(p,side,joint[leg+2],bone[leg+2],advance,running.Weight,driveStep.Free);
+            FootPlant::Roll(p,side,joint[leg+2],bone[leg+2],advance,running.Weight,driveStep.Free,recovery.Hold(side));
             if (advance && FootPlant::Transition(p,side,joint[leg+2]))
             {
                 const float angle=ShoeRoll::Pitch(bone[leg+2]);
                 joint[leg+2].y=std::max(joint[leg+2].y,ShoeRoll(angle).Support(bone[leg+2]));
                 FootPlant::Retract(p,joint[leg],joint[leg+2]);
             }
-            if (advance) slide.Ground(side,joint[leg+2],bone[leg+2]);
+            if (advance)
+            {
+                slide.Ground(side,joint[leg+2],bone[leg+2]);
+                recovery.Ground(side,joint[leg+2],bone[leg+2]);
+            }
             StrikeZone::Support(joint[leg],joint[leg+2]);
             Vec knee=backhand.Knee(side,forehand.Knee(side,runPose.Knee(side)));
             if (serve)

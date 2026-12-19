@@ -162,7 +162,7 @@ struct FootPlant
 
     // Tilt the rear shoe around the pad while the player drives forward.
     // A rising ankle does not necessarily mean the foot is airborne.
-    static void Roll(const Player& p,int side,Vec& ankle,Frame& shoe,bool advance,float wide,float airborne)
+    static void Roll(const Player& p,int side,Vec& ankle,Frame& shoe,bool advance,float wide,float airborne,float recovery=0)
     {
         const int which=side>0;
         const Vec contact=p.Sole[which];
@@ -217,7 +217,7 @@ struct FootPlant
         const float adjust=1-Ease(.034f,.118f,distance);
         const float netStep=lead ? Ease(.041f,.083f,time)*(1-Ease(.162f,.32f,time)) :
             Ease(-.146f,-.085f,time)*(1-Ease(.002f,.089f,time));
-        float hold=std::max(roll,net*netStep*float(swing));
+        float hold=std::max({roll,net*netStep*float(swing),recovery});
         if (swing && !lead) hold=std::max(hold,wide*traction*Ease(-.124f,-.075f,time)*(1-Ease(.045f,.097f,time)));
         // Keep an ankle that already has a firm plant stable around
         // impact. Its heel can swivel on release in the follow-through.

@@ -235,6 +235,7 @@ void AHarbourGameMode::BeginPlay()
                      FParse::Param(FCommandLine::Get(),TEXT("BreakPointVenues")) ||
                      FParse::Param(FCommandLine::Get(),TEXT("BreakPointFilm")) ||
                      FParse::Param(FCommandLine::Get(),TEXT("BreakPointBroadcast")) ||
+                     FParse::Param(FCommandLine::Get(),TEXT("BreakPointSolana")) ||
         FParse::Param(FCommandLine::Get(),TEXT("BreakPointTour")) ||
                      FParse::Param(FCommandLine::Get(),TEXT("BreakPointPractice")) ||
                      FParse::Param(FCommandLine::Get(),TEXT("BreakPointViewer")) ||
@@ -437,14 +438,43 @@ void AHarbourGameMode::Equip(int32 I,int32 Identity)
     Heads[I]=Head;
 }
 
+void AHarbourGameMode::SyncFinalLighting(bool WasFinal)
+{
+    if (Tennis.InFinal()==WasFinal) return;
+    const bool Prior=bNight;
+    if (WasFinal) bNight=bPriorNight;
+    else
+    {
+        bPriorNight=bNight;
+        bNight=false;
+        BarTime=0;
+        Tennis.PointerBar=false;
+    }
+    if (bNight!=Prior) LightArena();
+}
+
+void AHarbourGameMode::LightClay(const Harbour::SolanaSun& Light)
+{
+    // At this pace a one-second move is a fraction of a pixel. Keep
+    // the ambient capture stable while the directional key travels.
+    if (ClayLightSecond==Light.Second()) return;
+    ClayLightSecond=Light.Second();
+    Sun->SetWorldRotation(FRotator(-Light.Altitude(),Light.Heading(),0.));
+    Sun->SetIntensity(Light.Intensity());
+}
+
 void AHarbourGameMode::LightArena()
 {
     // The western roof itself sets the edge of the shade. A low key
     // crosses both baselines, with a warm diffuse bounce off the brick.
     bClaySun=!bNight && Tennis.Game.Surface==1;
-    Sun->SetWorldRotation(bNight ? FRotator(-52.,-116.,0.) :
-                         bClaySun ? FRotator(-41.84,80.6,0.) : FRotator(-55.,29.,0.));
-    Sun->SetIntensity(bNight ? 1.71f : bClaySun ? 4.19f : 4.61f);
+    ClayLightSecond=INDEX_NONE;
+    if (bClaySun) LightClay(Tennis.Game.Afternoon);
+    else
+    {
+        Sun->SetWorldRotation(bNight ? FRotator(-52.,-116.,0.) : FRotator(-55.,29.,0.));
+        Sun->SetIntensity(bNight ? 1.71f : 4.61f);
+    }
     Sun->SetLightSourceAngle(bNight ? 2.3f : bClaySun ? 3.34f : .74f);
     Sun->SetLightColor(bNight ? FLinearColor(.56f,.71f,1.f) :
                        bClaySun ? FLinearColor(1.f,.87f,.771f) : FLinearColor(1.f,.91f,.8f));
@@ -471,6 +501,7 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     if (Reel) { RunReel(); return; }
     if (PracticeFrame!=INDEX_NONE) { RunPracticeTest(); return; }
     if (BroadcastFrame!=INDEX_NONE) { RunBroadcastTest(); return; }
+    if (SolanaFrame!=INDEX_NONE) { RunSolanaTest(); return; }
     if (TourFrame!=INDEX_NONE) { RunTourTest(); return; }
     if (VenueFrame!=INDEX_NONE) { RunVenueTest(); return; }
     if (StudioFrame!=INDEX_NONE) { RunStudio(); return; }
@@ -547,21 +578,12 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     const bool Watching=Harbour::WatchPoints::Handles(Tennis,Keys);
     const bool PriorLight=bNight,WasFinal=Tennis.InFinal();
     auto Cues=Watching ? Exhibition.Update(Tennis,Keys,DeltaSeconds,bNight) : Tennis.Update(Keys,DeltaSeconds);
-    if (Tennis.InFinal()!=WasFinal)
-    {
-        if (WasFinal) bNight=bPriorNight;
-        else {bPriorNight=bNight;bNight=false;}
-    }
-    if (bNight!=PriorLight) LightArena();
+    if (Tennis.InFinal()!=WasFinal) SyncFinalLighting(WasFinal);
+    else if (bNight!=PriorLight) LightArena();
     const bool ShowPointMenu=Watching && (Keys.Watch || Keys.Pause || Keys.Camera || Keys.Panels || Keys.Accept || Keys.Back ||
                      (!Tennis.Viewing.Trying() && (Keys.Row || Keys.PlaybackRate || Keys.NextHit || Keys.FrameStep ||
                                                    Keys.Scrub>=0 || Keys.Review)));
-    if (Keys.Solana && Tennis.InFinal())
-    {
-        BarTime=0;
-        Tennis.PointerBar=false;
-    }
-    else if (Keys.Broadcast || ShowPointMenu)
+    if (Keys.Broadcast || ShowPointMenu)
     {
         BarTime=2.4f;
         Tennis.PointerBar=true;
@@ -659,6 +681,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const bool Track=Baseline && Tennis.Camera==Harbour::BaselineLens::Tracking;
     const int32 Quality=Tennis.Options[Harbour::Preferences::Quality];
     if (bClaySun!=(!bNight && Tennis.Game.Surface==1)) LightArena();
+    if (bClaySun) LightClay(M.Afternoon);
     // Contact-hardening shadows preserve a crisp shoe and soften the
     // roof edge. Keep the low-cost filter in Performance and outside
     // this afternoon session. Do not change the editor's preview worlds.

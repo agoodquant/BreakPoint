@@ -19,6 +19,7 @@ void AHarbourGameMode::StartDiagnostics()
     else if (FParse::Param(FCommandLine::Get(),TEXT("BreakPointPractice"))) PracticeFrame=0;
     else if (FParse::Param(FCommandLine::Get(),TEXT("BreakPointTour"))) TourFrame=0;
     else if (FParse::Param(FCommandLine::Get(),TEXT("BreakPointBroadcast"))) BroadcastFrame=0;
+    else if (FParse::Param(FCommandLine::Get(),TEXT("BreakPointSolana"))) SolanaFrame=0;
     else if (FParse::Param(FCommandLine::Get(),TEXT("BreakPointVenues"))) VenueFrame=0;
     else if (FParse::Param(FCommandLine::Get(),TEXT("BreakPointRoster"))) RosterFrame=0;
     else if (FParse::Param(FCommandLine::Get(),TEXT("BreakPointStudio"))) StudioFrame=0;

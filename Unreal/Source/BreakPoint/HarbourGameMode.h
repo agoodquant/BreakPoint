@@ -68,7 +68,10 @@ private:
     void LoadRecords();
     void SaveRecords();
     int32 LastCupRevision=0;
+    int32 ClayLightSecond=INDEX_NONE;
+    void LightClay(const Harbour::SolanaSun& Light);
     void LightArena();
+    void SyncFinalLighting(bool WasFinal);
     UPROPERTY() TObjectPtr<UStaticMesh> Sphere;
     UPROPERTY() TObjectPtr<AMatchCamera> TV;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
@@ -104,9 +107,10 @@ private:
     int32 TourFrame=INDEX_NONE;
     int32 PracticeFrame=INDEX_NONE,PracticePassed=0;
     void RunPracticeTest();
-    int32 BroadcastFrame=INDEX_NONE,ViewerFrame=INDEX_NONE;
+    int32 BroadcastFrame=INDEX_NONE,ViewerFrame=INDEX_NONE,SolanaFrame=INDEX_NONE;
     bool bCheckedLine=false;
     void RunBroadcastTest();
+    void RunSolanaTest();
     void RunWatchTest(int32 Frame);
     void RunTVTest(int32 Frame);
     void RunViewerTest();

@@ -168,6 +168,14 @@ class TourPlayer final : public IPlayer
                 return {Stroke::Drop,side*.76f};
             if (pick>.48 && !wide) return {Stroke::Drive,aim};
         }
+        if (pattern==Pattern::OpenCourt && ball.BackhandWing() && ball.ClayFinal)
+        {
+            // Cut under a low skid, then drive or brush a higher ball.
+            if (ball.IncomingY<.69f || (wide && pick>.676) || pick>.854)
+                return {Stroke::Slice,wide?-.73f*Sign(ball.IncomingX):aim*.874f};
+            if (pick<.321) return {Stroke::Topspin,aim*.978f};
+            return {Stroke::Drive,aim*.91f};
+        }
         if (pattern==Pattern::OpenCourt && ball.BackhandWing() &&
             (ball.IncomingY<.88f || wide || pick<.27))
             return {Stroke::Slice,wide?-.73f*Sign(ball.IncomingX):aim*.874f};

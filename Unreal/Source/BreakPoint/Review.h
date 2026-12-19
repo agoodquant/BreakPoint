@@ -11,6 +11,7 @@ struct Moment
     Player Players[2];
     BallMotion Ball;
     CourtMotion Response;
+    SolanaSun Afternoon;
     bool Visible;
     int Server,Hits;
     float ServeSpeed,Attention;
@@ -23,7 +24,7 @@ struct Moment
     };
     Contact Note{};
     explicit Moment(const Rally& g)
-        : Players{g.Players[0],g.Players[1]},Ball(g.ball),Response(g.Response),
+        : Players{g.Players[0],g.Players[1]},Ball(g.ball),Response(g.Response),Afternoon(g.Afternoon),
           Visible(g.BallVisible()),Server(g.Server),Hits(g.Hits),ServeSpeed(g.ServeSpeed),
           Attention(g.Pulse.Attention) {}
 

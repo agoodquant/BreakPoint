@@ -75,6 +75,21 @@ void CheckFinalPlans()
     Check(force>0 && shape>0 && touch>0,"clay baseline player varies pace and steps into touch");
     const auto human=Controller(false).Choose(ball,random);
     Check(human.Shot==Stroke::Slice && human.Direction==.31f,"TV handover keeps human shot selection");
+    // Mix all three shapes above the knee on the one-handed wing.
+    Situation wing{first,second,{},3,1,1,false,false,false,false,false,-3.14f,1.15f,-12.44f,true};
+    force=shape=0;
+    int skid=0;
+    for (int i=0;i<96;++i)
+    {
+        wing.IncomingY=.44f;
+        Check(Controller(true).Choose(wing,random).Shot==Stroke::Slice,"the low skid gets a defensive slice");
+        wing.IncomingY=1.15f;
+        const auto reply=Controller(true).Choose(wing,random);
+        force+=reply.Shot==Stroke::Drive;
+        shape+=reply.Shot==Stroke::Topspin;
+        skid+=reply.Shot==Stroke::Slice;
+    }
+    Check(force>0 && shape>0 && skid>0,"a high ball gives the backhand choices");
     first.X=-1.82f;
     second.Z=11.7f;
     second.HitHeight=1.12f;
@@ -86,8 +101,39 @@ void CheckFinalPlans()
     Check(!NetPosition::FollowDrive(second,first,-1,3.1f,-9.9f),"stop retreating before closing the net");
 }
 
+void CheckAfternoon()
+{
+    Session play;
+    play.Openings=false;
+    Controls open;
+    open.Solana=true;
+    play.Update(open,0);
+    for (int i=0;i<MatchClock::Rate;++i) play.Update({},Session::Step);
+    auto& sun=play.Game.Afternoon;
+    Check(sun.Second()==1,"the sun travels on the match clock");
+    Controls pause;
+    pause.Pause=true;
+    play.Update(pause,0);
+    play.Update({},.125f);
+    Check(sun.Ticks==MatchClock::Rate,"a pause holds the shadow");
+    Moment serve(play.Game);
+    sun.Ticks=SolanaSun::Limit-1;
+    sun.Advance();
+    sun.Advance();
+    Moment finish(play.Game);
+    const auto replay=Moment::Blend(serve,finish,.2f);
+    Check(sun.Ticks==SolanaSun::Limit && replay.Afternoon.Second()==1 &&
+          sun.Altitude()<serve.Afternoon.Altitude()-3 && sun.Heading()>serve.Afternoon.Heading()+4 &&
+          sun.Intensity()<serve.Afternoon.Intensity(),"late daylight is bounded and replay retains the strike light");
+    Controls restart;
+    restart.Restart=true;
+    play.Update(restart,0);
+    Check(play.Game.ClayFinal && play.Game.Afternoon.Ticks==0,"restart begins in the original light");
+}
+
 void CheckSolanaFinal(const Rig& rig)
 {
+    CheckAfternoon();
     CheckFinalPlans();
     CheckClayAnchor(rig);
     // A direct start also works from a practice or local preset. Keep

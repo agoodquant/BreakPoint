@@ -4,7 +4,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$GameDirectory,
     [string]$ResultFolder,
-    [ValidateSet('Match','Roster','Studio','Venues','Tour','Practice','Broadcast','Viewer')][string]$Check='Match',
+    [ValidateSet('Match','Roster','Studio','Venues','Tour','Practice','Broadcast','Viewer','Solana')][string]$Check='Match',
     [ValidateRange(640,4096)][int]$Width=1280,
     [ValidateRange(360,2160)][int]$Height=720,
     [ValidateRange(15,120)][int]$FrameCap=30,
@@ -56,8 +56,15 @@ if ($Check -eq 'Match') {
         }
     }
 }
-$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=104;Viewer=312}[$Check]
+$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=104;Viewer=312;Solana=12}[$Check]
 if (@($Gallery).Count -lt $Minimum) { throw "Missing captures. Expected at least $Minimum." }
+if ($Check -eq 'Solana') {
+    . (Join-Path $PSScriptRoot 'ViewerImage.ps1')
+    foreach ($Index in 4..8) {
+        $Image=Join-Path $Result.DirectoryName ('Solana{0:d2}.png' -f $Index)
+        Assert-CourtImage -Path $Image
+    }
+}
 if ($Check -eq 'Viewer') {
     . (Join-Path $PSScriptRoot 'ViewerImage.ps1')
     foreach ($Frame in $Gallery) { Assert-ViewerImage -Path $Frame.FullName }

@@ -14,6 +14,7 @@
 #include "PracticeFeed.h"
 #include "ShotJournal.h"
 #include "RallyPulse.h"
+#include "SolanaSun.h"
 #include "CourtCoverage.h"
 #include "WalkBack.h"
 #include <optional>
@@ -34,6 +35,7 @@ struct Rally : Scoreboard, PracticeSession
     Stroke LastStroke{}, ServeChoice{}, SecondShot{};
     bool Local{}, Fault{}, LateReturn{}, RisingDrive{}, LastVolley{}, LastSmash{};
     bool AutoNear{},ClayFinal{};
+    SolanaSun Afternoon;
     WalkBack ReturnWalk;
     bool Computer(int player) const { return player==0 ? AutoNear : !Local; }
     bool BetweenServes() const { return State==Phase::Point || State==Phase::Retry; }

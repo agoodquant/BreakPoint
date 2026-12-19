@@ -98,7 +98,7 @@ class Session
         // shots and use the normal ball and movement simulation.
         Setup.Options={0,7,1,3,2,int(Event::Exhibition)};
         Camera=0;
-        seed=5282;
+        seed=13541;
     }
     void RestoreLobby()
     {
@@ -744,6 +744,7 @@ public:
             const bool walking=Game.BetweenServes() && Game.ReturnWalk.Enabled;
             const bool continuous=walking && !Game.ReturnWalk.Skip;
             Game.Step(Step,keys.Horizontal,keys.Forward,keys.Held(Game) && !waitForRelease[0],keys.Select(Game));
+            if (Game.ClayFinal && previous!=Phase::Finished) Game.Afternoon.Advance();
             TV.Step(Game,previous);
             // Decide once at the call. Changing a preference during a
             // walk or replay must never stop a player mid-stride.

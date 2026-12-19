@@ -2,11 +2,12 @@
 #include "CupCheckpoint.h"
 #include "PlayerSelection.h"
 #include "PointHighlight.h"
-#include "StrokeStudio.h"
+#include "PointInspection.h"
 #include "PointView.h"
 #include "ReplayStroke.h"
 #include "Preferences.h"
 #include "BodyPose.h"
+#include "ImpactTransfer.h"
 #include "Footfall.h"
 #include "MatchClock.h"
 #include "MatchTV.h"
@@ -116,6 +117,7 @@ public:
     bool Walking() const {return Game.ReturnWalk.Enabled && Game.BetweenServes() && !History.Active();}
     PlayerSelection Selection;
     StrokeStudio Studio,Partner;
+    PointInspection Inspection;
     PointView Viewing;
     enum class Comparison { Solo, Players, Shots };
     bool Comparing() const {return Studio.Active() && Partner.Active();}
@@ -256,6 +258,7 @@ public:
     }
     int CameraPlayer() const
     {
+        if (Inspection.Active()) return Studio.Subject;
         if (Viewing.Active()) return Viewing.Subject();
         if (History.LineView()) return -1;
         if (Highlight.Active()) return Highlight.Subject;
@@ -380,22 +383,52 @@ public:
             // Play the pass of the racket once on the approach. Use
             // screen seconds on a ramped shot so it leads the impact
             // at every playback speed. Seeking stays silent.
-            const auto& p=Studio.Reply().Players[0];
+            const auto& p=Studio.Reply().Players[Studio.Subject];
             if (!p.Volley && p.Swing!=Stroke::Drop)
             {
                 const float sweep=Studio.Director.Enabled ?
                     Studio.AtScreenTime(-.161*Studio.Director.Playback()) :
                     Studio.Impact-.142f*Studio.Hz*Studio.Rate();
-                cues.Sweep[0]=before<sweep && Studio.Clock>=sweep;
+                cues.Sweep[Studio.Subject]=before<sweep && Studio.Clock>=sweep;
             }
         }
         return cues;
+    }
+
+    template<class Read>
+    Cues InspectStroke(Controls keys,float delta,int end,Read read)
+    {
+        if (keys.ImpactCam || keys.Review || keys.Studio || keys.Quit || (keys.Back && !Studio.Hidden))
+        {
+            Inspection.Close(Studio);
+            ReplaySeek=true;
+            return {};
+        }
+        if (keys.Row)
+        {
+            Inspection.Choose(Studio,*MotionRig,Inspection.Number()-1+keys.Row,end,read);
+            ReplaySeek=true;
+            return {};
+        }
+        keys.CompareShot=keys.SwitchPlayer=false;
+        return ViewStroke(keys,delta);
     }
 
     Cues Update(const Controls& keys,float delta)
     {
         Cues cues;
         ReplaySeek=false;
+        if (History.Active() && !Help && (Inspection.Active() || keys.ImpactCam))
+        {
+            const auto read=[this](int i)->const Moment& {return History.Recorded(i);};
+            const int end=History.Count()-1;
+            if (Inspection.Active()) return InspectStroke(keys,delta,end,read);
+            std::vector<int> hits;
+            for (int i=0;i<=end;++i) if (read(i).Note.Hitter>=0) hits.push_back(i);
+            const int tick=Highlight.Active() ? History.FinalContact() : History.NearestStroke();
+            ReplaySeek=Inspection.Open(Studio,MotionRig,std::move(hits),tick,end,read);
+            return cues;
+        }
         if (!History.Active() && Analysis.Active()) Analysis.Close();
         if (ConfirmExit)
         {
@@ -669,7 +702,15 @@ public:
             if (!continuous && Game.State==Phase::Ready && (previous==Phase::Point || previous==Phase::Retry))
                 ReplaySeek=true;
             if (MotionRig)
+            {
                 for (auto& player:Game.Players) BodyPose::Record(*MotionRig,player);
+                const auto& strike=Game.Response.Strings;
+                if (Game.Hits>hits && strike.Hitter>=0 && strike.Age==0)
+                {
+                    auto& p=Game.Players[strike.Hitter];
+                    p.FollowPace=ImpactTransfer::Release(*MotionRig,p,Game.ball,strike.Hitter);
+                }
+            }
             if (!cord && Game.Cord) cues.Net=true;
             if (previous==Phase::InPlay && Game.NetTouch==BallMotion::NetImpact::Stopped)
                 cues.CaughtNet=true;

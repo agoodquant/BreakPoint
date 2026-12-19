@@ -87,12 +87,15 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     K.Back=Tap(EKeys::Escape) || Tap(EKeys::BackSpace) || (Menu && Tap(EKeys::Gamepad_FaceButton_Right));
     K.Pause=Tap(EKeys::P) || Tap(EKeys::Gamepad_Special_Right);
     K.Review=Tap(EKeys::R) || Tap(EKeys::Gamepad_Special_Left);
-    K.NextHit=Tap(EKeys::N) || (Play.History.Active() && Tap(EKeys::Gamepad_RightShoulder));
+    K.NextHit=Tap(EKeys::N) || ((Play.History.Active() || Play.Inspection.Active()) && Tap(EKeys::Gamepad_RightShoulder));
     K.Track=Tap(EKeys::Q) && !Play.Studio.Active() && !Play.History.Active() && !Play.Lobby;
     if (!Menu) K.Panels=Tap(EKeys::F5) || Tap(EKeys::Gamepad_LeftThumbstick);
     K.Camera=K.Track || Tap(EKeys::C) || Tap(EKeys::Gamepad_LeftShoulder);
     if (!Menu && Play.Game.State==Harbour::Phase::Ready)
         K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_RightThumbstick);
+    const bool ReplayControls=Play.History.Active() || Play.Studio.Active() ||
+        (Play.Viewing.Active() && !Play.Viewing.Trying());
+    K.ImpactCam=ReplayControls && (Tap(EKeys::G) || Tap(EKeys::Gamepad_RightTrigger));
     if (Play.History.Active() || Play.Studio.Active())
     {
         K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_FaceButton_Top);
@@ -105,7 +108,6 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
         {
             K.CompareShot=Tap(EKeys::B) || Tap(EKeys::Gamepad_RightThumbstick);
             K.Trace=Tap(EKeys::T) || Tap(EKeys::Gamepad_FaceButton_Top);
-            K.ImpactCam=Tap(EKeys::G) || Tap(EKeys::Gamepad_RightTrigger);
             K.Panels=Tap(EKeys::F5) || Tap(EKeys::Gamepad_LeftThumbstick);
         }
         else
@@ -116,7 +118,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     }
     K.Watch=Tap(EKeys::F6) || (Play.Lobby && Tap(EKeys::Gamepad_LeftThumbstick));
     K.Broadcast=Tap(EKeys::F7) || Tap(EKeys::Gamepad_LeftTrigger);
-    if (Play.Viewing.Active())
+    if (Play.Viewing.Active() && !Play.Studio.Active())
     {
         K.Pause|=Tap(EKeys::SpaceBar);
         if (!Play.Viewing.Trying()) K.Review|=Tap(EKeys::Z);
@@ -142,7 +144,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     K.Help=Tap(EKeys::F1);
     K.Lighting=Tap(EKeys::X);
     K.Stats=Tap(EKeys::Tab);
-    K.ShotMap=(!Play.Studio.Active() && Tap(EKeys::G)) || (Play.Stats && Tap(EKeys::Gamepad_FaceButton_Top));
+    K.ShotMap=(!ReplayControls && Tap(EKeys::G)) || (Play.Stats && Tap(EKeys::Gamepad_FaceButton_Top));
     K.Draw=!Play.Studio.Active() && !Play.History.Active() && Tap(EKeys::T);
     K.ResumeCup=Tap(EKeys::U) || (Play.Lobby && Tap(EKeys::Gamepad_FaceButton_Top));
     K.Fullscreen=Tap(EKeys::F11);
@@ -171,7 +173,7 @@ void AHarbourGameMode::DragReplay(APlayerController* PC,const Harbour::MenuLayou
 {
     using A=Harbour::MenuAction;
     if ((!Tennis.History.Active() && !Tennis.Studio.Active() && !Tennis.Viewing.Active()) ||
-        (Tennis.Viewing.Trying() && !Tennis.Studio.Active()) || Tennis.Highlight.Active() || Tennis.Help || Layout.Scale<=0)
+        ((Tennis.Viewing.Trying() || Tennis.Highlight.Active()) && !Tennis.Studio.Active()) || Tennis.Help || Layout.Scale<=0)
     {
         bOrbiting=bScrubbing=false;
         return;
@@ -567,7 +569,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     }
     PostSpeed(FMath::RoundToInt(M.ServeSpeed));
     PostScore();
-    const int32 Featured=Studio ? 0 : Tennis.Selection.Open() ? Tennis.Selection.Slot :
+    const int32 Featured=Studio ? Tennis.Studio.Subject : Tennis.Selection.Open() ? Tennis.Selection.Slot :
         int32(Tennis.Setup.Cursor==Harbour::Settings::Rival);
     const bool CourtPreview=Lobby && !Tennis.Selection.Open() && Tennis.Setup.Cursor==Harbour::Settings::Court;
     const bool Changed=PlayerIds[Featured]!=M.Players[Featured].Identity ||
@@ -586,7 +588,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         }
     }
     const int32 IntroShot=Tennis.IntroShot();
-    const int32 Subject=IntroShot>0 ? IntroShot-1 : StudioFrame!=INDEX_NONE || Studio ? 0 :
+    const int32 Subject=IntroShot>0 ? IntroShot-1 : Studio ? Tennis.Studio.Subject : StudioFrame!=INDEX_NONE ? 0 :
         FeaturedPlayer!=INDEX_NONE ? FeaturedPlayer :
         Tennis.CameraPlayer();
     const bool Reaction=Subject!=INDEX_NONE && Tennis.ReactionSide()==Subject;
@@ -677,7 +679,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             const FVector Chest(P.Z*100.,P.X*100.,125.);
             const bool Behind=Courtside && I!=Subject && FVector::DotProduct(Chest-Eye,Direction)<-600.;
             View->DrawPlayer(Bodies[I],Heads[I],P,I==1,RacquetPaint,Skin,Fabric,KitMaterial,
-                             Studio && I==0 ? &Performance : Paired ? &OtherEyes : nullptr,Behind);
+                             Studio && I==Subject ? &Performance : Paired ? &OtherEyes : nullptr,Behind);
         }
         if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
     };
@@ -733,7 +735,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         }
     }
     else if (Tennis.Introducing()) OpeningCamera(Origin,Focus,Fov);
-    else if (Tennis.History.LineView())
+    else if (!Studio && Tennis.History.LineView())
     {
         const auto& Touch=M.Response.Landing;
         const FVector Point(Touch.CentreZ()*100,Touch.CentreX()*100,1.38);

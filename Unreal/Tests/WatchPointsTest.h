@@ -58,6 +58,7 @@ void CheckWatchPoints(const Rig& rig)
     {
         if (!cut.Line) continue;
         Session line;
+        line.MotionRig=&rig;
         MatchPilot::Select(line,cut.Surface,cut.Variation);
         line.AutoReplays=true;
         line.Options.Values[Preferences::Highlights]=2;
@@ -76,6 +77,14 @@ void CheckWatchPoints(const Rig& rig)
         }
         Check(strikes==1 && calls==1 && line.History.LineView(),
               "final shot produces one impact and a close line review");
+        const auto position=line.History.Position();
+        line.Update(InspectionKey(line,MenuAction::ImpactCam),0);
+        Check(line.Inspection.Active() && line.Inspection.Number()==line.Inspection.Count(),
+              "inspect the deciding strike from the line review");
+        for (int i=0;i<300;++i) line.Update({},1.f/60);
+        line.Update(InspectionKey(line,MenuAction::Back),0);
+        Check(line.Highlight.Active() && line.History.LineView() && line.History.Position()==position,
+              "return to the exact line call with the highlight still running");
     }
     for (const auto& cut:PressureCuts)
     {

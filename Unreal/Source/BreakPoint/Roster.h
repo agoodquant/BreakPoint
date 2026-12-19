@@ -82,6 +82,7 @@ struct Player
     // An untracked demonstration clip uses its authored phase instead.
     float SwingTime=-10;
     float Shortfall{}; // visible space between hoop and a missed wide ball
+    float FollowPace=1; // retained swing speed after the ball leaves
     float ServeBias{}; // signed release error shared by the grip and the ball
     float RestTime{},Reaction{},Effort{};
     float WalkYaw{},Gather{};

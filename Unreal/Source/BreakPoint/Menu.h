@@ -156,6 +156,7 @@ public:
             if (!play.PointerBar && !view.Paused) return;
             put(Action::Accept,{34,146,239,43});
             if (!view.Contacts.empty()) put(Action::Replay,{34,196,239,43});
+            if (play.MotionRig && !view.Contacts.empty()) put(Action::ImpactCam,{34,246,239,43});
             put(Action::Timeline,{left,y-35,1360,31});
             put(Action::Back,{left,y,123,47});
             put(Action::PriorShot,{left+131,y,119,47});
@@ -188,7 +189,13 @@ public:
             put(Action::Back,{left,38,143,49});
             put(Action::Trace,{left+151,38,172,49});
             if (!play.Comparing()) put(Action::ImpactCam,{left+706,38,318,49});
-            if (play.Viewing.Active())
+            if (play.Inspection.Active())
+            {
+                put(Action::Audio,{left+331,38,191,49});
+                put(Action::PriorShot,{left,base,59,53});
+                put(Action::FollowingShot,{left+324,base,59,53});
+            }
+            else if (play.Viewing.Active())
             {
                 put(Action::Restart,{left+331,38,191,49});
                 put(Action::Audio,{left+530,38,168,49});
@@ -279,6 +286,7 @@ public:
         }
         if (play.Highlight.Active())
         {
+            if (play.MotionRig) put(Action::ImpactCam,{W-812,H-95,157,49});
             if (play.TV.CanSwitch(play.Game)) put(Action::Broadcast,{W-647,H-95,212,49});
             put(Action::Replay,{W-427,H-95,187,49});
             put(Action::Accept,{W-232,H-95,194,49});
@@ -286,15 +294,18 @@ public:
         }
         if (play.History.Active())
         {
-            put(Action::Replay,{36,32,245,49});
+            put(Action::Replay,{36,32,186,49});
             if (play.HasCourtside)
             {
-                put(Action::Camera,{289,32,178,49});
-                put(Action::Rate,{475,32,119,49});
+                put(Action::Camera,{230,32,143,49});
+                put(Action::Rate,{381,32,103,49});
                 if (play.Courtside || play.History.LineView())
-                    put(Action::ResetView,{602,32,171,49});
-                if (play.MotionRig && play.History.NearestStroke()>=0 && !play.History.LineView())
-                    put(Action::Trace,{781,32,107,49});
+                    put(Action::ResetView,{492,32,140,49});
+                if (play.MotionRig && play.History.NearestStroke()>=0)
+                {
+                    if (!play.History.LineView()) put(Action::Trace,{640,32,107,49});
+                    put(Action::ImpactCam,{755,32,133,49});
+                }
                 put(Action::Pause,{W-543,32,153,49});
                 if (play.History.HasContact()) put(Action::NextHit,{W-382,32,165,49});
                 if (play.History.HasCall()) put(Action::Bounce,{W-209,32,173,49});

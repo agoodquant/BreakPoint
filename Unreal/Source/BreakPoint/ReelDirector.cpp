@@ -73,7 +73,9 @@ struct FHarbourReel
     static constexpr int32 MatchCount=UE_ARRAY_COUNT(Harbour::FilmCuts);
     static constexpr int32 LiveStart=MatchCount+UE_ARRAY_COUNT(Harbour::StudyCuts);
     static constexpr int32 TVCut=LiveStart+UE_ARRAY_COUNT(Harbour::PressureCuts);
-    static constexpr int32 LastCut=TVCut+UE_ARRAY_COUNT(Harbour::ImpactCuts);
+    static constexpr int32 PointStart=TVCut+UE_ARRAY_COUNT(Harbour::ImpactCuts)+1;
+    static constexpr int32 LastCut=PointStart+UE_ARRAY_COUNT(Harbour::PointCuts)-1;
+    bool IsRecorded() const {return Clip>=PointStart;}
     bool IsTV() const {return Clip==TVCut;}
     static constexpr int32 FreezeTicks=48;
     int32 FreezeFrom=-1;
@@ -81,6 +83,39 @@ struct FHarbourReel
     const Harbour::TechniqueCut& Study() const
     {
         return Clip>TVCut ? Harbour::ImpactCuts[Clip-TVCut-1] : Harbour::StudyCuts[Clip-MatchCount];
+    }
+    void MeasureImpact(const Harbour::StrokeStudio& View)
+    {
+        const double Length=View.ScreenTime(float(View.End()))-View.ScreenTime(0);
+        StudyFrames=FMath::CeilToInt((Length/View.Director.Playback()+.13)*60.);
+    }
+    bool BeginReplay(Harbour::Session& Match,Harbour::WatchPoints& Desk,bool& Night)
+    {
+        const auto& Cut=Harbour::PointCuts[Clip-PointStart];
+        Harbour::Controls Keys;
+        Keys.Watch=true;
+        if (Match.Viewing.Active()) Desk.Update(Match,Keys,0,Night);
+        Match.Studio.Close();
+        Match.Partner.Close();
+        Match.Lobby=true;
+        Desk.Update(Match,Keys,0,Night);
+        Keys={};
+        Keys.Row=1;
+        for (int32 I=0;I<Cut.Point;++I) Desk.Update(Match,Keys,0,Night);
+        auto& Source=Match.Viewing;
+        if (Cut.Number<1 || Cut.Number>int32(Source.Contacts.size())) return false;
+        Source.Position=float(Source.Contacts[Cut.Number-1]);
+        Source.Paused=true;
+        Desk.Update(Match,{},0,Night);
+        Keys={};
+        Keys.ImpactCam=true;
+        Desk.Update(Match,Keys,0,Night);
+        if (!Match.Inspection.Active() || Match.Inspection.Number()!=Cut.Number) return false;
+        auto& View=Match.Studio;
+        View.Hidden=!Cut.Controls;
+        if (Cut.Whole) View.Angle();
+        MeasureImpact(View);
+        return true;
     }
     void BeginStudy(Harbour::Session& Match)
     {
@@ -115,8 +150,7 @@ struct FHarbourReel
             Match.Update(Keys,0);
             if (Cut.Camera) View.Angle();
             View.Director.Speed=Cut.Rate;
-            const double Length=View.ScreenTime(float(View.End()))-View.ScreenTime(0);
-            StudyFrames=FMath::CeilToInt((Length/View.Director.Playback()+.13)*60.);
+            MeasureImpact(View);
             return;
         }
         View.Camera=Cut.Camera;
@@ -237,11 +271,18 @@ void AHarbourGameMode::StartReel()
     IFileManager::Get().MakeDirectory(*R.Folder,true);
     if (R.IsStudy())
     {
-        R.BeginStudy(Tennis);
+        if (R.IsRecorded())
+        {
+            if (!R.BeginReplay(Tennis,Exhibition,bNight)) {FinishDiagnostics(false,TEXT("FILM"));return;}
+        }
+        else
+        {
+            R.BeginStudy(Tennis);
+            bNight=R.Study().Night;
+        }
         if (!Tennis.Studio.Measured()) { FinishDiagnostics(false,TEXT("FILM")); return; }
         FeaturedPlayer=INDEX_NONE;
         bFeaturedSmash=false;
-        bNight=R.Study().Night;
         LightArena();
     }
     else
@@ -343,7 +384,8 @@ void AHarbourGameMode::RunReel()
         {
             if (R.FreezeFrom>=0)
                 Tennis.Studio.Paused=R.Frame>=R.FreezeFrom && R.Frame<R.FreezeFrom+FHarbourReel::FreezeTicks;
-            Events=Tennis.Update(Keys,Harbour::Session::Step);
+            Events=R.IsRecorded() ? Exhibition.Update(Tennis,Keys,Harbour::Session::Step,bNight) :
+                                    Tennis.Update(Keys,Harbour::Session::Step);
             ++R.SimTick;
         }
         else if (R.Shot().Line)

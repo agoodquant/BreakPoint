@@ -330,6 +330,7 @@ struct Rally : Scoreboard, PracticeSession
             stroke == Stroke::Drive && loss < .2f && p.Preparation >= .8f;
         p.MotionTime = 0;
         p.SwingTime = 0;
+        p.FollowPace=1.f;
         p.Swing=stroke;
         p.StrokeSide = 0;
         p.HeldTime = 0;
@@ -431,6 +432,7 @@ struct Rally : Scoreboard, PracticeSession
         if (p.HeldTime==0)
         {
             p.BlockGrip.Capture(p.Arms[1],p.Steps.Receive);
+            p.FollowPace=1.f;
             float lateral=Incoming.X-p.X-p.VelocityX*Limit(seconds,0,.14f);
             p.StrokeSide=lateral*dir*p.Hand>=0 ? 1 : -1;
             p.ReturnLoad=service && !InPractice() ? ServeReturn::Load(p,ServeSpeed,Incoming.X-p.X,seconds) : 0.f;

@@ -147,6 +147,24 @@ public:
             return {};
         }
         play.ReplaySeek=false;
+        if (play.Inspection.Active() && keys.Watch)
+            play.Inspection.Close(play.Studio);
+        if (play.Inspection.Active() || (keys.ImpactCam && !view.Trying() && !view.Contacts.empty()))
+        {
+            const auto read=[this](int i)
+            {
+                const auto& game=Tape[i].Match;
+                Moment sample(game);
+                if (Tape[i].Sound.Contact)
+                    sample.Note={1-game.Receiver,game.LastLead,game.Release.Offset,game.Release.Feedback,
+                                 game.LateReturn,game.RisingDrive};
+                return sample;
+            };
+            if (play.Inspection.Active()) return play.InspectStroke(keys,dt,view.End,read);
+            const int hit=view.Focus.Active() ? view.Focus.Number-1 : view.FeaturedHit();
+            play.ReplaySeek=play.Inspection.Open(play.Studio,play.MotionRig,view.Contacts,view.Contacts[hit],view.End,read);
+            return {};
+        }
         if (keys.Back && view.Focus.Active() && !keys.Watch)
         {
             view.ReturnToPoint();

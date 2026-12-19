@@ -92,7 +92,8 @@ void FMatchCanvas::Strokes()
     const FLinearColor Ink(.0021f,.0053f,.011f,.91f);
 
     const bool Paired=Play.Comparing();
-    const bool Replies=Play.Viewing.Active();
+    const bool Inspecting=Play.Inspection.Active();
+    const bool Replies=Play.Viewing.Active() && !Inspecting;
     const int32 Now=FMath::RoundToInt(Lab.Position());
     const FLinearColor Amber(1.f,.42f,.08f);
     if (Lab.Trace && Lab.Measured())
@@ -118,12 +119,20 @@ void FMatchCanvas::Strokes()
     }
     Button(Action::Trace,Lab.Trace?TEXT("T    PATHS ON"):TEXT("T    PATHS OFF"),11,Lab.Trace);
     const auto& Director=Lab.Director;
-    if (!Paired)
+    if (Inspecting)
+        Button(Action::ImpactCam,TEXT("G     BACK TO POINT"),12,true);
+    else if (!Paired)
         Button(Action::ImpactCam,Director.Enabled ? TEXT("G     IMPACT CAM ON") : TEXT("G     IMPACT CAM"),12,Director.Enabled);
     Button(Action::Back,TEXT("ESC    BACK"),11);
     Button(Action::ResetView,TEXT("HOME   RESET"),11);
     const bool Variants=Play.Mode()==Harbour::Session::Comparison::Shots;
-    if (Replies)
+    if (Inspecting)
+    {
+        Button(Action::Audio,Play.Muted ? TEXT("M    SOUND OFF") : TEXT("M    SOUND ON"),11);
+        Rect(Left+530,Top,168,49,Ink);
+        Type(TEXT("W   S    CHANGE HIT"),Left+614,Top+15,11,Mint,true);
+    }
+    else if (Replies)
     {
         Button(Action::Restart,TEXT("R    TRY AGAIN"),11);
         Button(Action::Audio,Play.Muted ? TEXT("M    SOUND OFF") : TEXT("M    SOUND ON"),11);
@@ -137,7 +146,10 @@ void FMatchCanvas::Strokes()
     {
         Rect(Left,Top+69,323,103,Ink);
         Rect(Left,Top+69,4,103,Mint);
-        Type(FString::Printf(TEXT("STROKE VIEW     /     %02d   OF   %02d"),Lab.Index+1,Lab.Count),Left+20,Top+82,11,Mint);
+        const FString Title=Inspecting ?
+            FString::Printf(TEXT("POINT REPLAY    /    HIT  %02d   OF   %02d"),Play.Inspection.Number(),Play.Inspection.Count()) :
+            FString::Printf(TEXT("STROKE VIEW     /     %02d   OF   %02d"),Lab.Index+1,Lab.Count);
+        Type(Title,Left+20,Top+82,11,Mint);
         Type(FString(UTF8_TO_TCHAR(Player.Name)).ToUpper(),Left+18,Top+104,21,White,false,true);
         Type(FString(UTF8_TO_TCHAR(Shot.Name)).ToUpper(),Left+20,Top+143,11,Cool);
 
@@ -257,7 +269,7 @@ void FMatchCanvas::Strokes()
         const bool After=Lab.Seconds()>=-.001f;
         const auto Values=Paired ? FString(TEXT("W    S       CHANGE STROKE")) : After ?
             FString::Printf(TEXT("%d km/h      /      %d rpm"),FMath::RoundToInt(Lab.Speed),FMath::RoundToInt(Lab.Rotation)) :
-            FString(TEXT("W    S       CHANGE STROKE"));
+            FString(Inspecting ? TEXT("W    S       CHANGE HIT") : TEXT("W    S       CHANGE STROKE"));
         Type(Values,First.X+191,First.Y+30,10,After && !Paired ? Mint : Cool,true);
     }
     Button(Action::FrameBack,TEXT("-1"),13);

@@ -433,6 +433,7 @@ void FMatchCanvas::Spectate()
     Button(Action::Accept,TEXT("ENTER   PLAY THE FINISH"),11,true);
     if (!View.Contacts.empty())
         Button(Action::Replay,Focus.Active() ? TEXT("Z    RETURN TO POINT") : TEXT("Z    SLOW REPLAY"),11);
+    Button(Action::ImpactCam,TEXT("G    IMPACT CAM"),11);
     const auto& Bar=Layout[Action::Timeline];
     Gradient(0,H-147,W,147,FLinearColor(.002f,.006f,.013f,.98f));
     const float Y=Bar.Y+Bar.H*.5f;
@@ -505,16 +506,18 @@ void FMatchCanvas::Replay()
         Type(Text,62,Y+15,12,Side?Teal:Mint);
         Type(Name.ToUpper(),61,Y+40,25,White,false,true);
         JoinPoint();
+        Button(Action::ImpactCam,TEXT("G   Impact Cam"),11);
         Button(Action::Replay,TEXT("R    Inspect"),12);
         Button(Action::Accept,TEXT("Space    Skip"),12,true);
         if (LineCall) LineDecision();
         return;
     }
     Gradient(0,H-174,W,174,FLinearColor(.002f,.008f,.018f,.82f));
-    Button(Action::Replay,TEXT("R    Return to match"),13);
+    Button(Action::Replay,TEXT("R   Back to match"),11);
+    Button(Action::ImpactCam,TEXT("G   Impact Cam"),10);
     Button(Action::Pause,Hold ? TEXT("P    Resume") : TEXT("P    Freeze"),12,Hold);
-    Button(Action::Camera,LineCall ? TEXT("C    Leave line") : Play.Courtside ? TEXT("C    Full court") : TEXT("C    Courtside"));
-    Button(Action::ResetView,TEXT("Home    Reset view"),11);
+    Button(Action::Camera,LineCall ? TEXT("C   Leave line") : Play.Courtside ? TEXT("C   Full court") : TEXT("C   Courtside"),11);
+    Button(Action::ResetView,TEXT("Home   Reset"),11);
     Button(Action::NextHit,TEXT("N    Next hit"),12);
     Button(Action::Bounce,TEXT("B    Bounce"),12,LineCall);
     Button(Action::Trace,TEXT("T    Paths"),11,Play.Analysis.Active());

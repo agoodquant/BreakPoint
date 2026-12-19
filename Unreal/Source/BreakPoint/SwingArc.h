@@ -246,7 +246,15 @@ struct SwingArc
         if (time<0) limit*=takeBack;
         else if (full>0) limit+=full*((one?1.76f:fore?2.016f:1.798f)-limit);
         limit*=1-.39f*jam;
-        float angle=limit*std::tanh(time*speed/(radius*limit));
+        // An early unit turn doesn't guarantee a lever to swing with.
+        // At full reach the player is carrying the ball with the running
+        // step. Quiet the wrist and cushion the return, keeping the same
+        // contact, then let the arm finish across the body.
+        const float stretch=p.Motion==0 ? 0.f : Ease(1.101f,1.412f,p.HitWidth);
+        limit*=1-.64f*stretch;
+        const float retained=time>0 ? p.FollowPace : 1.f;
+        const float driveTime=time*(1-.918f*stretch)*retained;
+        float angle=limit*std::tanh(driveTime*speed/(radius*limit));
         const Vec impactAxis=shaft;
         // The elbow extends through the strike as the strings rise.
         // Approach from below and use the last few centimetres of
@@ -257,7 +265,7 @@ struct SwingArc
             const float up=4.22f+2.56f*delivery.Kick+.64f*delivery.Slice;
             arm=arm+arm.Unit()*(range*std::tanh(up*time/range));
         }
-        const DriveRelease release(p,target,time,full,takeBack,angle*carry,angle*snap,arm.Length());
+        const DriveRelease release(p,target,driveTime,full,takeBack,angle*carry,angle*snap,arm.Length());
         if (release.Reach!=0) arm=arm+arm.Unit()*release.Reach;
         wrist=shoulder+Rotate(arm,hinge,release.Arm);
         shaft=Rotate(shaft,hinge,release.Head).Unit();

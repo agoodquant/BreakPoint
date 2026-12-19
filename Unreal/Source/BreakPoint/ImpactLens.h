@@ -15,19 +15,22 @@ struct ImpactLens
         const auto& director=studio.Director;
         const float time=studio.Seconds();
         const float screen=float(director.Screen(time));
-        const auto& p=scene.Players[0];
+        const auto& p=scene.Players[studio.Subject];
+        const auto& strike=studio.Reply().Players[studio.Subject];
+        const float end=studio.Subject ? -1.f : 1.f;
         const float wing=studio.Wing();
-        const bool tall=p.Overhead || p.Motion==0;
+        const bool serve=strike.Motion==0;
+        const bool tall=strike.Overhead || serve;
         const int stage=director.Cut(time);
         Vec focus,ray;
         float degrees=0,distance=0;
         if (stage==0 && !director.WholeSwing)
         {
-            const auto& strike=studio.Reply().Players[0];
             Pose atBall;
             atBall.Sample(rig,strike);
             Vec normal=atBall.bone[16].front;
-            normal.x*=strike.Hand;
+            normal.x*=strike.Hand*end;
+            normal.z*=end;
             const Vec side=Vec{normal.z*wing,0,-normal.x*wing}.Unit();
             const float travel=Ease(-1.22f,1.24f,screen);
             const float edge=Ease(.36f,1.13f,std::abs(screen));
@@ -35,7 +38,7 @@ struct ImpactLens
             ray=(side*std::cos(pan)+normal*std::sin(pan)+Vec{0,.182f-.146f*travel,0}).Unit();
             Pose current;
             current.Sample(rig,p);
-            const auto mark=RacketTrack::Measurement::From(p,current);
+            const auto mark=RacketTrack::Measurement::From(p,current,studio.Subject);
             const auto& b=scene.Ball;
             const Vec ball=Vec{b.X,b.Y,b.Z}+shift;
             // Pull back as the ball departs. At the centre of the cut
@@ -49,13 +52,20 @@ struct ImpactLens
             const bool wide=studio.Shot().Path==Route::Wide;
             const float sweep=Ease(-2.69f,2.64f,screen);
             const float press=Ease(-.416f,-.022f,time)*(1-Ease(.09f,.493f,time));
-            const float rise=tall ? Ease(-.603f,-.051f,time)*(1-Ease(.015f,.27f,time)) : 0;
-            const float height=(.946f+.138f*press+.526f*rise)*p.Scale();
-            focus={p.X+wing*(.061f+.259f*press),height,p.Z+.112f+.219f*press};
+            // Lead the toss by a few beats. Ride the complete service arc,
+            // including the outside shoe when the knees unload. Keep the
+            // controls clear of the shoes even with the longest delivery.
+            const float lift=serve ? Ease(-.957f,-.49f,time/ServePath::Duration(strike.Delivery)) :
+                tall ? Ease(-.603f,-.051f,time) : 0;
+            const float rise=lift*(1-Ease(.027f,.307f,time));
+            const float reserve=studio.Hidden ? 0.f : 1.f;
+            const float height=(.946f+.138f*press+.625f*rise-.081f*reserve)*p.Scale();
+            focus={p.X+end*wing*(.061f+.259f*press),height,p.Z+end*(.112f+.219f*press)};
             const float yaw=wing*(.813f+.792f*sweep+(stage>0?.274f:0));
             const float low=tall ? -.121f : -.041f;
-            ray=Vec{std::sin(yaw),low+.108f*sweep,std::cos(yaw)}.Unit();
-            distance=4.46f-.51f*press+.28f*float(wide)+1.29f*rise;
+            ray=Vec{std::sin(yaw)*end,low+.108f*sweep,std::cos(yaw)*end}.Unit();
+            distance=(4.46f-.51f*press+.28f*float(wide)+2.34f*rise+
+                      reserve*(.72f+.444f*rise))*p.Scale();
             degrees=56.4f;
         }
         const auto& optic=studio.Lens;

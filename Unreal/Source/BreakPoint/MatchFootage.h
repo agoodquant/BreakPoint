@@ -154,4 +154,18 @@ constexpr TechniqueCut ImpactCuts[]={
     {9,2,15,0,1,true,false}, // 51  Low volley
     {4,1,1,0,1,false,true}   // 52  Viewer, path and contact measurement
 };
+
+// Exercise the public F6 and G controls on a genuine recording. These
+// hit numbers are one-based, matching the numbers shown in the viewer.
+struct ReplayCut
+{
+    int Point,Number;
+    bool Whole,Controls;
+};
+constexpr ReplayCut PointCuts[]={
+    {0,10,false,false}, // 53  Attack the rising ball
+    {0,7,false,true},   // 54  Braking backhand, with controls
+    {0,10,true,false},  // 55  Attack from the feet to the finish
+    {1,7,false,false}   // 56  Volley on grass
+};
 }

@@ -43,17 +43,17 @@ public:
     static constexpr int Count=int(sizeof(Shots)/sizeof(Shots[0]));
 
     int Index=0,Camera=0,SpeedIndex=1;
-    int Impact=0,Bounce=-1;
+    int Impact=0,Bounce=-1,Subject=0;
     float Clock=0,Speed=0,Rotation=0;
     bool Paused=false,Trace=false,Hidden=false;
     ImpactClock Director;
     ReplayLens Lens;
     bool Active() const {return !Frames.empty();}
-    void Close() {Frames.clear();Measures.clear();Hidden=false;Recorded={};Director={};}
+    void Close() {Frames.clear();Measures.clear();Hidden=false;Recorded={};Director={};Subject=0;}
     const Exercise& Shot() const {return Recorded.Name ? Recorded : Shots[Index];}
     float Wing() const
     {
-        const auto& p=Frames[Recorded.Name ? Impact : 0].Players[0];
+        const auto& p=Frames[Recorded.Name ? Impact : 0].Players[Subject];
         return p.Hand*(p.Motion==2 ? -1.f : 1.f);
     }
 
@@ -143,7 +143,7 @@ public:
     }
     float Mark() const {return Progress(float(Impact));}
     float Fraction() const {return Progress(Position());}
-    int Identity() const {return Frames.front().Players[0].Identity;}
+    int Identity() const {return Frames[Impact].Players[Subject].Identity;}
     Moment Picture() const
     {
         const float cursor=Position();
@@ -222,15 +222,18 @@ public:
     // Import a solved reply without feeding another ball or running the IK
     // a second time. Offset is constant throughout both recordings so a
     // planted foot stays in place. Every timing sample is a match tick.
-    void LoadReply(std::vector<Moment> frames,int hit,Vec offset,const Rig* rig)
+    void LoadReply(std::vector<Moment> frames,int hit,Vec offset,const Rig* rig,int subject=0)
     {
         Close();
+        Subject=subject;
         Frames=std::move(frames);
         Impact=hit;
         const auto& strike=Frames[Impact];
-        const auto& p=strike.Players[0];
+        const auto& p=strike.Players[Subject];
         const int wing=p.Overhead ? 5 : p.Motion+(p.Volley ? 2 : 0);
-        const char* label=strike.Note.Blocked ? "Block" : p.Overhead ? "Overhead" :
+        const char* serve=p.Swing==Stroke::Topspin ? "Kick serve" :
+            p.Swing==Stroke::Slice ? "Slice serve" : p.Swing==Stroke::KickSlice ? "Kick and slice" : "Flat serve";
+        const char* label=p.Motion==0 ? serve : strike.Note.Blocked ? "Block" : p.Overhead ? "Overhead" :
             p.Swing==Stroke::Drop ? "Drop shot" : p.Swing==Stroke::Lob ? "Lob" :
             p.Volley ? "Volley" : p.Swing==Stroke::Slice ? "Slice" :
             p.Swing==Stroke::Topspin ? "Topspin" : "Drive";
@@ -244,15 +247,15 @@ public:
         for (int i=0;i<=End();++i)
         {
             auto& frame=Frames[i];
-            Translate(frame,offset);
+            if (offset.x || offset.z) Translate(frame,offset);
             if (i<Impact && frame.Response.Landing.Age==0 && frame.Response.Landing.Judged) Bounce=i;
             if (!rig) continue;
-            const auto& player=frame.Players[0];
+            const auto& player=frame.Players[Subject];
             Pose pose;
             pose.Sample(*rig,player);
             const auto& target=frame.Ball;
-            eyes.Track(player,pose,{target.X,target.Y,target.Z},true,false,false,i*Step,Step);
-            Measures.push_back(Measurement::From(player,pose));
+            eyes.Track(player,pose,{target.X,target.Y,target.Z},frame.Visible,Subject==1,false,i*Step,Step);
+            Measures.push_back(Measurement::From(player,pose,Subject));
             Measures.back().Look=eyes;
         }
         Camera=0;
@@ -265,6 +268,7 @@ public:
 
     void Prepare(int id,int other,int surface,int choice,const Rig* skeleton,int companion=-1)
     {
+        Subject=0;
         Recorded={};
         if (companion>=0) Director.Enabled=false;
         Index=Wrap(choice);

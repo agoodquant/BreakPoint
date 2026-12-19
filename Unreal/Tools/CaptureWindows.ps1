@@ -4,8 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$GameDirectory,
     [Parameter(Mandatory)][string]$ResultFolder,
-    [ValidateRange(0,52)][int]$First=0,
-    [ValidateRange(0,52)][int]$Last=15,
+    [ValidateRange(0,56)][int]$First=0,
+    [ValidateRange(0,56)][int]$Last=15,
     [ValidateSet(5,10,15,20,30,60)][int]$Rate=60,
     [ValidateRange(640,4096)][int]$Width=1280,
     [ValidateRange(360,2160)][int]$Height=720,

@@ -76,7 +76,7 @@ struct MatchMix
             const float load=view.Reply().Response.Strings.Strength;
             const bool close=view.Director.Enabled;
             const StrokeSound tone{load,view.Wing(),close};
-            if (events.Sweep[0])
+            if (events.Sweep[view.Subject])
                 add(Effect::Air,(close?.21f:.137f)*load,.73f+.14f*load,{},tone);
             if (events.ReplayHit)
                 add(effect,(close?.48f:.39f)+.255f*load,.72f+.28f*view.Rate(),{},tone);

@@ -11,7 +11,7 @@ namespace Harbour
 struct BackhandDrive
 {
     bool Single{},Cut{};
-    float Load{},Step{},Turn{},Transfer{},Trail{},Reach{},Rise{},Compact{};
+    float Load{},Step{},Transfer{},Trail{},Reach{},Rise{},Compact{};
     explicit BackhandDrive(const Player& p,float phase,float block,const DriveTiming& timing)
     {
         if (p.Motion!=2) return;
@@ -24,32 +24,26 @@ struct BackhandDrive
         Load=full*Ease(-1.f,-.54f,phase)*(1-Ease(.705f,.996f,phase));
         Step=Ease(-.91f,-.229f,phase);
         Transfer=Ease(-.47f,.206f,phase);
-        // Keep the hitting shoulder forward and the chest side-on
-        // through a slice. The guide arm opens in the opposite direction.
-        Turn=Cut ? Ease(-.196f,.576f,phase) : Ease(-.302f,Single?.442f:.324f,phase);
         Rise=Ease(-.267f,.242f,phase);
-        timing.Sequence(Transfer,Turn,Rise);
+        timing.Legs(Transfer,Rise);
         Trail=Ease(Single?.132f:.052f,Single?.621f:.572f,phase);
         Reach=(shortBall?0.f:1.f)*full*Ease(.014f,Single?.282f:.251f,phase)*
               (1-Ease(Single?.483f:Cut?.47f:.434f,.987f,phase));
     }
 
-    void Body(Vec (&j)[18],float& hips,float& chest) const
+    void Body(Vec (&j)[18]) const
     {
         if (Load<=0) return;
-        const float hipsEnd=Single ? .321f : Cut ? .164f : .772f;
-        const float wind=Single ? 1.71f : Cut ? 1.413f : 1.58f-.131f*Compact;
-        const float finish=Single ? .472f : Cut ? .537f : 1.391f-.118f*Compact;
-        hips+=Load*(-.81f+(.81f+hipsEnd)*Transfer-(Single?.205f:.334f)*Trail-hips);
-        chest+=Load*(-wind+(wind+finish)*Turn-chest);
         // Place the outside foot, load, then step diagonally across it.
         // The toe stays put until the rear heel has come off the ground.
         const float cross=Single?.035f:Cut?.112f:.198f+.052f*Compact;
         const float stride=Single?.295f:Cut?.238f:.177f-.047f*Compact;
-        const float heel=.049f*Transfer*(1-Trail)+.363f*Trail*(1-Trail);
+        const float heel=.06f*Transfer*(1-Trail)+.411f*Trail*(1-Trail);
         const float stepLift=.224f*Step*(1-Step);
         j[9]=Mix(j[9],{cross,.087f+stepLift,stride},Load*Step);
-        j[6]=Mix(j[6],{-.358f+.051f*Trail,.087f+heel,-.225f+(stride+.225f)*Trail},Load);
+        const float around=Single || Cut ? 0.f : .096f*Trail;
+        j[6]=Mix(j[6],{-.358f+.051f*Trail-.152f*Trail*(1-Trail),.087f+heel,
+                        -.225f+(stride+.225f)*Trail+around},Load);
         const Vec stance{-.151f+(Single?.119f:.22f)*Transfer-.032f*Trail,
                          .742f+.142f*Rise-.045f*Trail,
                          -.139f+(Single?.296f:.218f)*Transfer+(Single?.055f:.049f)*Trail};
@@ -61,16 +55,16 @@ struct BackhandDrive
 
     float Toe(int side,float prior) const
     {
-        const float front=Single ? -.531f+.51f*Trail : -.181f+.398f*Turn;
-        const float back=-.914f+.627f*Transfer+(Single?0.f:.306f)*Trail;
+        const float front=Single || Cut ? -.739f+.747f*Trail : -.361f+.345f*Transfer+.513f*Trail;
+        const float back=-1.185f+.868f*Transfer+(Single || Cut?.241f:.745f)*Trail;
         const float w=side>0 ? Step*Load : Load;
         return prior+((side>0?front:back)-prior)*w;
     }
 
     Vec Knee(int side,Vec prior) const
     {
-        const float front=Single ? -.632f+.466f*Transfer : -.29f+.673f*Transfer;
-        const float rear=-.834f+1.004f*Transfer-.39f*Trail;
+        const float front=Single || Cut ? -.835f+.537f*Transfer+.299f*Trail : -.491f+.869f*Transfer+.142f*Trail;
+        const float rear=-1.137f+1.157f*Transfer+(Single || Cut?-.091f:.439f)*Trail;
         return Mix(prior,Frame::Torso(side>0 ? front : rear).front,Load);
     }
 

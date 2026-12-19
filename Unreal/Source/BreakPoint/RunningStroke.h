@@ -9,7 +9,7 @@ namespace Harbour
 struct RunningStroke
 {
     float Weight{},Side{},Drive{},Return{},Spring{},Skid{},Outside{},Inside{};
-    float Reach{},Gather{},Crossover{},Landing{},CheckStep{},Rebound{},CatchUp{},Time{};
+    float Reach{},Gather{},Crossover{},Landing{},CheckStep{},Rebound{},CatchUp{},Time{},Turn{};
     bool Across{};
     explicit RunningStroke(const Player& p)
     {
@@ -19,6 +19,7 @@ struct RunningStroke
         const float out=(1-Ease(.221f,.446f,t))*(1-Ease(.481f,.933f,p.MotionTime));
         Weight=p.Steps.Load*(1-p.HighPose)*(1-p.VolleyPose)*in*out;
         Time=t;
+        Turn=Ease(.42f,.86f,p.Preparation);
         Side=p.Motion==1 ? 1.f : -1.f;
         Across=p.Motion==2 && (!p.Backhand || p.Slice);
         Skid=p.Steps.Surface==1 ? 1.f : 0.f;
@@ -76,8 +77,10 @@ struct RunningStroke
         j[1].x+=Side*lean*.47f;
         for (int k:{2,3}) j[k].x+=Side*lean;
         const float yaw=Side*((Across?.58f:.389f)-.64f*Drive-.221f*Return);
-        hips+=(yaw-hips)*Weight;
-        if (!Across) chest-=Side*.14f*Weight*(1-Drive);
+        // A wide base shortens the turn but the belt must still lead
+        // the ribs. Save the late braking pivot for a stretched block.
+        hips+=(yaw-hips)*Weight*(1-.81f*Turn);
+        if (!Across) chest-=Side*.108f*Weight*(1-Drive);
     }
 
     // Couple the last inside step and the first step back to the actual

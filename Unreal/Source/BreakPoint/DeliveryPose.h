@@ -33,9 +33,18 @@ struct DeliveryPose
         const float rock=4*turn*setUp;
         const float shuffle=p.Run*(1-Ease(-.985f,-.752f,t));
         Strength=(1-.93f*shuffle)*(1-Ease(.443f,.53f,seconds));
-        hips=((.59f*setUp+.61f*turn)*open-(.91f-.61f*(1-open))*Ease(-.49f,-.03f,t))*recover;
-        chest=(((.93f-.27f*shuffle)*setUp+1.27f*turn)*open-(1.88f-1.27f*(1-open))*drive)*recover;
-        ShoulderLift=(-.052f*setUp-.42f*turn*open+.84f*drive)*recover;
+        // The length of the toss can vary. Unwind against the impact
+        // clock so a long toss doesn't open the chest during the drop.
+        // The hips get moving as the legs straighten, then the hitting
+        // shoulder comes up and over the tossing shoulder into court.
+        const float uncoil=Ease(-.331f,.024f,seconds);
+        const float throughBall=Ease(-.281f,.066f,seconds);
+        const float roll=Ease(-.244f,.024f,seconds);
+        const float exit=Ease(.005f,.149f,seconds);
+        const float belt=1.09f*open,coil=1.74f*open;
+        hips=(.59f*open*setUp+belt*turn-(belt+.326f)*uncoil-.221f*exit)*recover;
+        chest=((.93f-.27f*shuffle)*open*setUp+coil*turn-(coil+.738f)*throughBall-.163f*exit)*recover;
+        ShoulderLift=(-.052f*setUp-.492f*turn*open+(.492f*open+.438f)*roll-.073f*exit)*recover;
         float y=.868f-.172f*load+.254f*spring*(1-fall)-.096f*cushion;
         float x=-.05f*drive*recover-.054f*follow;
         float z=.112f*drive*recover+.129f*follow;

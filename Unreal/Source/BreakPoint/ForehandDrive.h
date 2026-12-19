@@ -10,68 +10,67 @@ namespace Harbour
 // relative to impact for events that must stay with the ball.
 struct ForehandDrive
 {
-    float Weight{},Load{},Open{},Rise{},Follow{},Settle{},Wrap{},Lift{},Compact{},Push{},Running{};
+    bool Cut{};
+    float Load{},Rise{},Follow{},Settle{},Wrap{},Lift{},Compact{},Push{},Running{};
     explicit ForehandDrive(const Player& p,float phase,float block,const DriveTiming& timing)
     {
-        if (p.Motion!=1 || p.Slice) return;
+        if (p.Motion!=1) return;
+        Cut=p.Slice;
         const auto plan=PlayingStyle::Of(p).Plan;
         Compact=plan==Pattern::EarlyDrive ? 1.f : plan==Pattern::Redirect ? .67f : 0.f;
         Lift=p.Swing==Stroke::Topspin ? (plan==Pattern::HeavySpin ? 1.f : .71f) :
              p.Swing==Stroke::Lob ? .84f : plan==Pattern::HeavySpin ? .33f : .06f;
-        Weight=(1-block)*(1-p.HighPose)*Ease(.28f,.88f,p.Preparation);
-        Load=Weight*Ease(-1.f,-.56f,phase)*(1-Ease(.60f,.98f,phase));
+        const float weight=(1-block)*(1-p.HighPose)*Ease(.28f,.88f,p.Preparation);
+        Load=weight*Ease(-1.f,-.56f,phase)*(1-Ease(.60f,.98f,phase));
         // The ground reaction starts under the outside leg. It drives
         // the pelvis forward before the shoulder and racket come round.
-        Push=Ease(-.481f,.204f,phase);
-        Open=Ease(-.312f,.294f,phase);
+        Push=Ease(-.481f,Cut?.346f:.204f,phase);
         Rise=Ease(-.234f,.243f,phase);
-        timing.Sequence(Push,Open,Rise);
+        timing.Legs(Push,Rise);
         Follow=Ease(.015f,.517f,phase);
         Settle=Ease(.11f,.64f,phase);
-        Wrap=Ease(.003f,.23f,phase)*(1-Ease(.532f,.989f,phase))*Weight;
+        if (Cut) return;
+        Wrap=Ease(.003f,.23f,phase)*(1-Ease(.532f,.989f,phase))*weight;
         if (p.Swing==Stroke::Topspin || p.Swing==Stroke::Lob)
             Running=p.Steps.Load*Ease(.069f,.317f,phase);
     }
 
-    void Body(Vec (&j)[18],float& hips,float& chest) const
+    void Body(Vec (&j)[18]) const
     {
         if (Load<=0) return;
-        const float wind=1.45f+.092f*Lift-.21f*Compact;
-        const float finish=1.318f-.21f*Compact-.069f*Lift;
-        chest+=Load*(wind-(wind+finish)*Open-chest);
-        hips+=Load*(.614f-1.395f*Push+.407f*Settle-hips);
 
         // The inside foot stays down. The opposite heel lifts, the
         // femur turns in, then the foot steps round to form a new base.
-        const float semiOpen=.052f*Lift+.03f*Compact;
+        const float semiOpen=.059f*Lift+.032f*Compact;
         const float transfer=.79f*Push+.21f*Follow;
+        const float leg=Cut ? .64f : 1.f;
         const Vec stance{.14f-.249f*transfer,
-                         .733f+.154f*Rise-.044f*Settle,
+                         .733f+leg*(.154f*Rise-.044f*Settle),
                          -.147f+.251f*transfer};
         const Vec move=(stance-j[0])*Load;
         for (int k:{0,1,2,3,10,12,13,15,16}) j[k]=j[k]+move;
-        j[6]=Mix(j[6],{-.313f,.087f,.186f-semiOpen},Load);
+        j[6]=Mix(j[6],{-.306f,.087f,.212f-semiOpen},Load);
         const float heel=4*Settle*(1-Settle);
-        const float lift=.058f*Push*(1-Settle)+.092f*heel;
-        j[9]=Mix(j[9],{.327f-.072f*Settle,.087f+lift,-.196f+semiOpen+.432f*Settle},Load);
+        const float lift=.072f*Push*(1-Settle)+.107f*heel;
+        j[9]=Mix(j[9],{.321f-.079f*Settle+.052f*heel,.087f+lift*leg,-.225f+semiOpen+.527f*Settle*leg},Load);
 
         // Keep the rib cage above the pelvis with a slight lean into
         // contact. The head and racket are solved independently below.
-        const float tilt=Load*(.044f+.048f*Open);
+        const float tilt=Load*(.044f+.048f*Rise);
         j[1]=j[1]+Vec{tilt*.36f,0,.024f*Load*(1-Push)};
         for (int k:{2,3}) j[k]=j[k]+Vec{tilt,0,.051f*Load*(1-Push)};
     }
 
     float Toe(int side,float rest) const
     {
-        const float angle=side>0 ? .86f-1.15f*Push+.381f*Settle : -.18f-.262f*Follow;
-        return rest+Load*(angle-rest);
+        const float angle=side>0 ? 1.18f-1.317f*Push-.351f*Settle : .053f-.648f*Follow;
+        return rest+Load*((Cut?.72f:1.f)*angle-rest);
     }
 
     Vec Knee(int side,Vec neutral) const
     {
-        const float angle=side>0 ? .73f-1.31f*Push+.562f*Settle : -.25f-.25f*Push;
-        return Mix(neutral,Frame::Torso(angle).front,Load);
+        const float angle=side>0 ? 1.056f-1.432f*Push-.184f*Settle : .173f-.766f*Push;
+        return Mix(neutral,Frame::Torso((Cut?.72f:1.f)*angle).front,Load);
     }
 
     // Extend the guide hand across the body while coiling. As the

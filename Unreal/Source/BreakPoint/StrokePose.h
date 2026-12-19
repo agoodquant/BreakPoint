@@ -11,8 +11,7 @@
 #include "RunningStroke.h"
 #include "DriveStep.h"
 #include "GripClearance.h"
-#include "ForehandDrive.h"
-#include "BackhandDrive.h"
+#include "GroundTurn.h"
 #include "WalkPose.h"
 
 namespace Harbour
@@ -172,19 +171,9 @@ struct Pose
         const float ground=1-p.HighPose;
         if (p.Motion>0 && ground>0)
         {
-            const float clipChest=chest,clipHips=hips;
-            bool fore=p.Motion==1;
-            float intensity=(p.Slice?.79f:1.f)*(.17f+.83f*p.Preparation);
-            float factor=(fore?1.f:-1.f)*intensity*(1-Ease(.47f,1,t))*Pi/180;
-            float load=Ease(-1,-.51f,t);
-            float wind=fore?78.f:single?94.f:88.f;
-            float finish=fore?73.f:single?30.f:65.f;
-            chest=factor*(wind*load-(wind+finish)*Ease(-.32f,fore?.25f:single?.46f:.33f,t));
-            hips=factor*((fore?36.f:45.f)*load-(fore?75.f:single?63.f:80.f)*Ease(-.55f,.17f,t));
-            chest=clipChest+(chest-clipChest)*ground;
-            hips=clipHips+(hips-clipHips)*ground;
-            forehand.Body(joint,hips,chest);
-            backhand.Body(joint,hips,chest);
+            GroundTurn::Apply(p,t,timing,forehand,backhand,hips,chest);
+            forehand.Body(joint);
+            backhand.Body(joint);
             compact.Step(joint,hips,chest);
         }
         const ReadyStep anticipation(p,engage);
@@ -332,7 +321,7 @@ struct Pose
             // the body as the opposite shoulder rolls over the contact.
             Vec reach=joint[10]+Vec{-.12f,.59f,.17f};
             hand=Mix(hand,reach,Ease(ServePath::Release,.47f,wind));
-            joint[12]=Mix(hand,joint[12],Ease(.59f,.89f,wind));
+            joint[12]=hand;
             ServiceSwing::Separate(p,wind,joint[15],axis);
             if (p.Routine.Active())
             {

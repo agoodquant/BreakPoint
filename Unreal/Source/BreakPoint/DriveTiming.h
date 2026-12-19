@@ -4,7 +4,7 @@
 
 namespace Harbour
 {
-// Normalised rotation of the belt and rib cage. Contact is time zero.
+// Leg drive, shoulder tilt and shoulder blade motion share the same clock.
 // Build the pulses from the signed action phase. An early turn can wait
 // in the load and an abbreviated swing still spends the right fraction
 // of its available time in each part of the release.
@@ -15,44 +15,24 @@ struct DriveTiming
 
     explicit DriveTiming(const Player& p)
     {
-        if (p.Motion<=0 || p.Volley || p.Overhead || p.Feeding || p.Slice ||
+        if (p.Motion<=0) return;
+        Time=p.MotionTime*(p.MotionTime<0 ? .56f : p.FollowTime());
+        if (p.Volley || p.Overhead || p.Feeding || p.Slice ||
             (p.Swing!=Stroke::Drive && p.Swing!=Stroke::Topspin)) return;
         Forehand=p.Motion==1;
         OneHand=p.SingleDrive();
-        Time=p.MotionTime*(p.MotionTime<0 ? .56f : p.FollowTime());
         Strength=Ease(.55f,.916f,p.Preparation)*(1-p.HighPose)*(1-p.VolleyPose);
     }
 
-    // Cubic span with prescribed endpoint velocities per second. A
-    // shared tangent at each knot keeps the turn moving through contact.
-    static float Span(float t,float a,float b,float y0,float y1,float v0,float v1)
-    {
-        if (t<=a) return y0;
-        if (t>=b) return y1;
-        const float u=(t-a)/(b-a);
-        return y0+(y1-y0)*u*u*(3-2*u)+(b-a)*u*(1-u)*((1-u)*v0-u*v1);
-    }
-
-    void Sequence(float& transfer,float& turn,float& rise) const
+    // The outside leg pushes across the court before extending up.
+    // A short swing can borrow some leg drive without a full wind-up.
+    void Legs(float& transfer,float& rise) const
     {
         if (Strength<=0) return;
-        const float t=Time;
-        // Load the rear leg first. The belt reaches full speed before
-        // the ribs do, then checks as weight passes onto the other leg.
         const float release=OneHand ? -.061f : -.079f;
-        const float pelvis=Ease(2*release-.048f,.048f,t);
-        const float lift=Ease(OneHand?-.145f:-.149f,OneHand?.135f:.109f,t);
-        const float peak=OneHand ? -.044f : Forehand ? -.061f : -.05f;
-        const float start=OneHand ? -.215f : -.202f;
-        const float q=OneHand ? .258f : .305f;
-        const float opening=OneHand ? .563f : .692f;
-        const float velocity=OneHand ? 3.35f : 4.85f;
-        const float carry=OneHand ? 2.47f : 2.68f;
-        const float ribs=t<peak ? Span(t,start,peak,0,q,0,velocity) :
-            t<.04f ? Span(t,peak,.04f,q,opening,velocity,carry) :
-                      Span(t,.04f,OneHand?.312f:.228f,opening,1,carry,0);
-        transfer+=Strength*(pelvis-transfer);
-        turn+=Strength*(ribs-turn);
+        const float push=Ease(2*release-.048f,.048f,Time);
+        const float lift=Ease(OneHand?-.145f:-.149f,OneHand?.135f:.109f,Time);
+        transfer+=Strength*(push-transfer);
         rise+=Strength*(lift-rise);
     }
 
@@ -63,11 +43,20 @@ struct DriveTiming
     {
         if (Strength<=0) return;
         const float t=Time;
-        const float load=Ease(-.425f,-.178f,t);
-        const float rise=Ease(-.122f,.116f,t);
-        const float fade=1-Ease(.14f,.367f,t);
-        const float side=Forehand ? 1.f : OneHand ? .79f : -.78f;
-        const float angle=Strength*side*load*fade*(-.146f+.284f*rise);
+        // The spine already leans into the shot. Steer its existing
+        // shoulder line instead of adding a second full tilt, especially
+        // when the runner reaches across the body for a low backhand.
+        const float load=Ease(-.46f,-.224f,t);
+        const float fade=1-Ease(.209f,.429f,t);
+        const bool two=!Forehand && !OneHand;
+        const float start=Forehand ? -.066f : OneHand ? -.202f : -.124f;
+        const float low=Forehand ? -.219f : OneHand ? -.235f : .259f;
+        const float high=Forehand ? .164f : OneHand ? .162f : -.108f;
+        const float dip=two ? Ease(-.183f,-.019f,t) : Ease(-.259f,-.093f,t);
+        const float rise=two ? Ease(.002f,.184f,t) : Ease(OneHand?-.089f:-.063f,.142f,t);
+        const float target=(start+(low-start)*dip)*(1-rise)+high*rise;
+        const float current=std::atan2(frame.right.y,frame.up.y);
+        const float angle=Strength*load*fade*(target-current);
         const float c=std::cos(angle),s=std::sin(angle);
         const Vec x=frame.right,y=frame.up;
         frame.right=x*c+y*s;

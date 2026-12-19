@@ -85,14 +85,18 @@ struct ServiceSwing
     // the landing. Rejoin the ready grip only after the hoop passes.
     static Vec Balance(float time,Vec shoulder,Frame spine,Vec hand)
     {
-        const float gather=Ease(-.293f,-.104f,time);
+        // Follow a curved path around the shoulder as the torso turns.
+        // A straight blend from the high toss to the low tuck can bring
+        // the wrist almost into the joint and flip the elbow in one tick.
+        const float gather=Ease(-.321f,-.083f,time);
+        const Vec arc=spine.front*(.291f*4*gather*(1-gather));
         const float follow=Ease(.012f,.185f,time);
         const float ready=Ease(.212f,.417f,time);
         const Vec tuck=spine.Apply({.183f,-.256f,.206f});
         const Vec sweep=spine.Apply({-.126f,-.411f,-.232f});
         const Vec release=Mix(tuck,sweep,follow)+spine.right*(-.18f*4*follow*(1-follow));
         const Vec recover=Mix(release,spine.Apply({-.037f,-.357f,.318f}),ready);
-        return Mix(hand,shoulder+recover,gather*(1-Ease(.379f,.508f,time)));
+        return Mix(hand,shoulder+recover,gather*(1-Ease(.379f,.508f,time)))+arc;
     }
 
     // The sideways component of a kick changes the swing plane.

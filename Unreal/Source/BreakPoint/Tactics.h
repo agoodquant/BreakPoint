@@ -52,7 +52,8 @@ struct Situation
     ShotPlan Input;
     int Difficulty,Surface,Side;
     bool Serving,SecondServe,ReceivingServe,Attack,Training;
-    float IncomingX{},IncomingY{};
+    float IncomingX{},IncomingY{},IncomingZ{};
+    bool ClayFinal{};
     bool BackhandWing() const {return (IncomingX-Self.X)*Self.Hand*(Self.Z>0?-1:1)<0;}
     float OpenSide() const { return Opponent.X>0 ? -1.f : 1.f; }
 };
@@ -126,6 +127,23 @@ class TourPlayer final : public IPlayer
         return {drive ? Stroke::Drive : Stroke::Topspin,aim};
     }
 
+    // Build the point from the predicted contact. On a wide ball,
+    // buy recovery time with spin. Save touch for a deep opponent.
+    static ShotPlan ClayBaseline(const Situation& ball,double pick,float aim,float side,bool wide)
+    {
+        const float space=std::abs(ball.Opponent.Z);
+        if (space<6.f)
+        {
+            if (pick<.188) return {Stroke::Lob,aim*.91f};
+            return {pick>.81 ? Stroke::Topspin : Stroke::Drive,side*.934f};
+        }
+        if (space>12.24f && std::abs(ball.IncomingZ)<12.71f && !wide && pick<.068)
+            return {Stroke::Drop,side*.82f};
+        if ((!wide && pick<.521) || pick<.192) return {Stroke::Drive,aim*.975f};
+        if (pick>.941 && ball.BackhandWing()) return {Stroke::Slice,aim*.77f};
+        return {Stroke::Topspin,aim*.991f};
+    }
+
     static ShotPlan Construct(const Situation& ball,double pick,float aim,float side)
     {
         const auto& skill=PlayingStyle::Of(ball.Self);
@@ -133,6 +151,7 @@ class TourPlayer final : public IPlayer
         const float space=std::abs(ball.Opponent.Z);
         const float lateral=std::abs(ball.IncomingX-ball.Self.X);
         const bool wide=lateral>2.55f || std::abs(ball.IncomingX)>3.83f;
+        if (ball.ClayFinal && pattern==Pattern::Endurance) return ClayBaseline(ball,pick,aim,side,wide);
         if (space<6.f && pick<.67) return {Stroke::Lob,aim*.86f};
         if (std::abs(ball.Self.Z)<5.5f)
         {
@@ -167,6 +186,14 @@ class TourPlayer final : public IPlayer
             return {Stroke::Drive,aim*.933f};
         const auto tactic=ball.Self.Description().Approach;
         const bool aggressive=tactic==Tactic::Attack || tactic==Tactic::Serve;
+        if (ball.ClayFinal && pattern==Pattern::OpenCourt)
+        {
+            // A narrower drive leaves room for the follow-up volley.
+            if (space>10.44f && std::abs(ball.IncomingZ)<14.f && pick<.066)
+                return {Stroke::Drop,aim*.8f};
+            if (pick<.362) return {Stroke::Topspin,aim*.98f};
+            return {Stroke::Drive,aim*.904f};
+        }
         if (space>9.f && pick<.065+.027*ball.Difficulty) return {Stroke::Drop,aim*.8f};
         const double rotation=tactic==Tactic::Spin ? .76 : tactic==Tactic::Counter ? .54 : aggressive ? .26 : .4;
         if (pick<rotation+(ball.Surface==1?.083:0)) return {Stroke::Topspin,aim*.98f};

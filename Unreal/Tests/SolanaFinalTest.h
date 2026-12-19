@@ -53,8 +53,42 @@ void CheckClayAnchor(const Rig& rig)
           held>total*.48f && skate<total*.15f,"push off the outside pad before a running recovery");
 }
 
+void CheckFinalPlans()
+{
+    auto first=Player::Select(0),second=Player::Select(7);
+    first.Z=-13.42f;
+    second.Z=13.f;
+    Situation ball{second,first,{Stroke::Slice,.31f},3,1,1,false,false,false,false,false,
+                   .3f,1.04f,14.1f,true};
+    MatchRandom random(261);
+    int force=0,shape=0,touch=0;
+    for (int i=0;i<256;++i)
+    {
+        ball.IncomingZ=14.1f;
+        const auto deep=Controller(true).Choose(ball,random);
+        Check(deep.Shot!=Stroke::Drop,"no speculative drop on a deep reply");
+        force+=deep.Shot==Stroke::Drive;
+        shape+=deep.Shot==Stroke::Topspin;
+        ball.IncomingZ=11.4f;
+        touch+=Controller(true).Choose(ball,random).Shot==Stroke::Drop;
+    }
+    Check(force>0 && shape>0 && touch>0,"clay baseline player varies pace and steps into touch");
+    const auto human=Controller(false).Choose(ball,random);
+    Check(human.Shot==Stroke::Slice && human.Direction==.31f,"TV handover keeps human shot selection");
+    first.X=-1.82f;
+    second.Z=11.7f;
+    second.HitHeight=1.12f;
+    second.VelocityZ=-1.4f;
+    second.Swing=Stroke::Topspin;
+    Check(NetPosition::FollowDrive(second,first,-1,3.1f,-9.9f) &&
+          !NetPosition::FollowDrive(second,first,-1,-3.1f,-9.9f),"close behind a deep drive to open space");
+    second.VelocityZ=2.f;
+    Check(!NetPosition::FollowDrive(second,first,-1,3.1f,-9.9f),"stop retreating before closing the net");
+}
+
 void CheckSolanaFinal(const Rig& rig)
 {
+    CheckFinalPlans();
     CheckClayAnchor(rig);
     // A direct start also works from a practice or local preset. Keep
     // the user's original exhibition, camera and drills in the save.
@@ -79,7 +113,7 @@ void CheckSolanaFinal(const Rig& rig)
     match.Update(open,0);
     const auto& game=match.Game;
     Check(match.InFinal() && match.MainFeed() && game.Surface==1 && game.AutoNear &&
-          game.StandardSet && match.Camera==0 && game.Players[0].Identity==0 && game.Players[1].Identity==7,
+          game.StandardSet && game.ClayFinal && match.Camera==0 && game.Players[0].Identity==0 && game.Players[1].Identity==7,
           "one click starts a live Vale versus Rios set");
     Check(PlayerRecords::Encode(match,true)==previous,"featured set leaves saved setup intact");
     match.PointerBar=false;
@@ -170,7 +204,7 @@ void CheckSolanaFinal(const Rig& rig)
     Controls back;
     back.Back=true;
     match.Update(back,0);
-    Check(match.Lobby && !match.InFinal() && match.Camera==2 && match.Setup.Cursor==Settings::Court &&
+    Check(match.Lobby && !match.InFinal() && !game.ClayFinal && match.Camera==2 && match.Setup.Cursor==Settings::Court &&
           match.Setup.IsTraining() && PlayerRecords::Encode(match,true)==previous,
           "leaving Solana restores the lobby and controls");
 

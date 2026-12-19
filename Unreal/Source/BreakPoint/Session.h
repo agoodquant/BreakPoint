@@ -94,11 +94,11 @@ class Session
     void StartSolana()
     {
         beforeFinal=LobbyState{Setup,Camera,seed};
-        // One live exhibition set. Start from a repeatable draw.
-        // Both opponents use the normal tactics and shot simulation.
+        // The draw repeats on entry. The finalists choose their own
+        // shots and use the normal ball and movement simulation.
         Setup.Options={0,7,1,3,2,int(Event::Exhibition)};
         Camera=0;
-        seed=5253;
+        seed=5282;
     }
     void RestoreLobby()
     {
@@ -112,6 +112,7 @@ class Session
     {
         if (!advance) Cup.Enter(Setup.Options[Settings::Style],Setup.Options[Settings::Rival],seed);
         Setup.Apply(Game,Setup.IsCup()?Cup.Opponent():-1,seed);
+        Game.ClayFinal=InFinal();
         TV.Begin(Game,watch && CanBroadcast());
         Intro=-1;
         Bracket=CupPage::Hidden;

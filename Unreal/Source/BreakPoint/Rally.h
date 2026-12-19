@@ -33,7 +33,7 @@ struct Rally : Scoreboard, PracticeSession
     Phase State=Phase::Ready;
     Stroke LastStroke{}, ServeChoice{}, SecondShot{};
     bool Local{}, Fault{}, LateReturn{}, RisingDrive{}, LastVolley{}, LastSmash{};
-    bool AutoNear{};
+    bool AutoNear{},ClayFinal{};
     WalkBack ReturnWalk;
     bool Computer(int player) const { return player==0 ? AutoNear : !Local; }
     bool BetweenServes() const { return State==Phase::Point || State==Phase::Retry; }
@@ -275,7 +275,8 @@ struct Rally : Scoreboard, PracticeSession
     {
         const bool cpu=Computer(i);
         auto plan=Controller(cpu).Choose({Players[i],Players[1-i],{shot,steer},Difficulty,
-            Surface,side,serve,SecondServe,service && !serve,Incoming.Short,InPractice(),Incoming.X,Incoming.Y},random);
+            Surface,side,serve,SecondServe,service && !serve,Incoming.Short,InPractice(),
+            Incoming.X,Incoming.Y,Incoming.Z,ClayFinal},random);
         // Serve patterns are relative to the box. Rally targets and
         // human input already use the horizontal court coordinate.
         if (!i && cpu && serve) plan.Direction=-plan.Direction;
@@ -375,6 +376,8 @@ struct Rally : Scoreboard, PracticeSession
         Brakes[i]={};
         Closing[i]=ai && !InPractice() && NetPosition::Follow(p,serve,SecondServe,LateReturn,
             RisingDrive,depth,Surface,Points[0]+Points[1],Hits);
+        if (ClayFinal && ai && !serve && !LateReturn && !Closing[i])
+            Closing[i]=NetPosition::FollowDrive(p,Players[Receiver],dir,TargetX,depth);
         if (ai && !serve && !Closing[i] && !InPractice() && Difficulty>0)
             Coverage[i].Start(p,Surface,Difficulty,TargetX,depth,LateReturn);
         else if (ai) Coverage[i]={};

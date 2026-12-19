@@ -9,6 +9,18 @@ namespace Harbour
 // the authority on whether the player actually gets there.
 struct NetPosition
 {
+    // With the opponent deep and the shot going into space, both
+    // finalists can follow a firm groundstroke. A retreating player
+    // still has to stop and recover before making a new approach.
+    static bool FollowDrive(const Player& hitter,const Player& rival,int direction,float x,float depth)
+    {
+        if (hitter.Overhead || hitter.Volley || (hitter.Swing!=Stroke::Drive && hitter.Swing!=Stroke::Topspin))
+            return false;
+        const bool forward=std::abs(hitter.Z)<12.9f && hitter.HitHeight>.71f && hitter.VelocityZ*direction>-.28f;
+        const bool open=std::abs(rival.Z)>11.5f && std::abs(x-rival.X)>3.2f && std::abs(depth)>7.81f;
+        return forward && open;
+    }
+
     static bool Follow(const Player& hitter,bool serve,bool second,bool weak,bool attacking,
                        float depth,int surface,int point,int rally)
     {

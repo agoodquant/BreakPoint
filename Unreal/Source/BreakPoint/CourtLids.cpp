@@ -13,7 +13,92 @@ FVector FCourtLids::Edge::Sample(double Y,TConstArrayView<FVector> Positions) co
     return FMath::Lerp(A,B,T);
 }
 
-void FCourtLids::Bind(UProceduralMeshComponent* Head,int32 Face)
+namespace
+{
+// Accumulate a face normal weighted by the sine of each corner angle.
+// Weighting by area alone would favour the long triangles over the
+// much smaller ones that turn in at the lashes.
+void AccumulateLid(TArray<FVector>& Sums,const TArray<FVector>& Shape,int32 I,int32 J,int32 K)
+{
+    const FVector A=Shape[J]-Shape[I],B=Shape[K]-Shape[J],C=Shape[I]-Shape[K];
+    const FVector N=FVector::CrossProduct(A,B);
+    const double U=A.SizeSquared(),V=B.SizeSquared(),W=C.SizeSquared();
+    if (FMath::Min3(U,V,W)<1.e-12) return;
+    Sums[I]+=N/FMath::Sqrt(U*W);
+    Sums[J]+=N/FMath::Sqrt(U*V);
+    Sums[K]+=N/FMath::Sqrt(V*W);
+}
+}
+
+void FCourtLids::FitNormals(const FProcMeshSection& Surface,const TArray<FVector>& Rest)
+{
+    // A blink is applied outside the expression rig. Measure the change in
+    // the upper fold once on the full face, before the skin is partitioned.
+    const auto& Mesh=Surface.ProcVertexBuffer;
+    const auto& Tris=Surface.ProcIndexBuffer;
+    TArray<FVector> Closed=Rest,OpenSlope,ClosedSlope;
+    TArray<float> Amount,Curve;
+    Amount.Init(0.f,Rest.Num());
+    Curve.Init(0.f,Rest.Num());
+    OpenSlope.Init(FVector::ZeroVector,Rest.Num());
+    ClosedSlope.Init(FVector::ZeroVector,Rest.Num());
+    for (int32 I=0;I<Rest.Num();++I)
+    {
+        const auto& P=Rest[I];
+        const double D=FMath::Abs(FMath::Abs(P.Y)-3.14);
+        if (P.X<8.11 || D>1.68 || P.Z< -1.25 || P.Z>1.97) continue;
+        const FVector Travel=CloseAt(P,Rest);
+        Closed[I]+=Travel;
+        // Use the same UV rim as the lashes. Stop before the brow and
+        // feather out at each canthus so the tear duct keeps its shape.
+        const auto& UV=Mesh[I].UV0;
+        const double S=FMath::Abs(UV.X-.5);
+        const double Height=.37231+1.94*FMath::Square(S-.121)-UV.Y;
+        if (S<.084 || S>.161 || Height<-.001 || Height>.054) continue;
+        Amount[I]=float((1.-FMath::SmoothStep(.64,1.39,D))*FMath::SmoothStep(8.25,9.07,P.X)*
+                        FMath::SmoothStep(.015,.335,-Travel.Z));
+        Curve[I]=float(FMath::SmoothStep(-.0009,.002,Height)*(1.-FMath::SmoothStep(.014,.022,Height)));
+    }
+    for (int32 T=0;T+2<Tris.Num();T+=3)
+    {
+        const int32 I=Tris[T],J=Tris[T+1],K=Tris[T+2];
+        if (Amount[I]+Amount[J]+Amount[K]<=0) continue;
+        AccumulateLid(OpenSlope,Rest,I,J,K);
+        AccumulateLid(ClosedSlope,Closed,I,J,K);
+    }
+    Folds.Reset();
+    for (int32 I=0;I<Rest.Num();++I)
+    {
+        if (Amount[I]<=0.f) continue;
+        FVector A=OpenSlope[I],B=ClosedSlope[I];
+        if (!A.Normalize() || !B.Normalize()) continue;
+        const auto& N=Mesh[I].Normal;
+        if (FVector::DotProduct(A,N)<0) A*=-1.;
+        if (FVector::DotProduct(B,N)<0) B*=-1.;
+        // At full closure the thin sheet over the cornea follows the
+        // globe. Round off the facets here, retaining the scan's fold
+        // nearer the brow and its sharp turn at the lash line.
+        const FVector Axis(8.25,FMath::Sign(Closed[I].Y)*3.14,.48);
+        const FVector Radial=(Closed[I]-Axis).GetSafeNormal();
+        const FVector Shift=FMath::Lerp(B-A,Radial-N,.76*Curve[I])*Amount[I];
+        if (!Shift.IsNearlyZero()) Folds.Add({I,Shift});
+    }
+}
+
+void FCourtLids::Light(TArray<FVector>& SkinNormals,float Blink) const
+{
+    // Retain the scan's fine detail and the brow and cheek contributions
+    // already accumulated by the facial rig. Only add the blink component.
+    if (Blink<=.05f) return;
+    const double Weight=FMath::SmoothStep(.05f,.95f,Blink);
+    for (const auto& F:Folds)
+    {
+        FVector& N=SkinNormals[F.Index];
+        N=(N+F.Shift*Weight).GetSafeNormal(UE_SMALL_NUMBER,N);
+    }
+}
+
+void FCourtLids::Bind(UProceduralMeshComponent* Head,int32 Face,bool Fitted)
 {
     auto* Surface=Head->GetProcMeshSection(Face);
     if (!Surface) return;
@@ -66,6 +151,7 @@ void FCourtLids::Bind(UProceduralMeshComponent* Head,int32 Face)
             }
         }
     }
+    if (Fitted) FitNormals(*Surface,Rest);
     if (Roots.IsEmpty()) return;
     auto* Brush=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_Hair.M_Hair"),nullptr,LOAD_NoWarn);
     if (!Brush) return;

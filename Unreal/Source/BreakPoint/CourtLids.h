@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 class UProceduralMeshComponent;
+struct FProcMeshSection;
 
 // Each fitted head has different eye openings. Locate the two margins in
 // texture space, then measure and animate in the athlete's own centimetres.
@@ -24,7 +25,12 @@ struct FCourtLids
     TArray<FVector> Points,Normals;
     int32 Section=INDEX_NONE;
 
-    void Bind(UProceduralMeshComponent* Head,int32 Face);
+    struct FFold {int32 Index; FVector Shift;};
+    TArray<FFold> Folds;
+
+    void Bind(UProceduralMeshComponent* Head,int32 Face,bool Fitted);
+    void FitNormals(const FProcMeshSection& Surface,const TArray<FVector>& Rest);
+    void Light(TArray<FVector>& SkinNormals,float Blink) const;
     FVector CloseAt(const FVector& Rest,TConstArrayView<FVector> Skin) const;
     void Pose(TConstArrayView<FVector> Skin,double Closure);
     void Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,double Closure);

@@ -80,7 +80,7 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
     // Compute sparse controls from the fitted head. Measurements are cm
     // relative to the eye midpoint. All motion uses the original rest shape.
     SkinSection=Face;
-    Lids.Bind(Head,Face);
+    Lids.Bind(Head,Face,Rig.Ready());
     for (const auto& V:Head->GetProcMeshSection(Face)->ProcVertexBuffer) Skin.Add(V.Position);
     // A globe centre is not an optical axis. Calibrate each eye to its
     // own lid aperture at rest, keeping a small overlap of the upper
@@ -360,6 +360,7 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
         }
         Skin[V.Index]=P;
     }
+    if (FaceUpdate && Close) Lids.Light(Normals,Blink);
     if (FaceUpdate) EyesAt(Head,Blink,Evening);
     if (Close) Lids.Update(Head,Skin,Focus.Blink+Focus.Squint*(1.-Focus.Blink));
     if (Neckline && FaceUpdate)

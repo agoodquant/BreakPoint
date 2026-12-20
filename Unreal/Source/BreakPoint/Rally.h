@@ -866,7 +866,15 @@ struct Rally : Scoreboard, PracticeSession
                 if (!human && !Incoming.Short && !service && Incoming.Time-age > .64f - .045f * Difficulty &&
                     std::abs(Incoming.X-p.X) > 1.6f && p.StrokeSide == 0)
                 {
-                    PlayerMovement::Move(p, Incoming.X-p.X, ReturnDepth()-p.Z, dt, .79f + .115f * Difficulty);
+                    // Run toward the hitting side. Leave part of the swing
+                    // space now so the last clay slide can commit the rest.
+                    float gap=Incoming.X-p.X;
+                    if (ClayFinal)
+                    {
+                        const int wing=Sign(gap)*dir*p.Hand;
+                        gap-=Sign(gap)*.6f*PlayerMovement::Spacing(p,wing);
+                    }
+                    PlayerMovement::Move(p, gap, ReturnDepth()-p.Z, dt, .79f + .115f * Difficulty);
                     continue;
                 }
                 Stroke requested=human ? (i==0 ? shot : SecondShot) : OpponentShot.Shot;

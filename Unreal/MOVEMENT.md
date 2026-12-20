@@ -16,6 +16,19 @@ Try this on shot eight of **Go the distance**. The incoming ball crowds
 the hitter's hip. Watch the bent arm make space for the strings to turn
 through the ball.
 
+## Reading the clay final
+
+Press **F9** at setup and leave the first rally on the high camera.
+Count the serve as shot one. On the fifth shot, Vale runs to his right.
+Watch his outside shoe slide. His hips have already started moving back
+toward the middle when he drives the forehand. On the eleventh shot,
+look for the extra space he leaves to extend his one-handed backhand.
+
+On shot 16, Rios takes speed off the ball. Watch Vale switch from
+moving across the baseline to chasing forward. Press **F7** during
+the rally to play the next point. You control the approach. Start the
+turn early enough to slow down before the ball reaches your hip.
+
 ## Watching the whole movement
 
 In a match, tap **B** once at the line to bounce the ball. Hold **H**

@@ -214,6 +214,7 @@ void CheckSolanaFinal(const Rig& rig)
     Check(match.PlayBar(),"pointer restores spectator controls");
     bool queued=false;
     int strikes=0,marks=0;
+    int ground[2]{},crowded[2]{};
     int sliding[2]{},grounded[2]{};
     int drive[2]{},support[2][2]{},drift[2]{};
     Vec prior[2][2]{};
@@ -227,7 +228,19 @@ void CheckSolanaFinal(const Rig& rig)
             queued=true;
         }
         const auto cue=match.Update(input,Session::Step);
-        if (cue.Contact) ++strikes;
+        if (cue.Contact)
+        {
+            ++strikes;
+            const int hitter=1-game.Receiver;
+            const auto& p=game.Players[hitter];
+            if (p.Motion>0 && !p.Overhead && !p.VolleyPose)
+            {
+                const int wing=p.Motion==1 ? 1 : -1;
+                const float room=(game.ball.X-p.X)*(hitter?-1:1)*p.Hand*wing;
+                ++ground[hitter];
+                if (room<.31f) ++crowded[hitter];
+            }
+        }
         if (match.TV.Playing()) break;
         Check(game.AutoNear,"entry never interrupts a live point");
         for (int i:{0,1})
@@ -278,6 +291,8 @@ void CheckSolanaFinal(const Rig& rig)
     {
         std::printf("Recovery %d: %d ticks, inside support %d, outside support %d, both sliding %d\n",
                     i,drive[i],support[i][0],support[i][1],drift[i]);
+        Check(ground[i]>2 && crowded[i]*10<ground[i],
+              "the clay approach leaves room for the racket on both wings");
         Check(drive[i]>=30 && support[i][0]>=4 && support[i][1]>=4 && drift[i]<drive[i]*.14f,
               "the push back into court lands on each shoe in turn");
     }

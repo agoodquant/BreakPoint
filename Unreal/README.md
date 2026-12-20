@@ -417,6 +417,15 @@ directory. The test runs have their own profiles.
   `update_us` measures the simulation and scene update on the game
   thread. It excludes the wait for the cap and does not measure total
   GPU time. The crowd figure is the peak reduction in triangles.
+  For the clay final with its close-ups, use `-SolanaFinal -ImpactReplay`.
+  Repeat with `-SerialPlayers` to keep the same poses and run the vertex
+  calculations on the game thread. On machines with four or more physical
+  cores the default shares independent sections of each player across
+  workers. The two halves of the shorts share an inseam and stay together.
+  `PlayersMeanMS` and `PlayersP95MS` summarize the elapsed time for the
+  body, clothing and face passes for both players. Use the per-frame
+  `body_us`, `clothing_us` and `face_us` columns to inspect individual
+  passes. Compare runs on the same adapter and graphics preset.
   Each rendered frame runs two 120 Hz simulation steps. The
   benchmark checks the actual viewport, preset and lower-tier geometry.
   These offscreen timings exclude audio, screenshot writes and display

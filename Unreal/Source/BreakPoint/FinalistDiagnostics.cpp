@@ -5,6 +5,34 @@
 #include "ProceduralMeshComponent.h"
 #include "UnrealClient.h"
 
+namespace
+{
+// Rebuild the two displacement fields in channel order, using every
+// key. This independently checks the boundaries of all worker ranges.
+bool MatchesActions(const FFinalistRig::FPart& Part,const Harbour::StrokeExpression& Pose)
+{
+    TArray<FVector3f> Shift,Slope;
+    Shift.SetNumZeroed(Part.Shift.Num());
+    Slope.SetNumZeroed(Part.Slope.Num());
+    for (int32 Action=0;Action<int32(Harbour::FaceAction::Count);++Action)
+    {
+        const float Weight=Pose.Weights[Action];
+        if (FMath::Abs(Weight)<.0001f) continue;
+        for (const auto& Key:Part.Channels[Action])
+        {
+            Shift[Key.Index]+=Key.Delta*Weight;
+            Slope[Key.Index]+=Key.Normal*Weight;
+        }
+    }
+    for (int32 I=0;I<Shift.Num();++I)
+    {
+        if (!Shift[I].Equals(Part.Shift[I],.000001f) ||
+            !Slope[I].Equals(Part.Slope[I],.000001f)) return false;
+    }
+    return true;
+}
+}
+
 // A fixed set of actual moments under the lighting of the first clay point.
 // The inspection lens stays relative to the skull so a change to a camera
 // operator cannot disguise a face, lid or shoulder regression.
@@ -71,6 +99,18 @@ void AHarbourGameMode::RunFinalistTest()
     {
         FinishDiagnostics(false,TEXT("FINALISTS"));
         return;
+    }
+    if (Frame==Hold-2)
+    {
+        const auto& Expression=View->Expressions[Who];
+        const auto& Pose=Expression.Focus.Actions;
+        if (!Expression.Detailed || !MatchesActions(Expression.Rig.Face,Pose) ||
+            !MatchesActions(Expression.Rig.Dentition,Pose))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS facial action mismatch at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
     }
     const FVector Skull=Heads[Who]->GetComponentLocation();
     const FQuat Orientation=Heads[Who]->GetComponentQuat();

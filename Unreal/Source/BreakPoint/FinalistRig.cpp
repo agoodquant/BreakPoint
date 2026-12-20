@@ -1,5 +1,6 @@
 #include "FinalistRig.h"
 #include "PlayerWork.h"
+#include "Algo/BinarySearch.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "ProceduralMeshComponent.h"
@@ -35,18 +36,28 @@ bool FFinalistRig::FPart::Read(FArchive& Source,int32 Count)
 
 void FFinalistRig::FPart::Sample(const Harbour::StrokeExpression& Pose)
 {
-    FMemory::Memzero(Shift.GetData(),Shift.Num()*sizeof(FVector3f));
-    FMemory::Memzero(Slope.GetData(),Slope.Num()*sizeof(FVector3f));
-    for (int32 Channel=0;Channel<int32(Harbour::FaceAction::Count);++Channel)
+    // Bind verifies that the keys in each action are sorted. Workers
+    // own disjoint vertices, adding actions in the same order even when
+    // the eyelid, cheek and brow all pull on the same piece of skin.
+    FPlayerWork::Ranges(Shift.Num(),4096,[&](int32 Begin,int32 End)
     {
-        const float Weight=Pose.Weights[Channel];
-        if (FMath::Abs(Weight)<.0001f) continue;
-        for (const auto& Key:Channels[Channel])
+        FMemory::Memzero(Shift.GetData()+Begin,(End-Begin)*sizeof(FVector3f));
+        FMemory::Memzero(Slope.GetData()+Begin,(End-Begin)*sizeof(FVector3f));
+        for (int32 Channel=0;Channel<int32(Harbour::FaceAction::Count);++Channel)
         {
-            Shift[Key.Index]+=Key.Delta*Weight;
-            Slope[Key.Index]+=Key.Normal*Weight;
+            const float Weight=Pose.Weights[Channel];
+            if (FMath::Abs(Weight)<.0001f) continue;
+            const auto& Keys=Channels[Channel];
+            const int32 First=Begin ? Algo::LowerBoundBy(Keys,Begin,&FKey::Index) : 0;
+            const int32 Last=End==Shift.Num() ? Keys.Num() : Algo::LowerBoundBy(Keys,End,&FKey::Index);
+            for (int32 I=First;I<Last;++I)
+            {
+                const auto& Key=Keys[I];
+                Shift[Key.Index]+=Key.Delta*Weight;
+                Slope[Key.Index]+=Key.Normal*Weight;
+            }
         }
-    }
+    });
 }
 
 bool FFinalistRig::Bind(UProceduralMeshComponent* Head,int32 Skin,int32 TeethIndex,const FString& Path)

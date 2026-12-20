@@ -13,7 +13,9 @@ param(
     [switch]$Tracking,
     [switch]$SolanaFinal,
     [switch]$NextPoint,
-    [switch]$TransitionOnly
+    [switch]$TransitionOnly,
+    [switch]$ImpactReplay,
+    [switch]$SerialPlayers
 )
 $ErrorActionPreference='Stop'
 if ($SolanaFinal) {
@@ -47,6 +49,8 @@ $Flags=@('-BreakPointVerify','-BreakPointFilm','-BPFrameTimes','-RenderOffscreen
 if ($Tracking) { $Flags+='-BPTrack' }
 if ($SolanaFinal) { $Flags+='-BPSolanaFinal' }
 if ($NextPoint) { $Flags+='-BPNextPoint' }
+if ($ImpactReplay) { $Flags+='-BPImpactReplay' }
+if ($SerialPlayers) { $Flags+='-BPSerialPlayers' }
 if ($TransitionOnly) { $Flags+='-BPTransition' }
 $Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
 $Process.WaitForExit()
@@ -95,6 +99,7 @@ if ([math]::Abs($Reported-$Rate) -gt .1) {throw 'Frame timing disagrees with gam
 $Tail=($Us | Select-Object -Last ([int][math]::Ceiling($Count*.01)) | Measure-Object -Average).Average
 [pscustomobject]@{
     Clip=$Clip; Display="$Width x $Height"; Quality=$Quality; Smoothing=$Smoothing; Frames=$Count
+    ImpactReplay=$ImpactReplay.IsPresent; SerialPlayers=$SerialPlayers.IsPresent
     Limit=$Limit; FewerCrowdTriangles=$Saved; Points=1+[int]$NextPoint.IsPresent-[int]$TransitionOnly.IsPresent
     AverageFPS=[math]::Round($Rate,1); OnePercentLowFPS=[math]::Round(1e6/$Tail,1)
     MedianMS=[math]::Round($Us[[int][math]::Ceiling($Count*.50)-1]/1000,2)
@@ -104,12 +109,17 @@ $Tail=($Us | Select-Object -Last ([int][math]::Ceiling($Count*.01)) | Measure-Ob
     ByView=@($Samples | Group-Object view | ForEach-Object {
         $Times=@($_.Group | ForEach-Object {[int]$_.microseconds} | Sort-Object)
         $Work=@($_.Group | ForEach-Object {[int]$_.update_us} | Sort-Object)
+        $Players=@($_.Group | ForEach-Object {
+            [int]$_.body_us + [int]$_.clothing_us + [int]$_.face_us
+        } | Sort-Object)
         $P95=[int][math]::Ceiling($Times.Count*.95)-1
         [pscustomobject]@{
             View=$_.Name; Frames=$Times.Count
             FPS=[math]::Round(1e6/($Times | Measure-Object -Average).Average,1)
             P95MS=[math]::Round($Times[$P95]/1000,2)
             UpdateP95MS=[math]::Round($Work[$P95]/1000,2)
+            PlayersMeanMS=[math]::Round(($Players | Measure-Object -Average).Average/1000,2)
+            PlayersP95MS=[math]::Round($Players[$P95]/1000,2)
         }
     })
 }

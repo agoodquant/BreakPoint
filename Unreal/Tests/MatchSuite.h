@@ -481,6 +481,32 @@ void CheckToss(const Rig& rig)
 
 void CheckCourtsideLens()
 {
+    // A player's centre can leave a long lens while an arm, the
+    // strings, or the shadow of a high toss still falls in frame.
+    const Vec straightAhead{0,0,1};
+    Check(CourtsideLens::Outside({-19,1,8},straightAhead,24) &&
+          CourtsideLens::Outside({19,1,8},straightAhead,24) &&
+          CourtsideLens::Outside({0,0,-10},straightAhead,70),"skip the opponent off both edges or behind the camera");
+    Check(!CourtsideLens::Outside({7,0,12},straightAhead,15) &&
+          !CourtsideLens::Outside({12,0,10},straightAhead,74) &&
+          !CourtsideLens::Outside({0,0,-5.8f},straightAhead,24),"allow for racket, shadow and extra screen width");
+    Check(!CourtsideLens::Outside({23,0,0},straightAhead,0) &&
+          !CourtsideLens::Outside({23,0,0},{0,1,0},50),"keep both players before framing or at the pole");
+    for (int i=0;i<360;i+=7)
+    {
+        const float bearing=i*Pi/180.f;
+        const Vec axis{.8f*std::sin(bearing),-.6f,.8f*std::cos(bearing)};
+        const Vec across{std::cos(bearing),0,-std::sin(bearing)};
+        for (float degrees:{8.f,30.f,52.f,110.f})
+        for (float side:{-1.f,1.f})
+        {
+            const float half=degrees*Pi/360.f;
+            const Vec edge=axis*15.f+across*(side*15.f*std::tan(half));
+            const Vec outward=across*(side*std::cos(half))-axis*std::sin(half);
+            Check(!CourtsideLens::Outside(edge+outward*6.45f,axis,degrees) &&
+                  CourtsideLens::Outside(edge+outward*6.55f,axis,degrees),"continuous shadow margin while orbiting");
+        }
+    }
     for (float depth:{-14.55f,-12.05f,-10.9f,-4.48f,-3.13f,3.13f,10.9f,14.55f})
     for (float lateral:{-6.65f,0.f,6.65f})
     for (float tilt:{-.08f,.034f,.134f,.64f,1.054f})

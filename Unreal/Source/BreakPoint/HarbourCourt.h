@@ -21,7 +21,7 @@ struct FClubGeometry
     TArray<FVector> Points,Normals;
     TArray<FProcMeshTangent> Tangents;
     TArray<FVector2D> UV,PriorXY,PriorZ;
-    void UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part);
+    void UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool WriteVelocity);
     TArray<int32> Faces;
     TArray<FColor> Colors;
     void BuildNet(UProceduralMeshComponent* Club,int32 Part,UMaterialInterface* Cord);
@@ -85,7 +85,7 @@ struct FHarbourView
     Harbour::TrackingKit RailKit;
     Harbour::BroadcastKit Match;
     int32 ClosePlayer=INDEX_NONE;
-    bool NearKit=false,CompactKit=false;
+    bool NearKit=false,CompactKit=false,WriteVelocity=true;
     // Accumulate both players. Only the offline frame benchmark opts in.
     struct FPlayerTiming
     {
@@ -138,5 +138,5 @@ struct FHarbourView
     void SetSurface(UProceduralMeshComponent* Club,int32 Index);
     void DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,
         UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
-        const Harbour::PlayerFocus* Recorded,bool BehindCamera,const Harbour::SolanaWarmup& Intro);
+        const Harbour::PlayerFocus* Recorded,bool OutsideFrame,const Harbour::SolanaWarmup& Intro);
 };

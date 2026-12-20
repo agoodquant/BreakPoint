@@ -32,6 +32,23 @@ struct CourtsideLens
         return std::clamp(keep,.01f,1.f);
     }
 
+    // Test only the horizontal frustum planes. A 6.5 metre sphere
+    // around the chest covers the reach of the racket and the shadow
+    // cast by an overhead at the lowest afternoon sun. A near-vertical
+    // view has no stable horizontal axis, so keep both players there.
+    static bool Outside(Vec chest,Vec forward,float horizontalDegrees)
+    {
+        if (horizontalDegrees<=0 || horizontalDegrees>=178) return false;
+        constexpr float radius=6.5f;
+        const float depth=chest.Dot(forward);
+        if (depth< -radius) return true;
+        const float span=std::hypot(forward.x,forward.z);
+        if (span<.001f) return false;
+        const float lateral=std::abs(chest.x*forward.z-chest.z*forward.x)/span;
+        const float half=horizontalDegrees*Pi/360.f;
+        return lateral*std::cos(half)-depth*std::sin(half)>radius;
+    }
+
     static float Reframe(float degrees,float keep)
     {
         // Preserve the width of the plane through the subject.

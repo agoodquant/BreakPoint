@@ -72,11 +72,14 @@ void FClubGeometry::Build(UProceduralMeshComponent* Mesh,int32 Part,UMaterialInt
 // The body and strings are posed on the CPU. Unreal already accounts for
 // component movement, so send only the change inside each mesh. The material
 // uses these coordinates exclusively in the previous-frame vertex pass.
-void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part)
+void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool WriteVelocity)
 {
     static const bool Deform=!FParse::Param(FCommandLine::Get(),TEXT("BPNoDeformation"));
     const FProcMeshSection* Previous=Mesh->GetProcMeshSection(Part);
-    if (Deform && Previous && Previous->ProcVertexBuffer.Num()==Points.Num())
+    // Performance with FXAA has no temporal filter and no motion blur.
+    // UV0 is fixed for the lifetime of a section. Both unused velocity
+    // streams are rebuilt from the previous positions when re-enabled.
+    if (Deform && WriteVelocity && Previous && Previous->ProcVertexBuffer.Num()==Points.Num())
     {
         const FTransform& World=Mesh->GetComponentTransform();
         PriorXY.SetNumUninitialized(Points.Num());
@@ -87,9 +90,9 @@ void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part)
             PriorXY[I]=FVector2D(Shift.X,Shift.Y);
             PriorZ[I]=FVector2D(Shift.Z,0.);
         }
-        Mesh->UpdateMeshSection(Part,Points,Normals,UV,PriorXY,PriorZ,TArray<FVector2D>(),Colors,Tangents);
+        Mesh->UpdateMeshSection(Part,Points,Normals,{},PriorXY,PriorZ,{},Colors,Tangents);
     }
-    else Mesh->UpdateMeshSection(Part,Points,Normals,UV,Colors,Tangents);
+    else Mesh->UpdateMeshSection(Part,Points,Normals,{},Colors,Tangents);
 }
 
 bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint,UMaterialInterface* CourtPaint)
@@ -231,7 +234,7 @@ template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMesh
             MID->SetVectorParameterValue(TEXT("Thread"),PlayerLook::Color(Harbour::Profile(Identity).Trim));
         }
     }
-    else Garment.UpdatePlayer(Model,Index);
+    else Garment.UpdatePlayer(Model,Index,WriteVelocity);
 }
 
 void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInterface* Material,
@@ -272,7 +275,7 @@ void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInter
         Buffer.Normals[I]=Court(Normal);
     });
     if (Initial) Buffer.Build(Model,Index,Material,FLinearColor::White);
-    else Buffer.UpdatePlayer(Model,Index);
+    else Buffer.UpdatePlayer(Model,Index,WriteVelocity);
 }
 
 bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* Material,const Harbour::Pose& Pose,
@@ -355,14 +358,14 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         FLinearColor Tone=PlayerLook::BodyTint(P.Identity);
         Buffer.Build(Model,Index,Skin,Tone);
     }
-    else Buffer.UpdatePlayer(Model,Index);
+    else Buffer.UpdatePlayer(Model,Index,WriteVelocity);
     if (auto* Instance=Cast<UMaterialInstanceDynamic>(Model->GetMaterial(Index)))
         Instance->SetScalarParameterValue(TEXT("Exertion"),Binding.Tension.Heat);
     return true;
 }
 
 void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
-                              const Harbour::PlayerFocus* Recorded,bool BehindCamera,const Harbour::SolanaWarmup& Intro)
+                              const Harbour::PlayerFocus* Recorded,bool OutsideFrame,const Harbour::SolanaWarmup& Intro)
 {
     // During a comparison the visiting slot shares the near baseline.
     const bool Far=Away && !Paired;
@@ -417,7 +420,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
     // The root, gaze, shoes and projected shadows stay on the same clock
     // as the visible player. Only skip skinning and vertex uploads. Build
     // the initial sections even when a point opens on a tight angle.
-    if (BehindCamera && !Initial) return;
+    if (OutsideFrame && !Initial) return;
     const bool Tailored=KitMaterial && Head;
     auto& BindingForView=Bodies[Away?1:0];
     const bool FaceDetail=Paired || ClosePlayer==int32(Away);
@@ -514,7 +517,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
             }
             else Buffer.Build(Model,Part,Fabric && Harbour::IsFabric(Part) ? Fabric : Paint,Tint);
         }
-        else Buffer.UpdatePlayer(Model,Part);
+        else Buffer.UpdatePlayer(Model,Part,WriteVelocity);
     }
 }
 

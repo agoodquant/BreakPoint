@@ -777,7 +777,18 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         Warmup[0]={true,Cue};
         Warmup[1]={false,Cue-Harbour::Session::PlayerSeconds};
     }
-    auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction)
+    // The zoom and orbit can reveal the opponent. Use the same expanded
+    // horizontal angle for culling and projection on an ultrawide screen.
+    int32 ScreenW=0,ScreenH=0;
+    GetWorld()->GetFirstPlayerController()->GetViewportSize(ScreenW,ScreenH);
+    auto ScreenAngle=[&](float Angle)
+    {
+        if (ScreenH<=0 || ScreenW*9<=ScreenH*16) return Angle;
+        const float Scale=float(ScreenW)*9.f/(float(ScreenH)*16.f);
+        return 2.f*FMath::RadiansToDegrees(FMath::Atan(Scale*FMath::Tan(FMath::DegreesToRadians(Angle*.5f))));
+    };
+    View->WriteVelocity=Quality>0 || Tennis.Options[Harbour::Preferences::Smoothing]!=0;
+    auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction,float Angle)
     {
         const double Begin=FPlatformTime::Seconds();
         const auto Performance=CloseUp ? CloseUpRig.Performance(TapeTick) : Tennis.Studio.Performance();
@@ -786,18 +797,17 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         {
             if (View->Portrait && I!=Featured && Bodies[I]->GetNumSections()) continue;
             const auto& P=M.Players[I];
-            // Test against the final lens, including a manual orbit. Keep
-            // six metres for a fully extended racket and the longest court
-            // shadow. Resume updating well before either can enter view.
-            const FVector Chest(P.Z*100.,P.X*100.,125.);
-            const bool Behind=Courtside && I!=Subject && FVector::DotProduct(Chest-Eye,Direction)<-600.;
+            const Harbour::Vec Offset{P.X-float(Eye.Y*.01),1.25f-float(Eye.Z*.01),P.Z-float(Eye.X*.01)};
+            const Harbour::Vec Axis{float(Direction.Y),float(Direction.Z),float(Direction.X)};
+            const bool Outside=I!=Subject && Harbour::CourtsideLens::Outside(Offset,Axis,Angle);
             View->DrawPlayer(Bodies[I],Heads[I],P,I==1,RacquetPaint,Skin,Fabric,KitMaterial,
-                             (Studio || CloseUp) && I==Subject ? &Performance : Paired ? &OtherEyes : nullptr,Behind,Warmup[I]);
+                             (Studio || CloseUp) && I==Subject ? &Performance : Paired ? &OtherEyes : nullptr,Outside,Warmup[I]);
         }
         if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
     };
-    // Portraits and the studio need the head location to place the camera.
-    if (!Courtside || TightReaction) DrawPlayers(FVector::ZeroVector,FVector::ZeroVector);
+    // Portraits and reactions use the head location to place the camera.
+    const bool FrameFirst=(Courtside || StudyPlayer) && !TightReaction && FinalistFrame==INDEX_NONE;
+    if (!FrameFirst) DrawPlayers(FVector::ZeroVector,FVector::ZeroVector,0.f);
     const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
     PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
     auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot,Harbour::Vec Shift)
@@ -996,7 +1006,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const float PanRate=(Tennis.History.Active() || Studio) ? 18.f : Subject==INDEX_NONE ? 4.2f : 10.f;
     FVector Eye=(DeltaSeconds>0 && !Cut && !Baseline && !Follow) ?
         FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
-    if (Courtside && !TightReaction) DrawPlayers(Eye,(Focus-Eye).GetSafeNormal());
+    if (FrameFirst) DrawPlayers(Eye,(Focus-Eye).GetSafeNormal(),ScreenAngle(Fov));
     if (!Lobby)
     {
         auto ContactBall=B;
@@ -1047,14 +1057,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     Lens->SetConstraintAspectRatio(false);
     Lens->bOverrideAspectRatioAxisConstraint=true;
     Lens->SetAspectRatioAxisConstraint(EAspectRatioAxisConstraint::AspectRatio_MaintainXFOV);
-    int32 ScreenW=0,ScreenH=0;
-    GetWorld()->GetFirstPlayerController()->GetViewportSize(ScreenW,ScreenH);
     TV->Rise=FromStand ? Harbour::SolanaLens::Rise(ScreenW,ScreenH) : 0.f;
-    if (ScreenH>0 && ScreenW*9>ScreenH*16)
-    {
-        const float Scale=float(ScreenW)*9.f/(float(ScreenH)*16.f);
-        Fov=2.f*FMath::RadiansToDegrees(FMath::Atan(Scale*FMath::Tan(FMath::DegreesToRadians(Fov*.5f))));
-    }
+    Fov=ScreenAngle(Fov);
     Lens->SetFieldOfView(Fov);
     FPostProcessSettings& FX=Lens->PostProcessSettings;
     const bool Close=Subject!=INDEX_NONE || View->Portrait;

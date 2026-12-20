@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "StrokeExpression.h"
+#include "MouthLight.h"
 
 class UProceduralMeshComponent;
 
@@ -21,6 +22,9 @@ struct FFinalistRig
         bool Read(FArchive& Source,int32 Count);
         void Sample(const Harbour::StrokeExpression& Pose);
     };
+    struct FMargin { int32 Index=INDEX_NONE; FVector Rest{}; };
+    FMargin Margin[2][Harbour::MouthLight::Columns];
+    TArray<FVector2D> Exposure;
     FPart Face,Dentition;
     int32 ToothSection=INDEX_NONE;
     TArray<FVector> Rest,Normals,Teeth,Directions;

@@ -37,19 +37,20 @@ def link(src, dest_node, slot, channel=''):
         raise RuntimeError('Unable to connect ' + slot)
 
 
-def skin_normal(node, detail, face, uv, use, act):
+def skin_normal(node, detail, face, uv, use, act, beads):
     repeat = 5.47 if face else 13.9
     tile = node(ue.MaterialExpressionTextureCoordinate, -1670, 1350, u_tiling=repeat, v_tiling=repeat)
     micro = node(ue.MaterialExpressionTextureSample, -1350, 1350, texture=grain,
                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     link(tile, micro, 'UVs')
     if face:
-        pins = rig_inputs(('Detail', 'Micro', 'Coord', 'Act', 'Raised'))
+        pins = rig_inputs(('Detail', 'Micro', 'Coord', 'Act', 'Raised', 'Beads'))
         pores = node(ue.MaterialExpressionCustom, -653, 1540, description='Pores and expression folds',
                      inputs=pins, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('FaceNormal'))
         link(uv, pores, 'Coord')
         link(act, pores, 'Act')
         link(act, pores, 'Raised', 'A')
+        link(beads, pores, 'Beads')
     else:
         pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Fine arm and leg texture',
                      inputs=rig_inputs(('Detail', 'Micro')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
@@ -82,15 +83,17 @@ def make_dental():
     relief = put(ue.MaterialExpressionTextureSample, -760, 320, texture=normal,
                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     opening = put(ue.MaterialExpressionScalarParameter, -1130, -35, parameter_name='Opening', default_value=.13)
+    exposure = put(ue.MaterialExpressionTextureCoordinate, -1130, 130, coordinate_index=1)
     light = put(ue.MaterialExpressionCustom, -633, -278, description='Reflected light inside the mouth',
-                inputs=rig_inputs(('Pigment', 'Gap')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
-                code='return Pigment.rgb*float3(.983,1.024,1.189)*(.043+.292*saturate(Gap));')
+                inputs=rig_inputs(('Pigment', 'Gap', 'Exposure')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
+                code=programme('Enamel'))
+    link(exposure, light, 'Exposure')
     link(pigment, light, 'Pigment')
     link(opening, light, 'Gap')
     prop = ue.MaterialProperty
     for source, port in ((light, prop.MP_BASE_COLOR), (relief, prop.MP_NORMAL),
-                         (put(ue.MaterialExpressionConstant, -306, 181, r=.44), prop.MP_ROUGHNESS),
-                         (put(ue.MaterialExpressionConstant, -306, 75, r=.064), prop.MP_SPECULAR)):
+                         (put(ue.MaterialExpressionConstant, -306, 181, r=.362), prop.MP_ROUGHNESS),
+                         (put(ue.MaterialExpressionConstant, -306, 75, r=.078), prop.MP_SPECULAR)):
         if not edit.connect_material_property(source, '', port):
             raise RuntimeError('Missing dental channel')
     if not assets.save_loaded_asset(mat, False):
@@ -168,7 +171,7 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
     product = node(ue.MaterialExpressionMultiply, -370, -160)
     edit.connect_material_expressions(base, '', product, 'A')
     edit.connect_material_expressions(tint, '', product, 'B')
-    act = None
+    act = beads = None
     uv = node(ue.MaterialExpressionTextureCoordinate,-840,-1440)
     load = node(ue.MaterialExpressionScalarParameter,-840,-1060,
                 parameter_name='Exertion',default_value=.18)
@@ -180,8 +183,13 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
         visibility = node(ue.MaterialExpressionTextureCoordinate, -1270, -1680, coordinate_index=1)
         act = node(ue.MaterialExpressionVectorParameter, -1230, 1850, parameter_name='Expression',
                    default_value=ue.LinearColor(0., 0., 0., 0.))
+        beads = node(ue.MaterialExpressionCustom, -1190, -2280, description='Moisture on the skin',
+                     inputs=rig_inputs(('Coord', 'Effort')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
+                     code=programme('Sweat'))
+        link(uv, beads, 'Coord')
+        link(load, beads, 'Effort')
         ports = []
-        for label in ('Complexion','Dye','Weights','Coord','Roots','Effort','Visibility','Micro','Glance'):
+        for label in ('Complexion','Dye','Weights','Coord','Roots','Effort','Visibility','Micro','Glance','Beads'):
             pin = ue.CustomInput()
             pin.set_editor_property('input_name',label)
             ports.append(pin)
@@ -189,7 +197,7 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
                      description='Complexion, follicle density, perspiration',
                      inputs=ports, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('Complexion'))
         for target, src in (('Complexion',product),('Dye',fibers),('Weights',mask),('Coord',uv),
-                            ('Roots',mask),('Effort',load),('Visibility',visibility),('Glance',edge)):
+                            ('Roots',mask),('Effort',load),('Visibility',visibility),('Glance',edge),('Beads',beads)):
             channel='A' if target=='Roots' else ''
             if not edit.connect_material_expressions(src, channel, glaze, target):
                 raise RuntimeError('Missing ' + target)
@@ -223,7 +231,7 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
     assign(node(ue.MaterialExpressionConstant, -340, 100, r=.373), prop.MP_SPECULAR)
     if normal:
         detail = layer(normal, '_N', sampler.SAMPLERTYPE_NORMAL, 240)
-        assign(skin_normal(node, detail, bool(donor), uv, glaze, act), prop.MP_NORMAL)
+        assign(skin_normal(node, detail, bool(donor), uv, glaze, act, beads), prop.MP_NORMAL)
     if cavity:
         occ = layer(cavity, '_AO', sampler.SAMPLERTYPE_MASKS, 740)
         channel = node(ue.MaterialExpressionComponentMask, -560, 740, r=True, g=False, b=False, a=False)

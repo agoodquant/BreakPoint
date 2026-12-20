@@ -34,4 +34,13 @@ float eye=smoothstep(-.013,.004,t)*(1.-smoothstep(.009,.053,t));
 float a=(uv.y-.384-.29*t-.0015*sin(108.*t))/.0036;
 float b=(uv.y-.395-.56*t+.0009*sin(126.*t))/.0029;
 bump.y-=(.074+.241*Act.y)*eye*(a*exp(-a*a)+.61*b*exp(-b*b))*tiny;
+// Fine radial creases interrupt the sheen on a stretched lower lip.
+// Resolve them only on the close lens to avoid shimmer on the baseline.
+float seal=1.-smoothstep(.057,.081,uv.x);
+float wetLip=seal*smoothstep(.548,.563,uv.y)*(1.-smoothstep(.612,.625,uv.y));
+float s=Coord.x+.92*(Coord.x-.5)*(Coord.y-.585)+.0006*sin(99.*Coord.y);
+float groove=sin(s*1324.+2.14*sin(315.*s))+.44*sin(2183.*s+.58*sin(85.*s));
+bump.x+=groove*wetLip*(.043-.018*saturate(Act.z))*tiny;
+// The same field controls normal deflection and surface roughness.
+bump+=.483*Beads.xy;
 return normalize(float3(bump,max(.34,Detail.z)));

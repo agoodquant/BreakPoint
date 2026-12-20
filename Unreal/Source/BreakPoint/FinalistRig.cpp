@@ -65,6 +65,26 @@ bool FFinalistRig::Bind(UProceduralMeshComponent* Head,int32 Skin,int32 TeethInd
     Source.Seek(Source.Tell()+2LL*N);
     if (!Face.Read(Source,N) || !Dentition.Read(Source,Mouth.Num()) ||
         Source.IsError() || Source.Tell()!=Source.TotalSize()) return false;
+    // Bind the margins by UV so neither the bake order nor a repack
+    // of the fitted player changes which skin drives the mouth light.
+    for (int32 I=0;I<Harbour::MouthLight::Columns;++I)
+    for (int32 Side=0;Side<2;++Side)
+    {
+        const FVector2D Target(Harbour::MouthLight::U(I),Harbour::MouthLight::V(I,Side==0));
+        double Best=.012*.012;
+        auto& Lip=Margin[Side][I];
+        for (int32 J=0;J<Vertices.Num();++J)
+        {
+            const double Error=(Vertices[J].UV0-Target).SizeSquared();
+            if (Error<Best)
+            {
+                Best=Error;
+                Lip={J,Vertices[J].Position};
+            }
+        }
+        if (Lip.Index==INDEX_NONE) return false;
+    }
+    Exposure.SetNumUninitialized(Mouth.Num());
     for (int32 I=0;I<N;++I)
         Vertices[I].UV1=FVector2D(Visibility[2*I]/255.,Visibility[2*I+1]/255.);
     ToothSection=TeethIndex;
@@ -82,12 +102,27 @@ void FFinalistRig::Update(UProceduralMeshComponent* Head,const Harbour::StrokeEx
 {
     Face.Sample(Pose);
     Dentition.Sample(Pose);
+    Harbour::MouthLight Rim;
+    const auto ToPoint=[](FVector V)
+    {
+        return Harbour::MouthLight::Point{float(V.X),float(V.Y),float(V.Z)};
+    };
+    for (int32 I=0;I<Harbour::MouthLight::Columns;++I)
+    {
+        const auto Posed=[&](const FMargin& Lip)
+        {
+            return ToPoint(Lip.Rest+FVector(Face.Shift[Lip.Index]));
+        };
+        Rim.Top[I]=Posed(Margin[0][I]);
+        Rim.Bottom[I]=Posed(Margin[1][I]);
+    }
     for (int32 I=0;I<Teeth.Num();++I)
     {
         Teeth[I]=Rest[I]+FVector(Dentition.Shift[I]);
+        Exposure[I]=FVector2D(Rim.Exposure(ToPoint(Teeth[I])),0.);
         Directions[I]=(Normals[I]+FVector(Dentition.Slope[I])).GetSafeNormal();
     }
-    Head->UpdateMeshSection(ToothSection,Teeth,Directions,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
+    Head->UpdateMeshSection(ToothSection,Teeth,Directions,{},Exposure,{},{},{},{});
     if (auto* Dental=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(ToothSection)))
     {
         using Key=Harbour::FaceAction;

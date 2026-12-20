@@ -46,6 +46,13 @@ float b=length((light-float2(.102,.036))*float2(.752,1.));
 float spark=(1.-smoothstep(.012,.059+.29*size,l))+.31*(1.-smoothstep(.005,.043+.2*size,b));
 float sky=.0095*smoothstep(-.017,.13,light.y)*(1.-smoothstep(.14,.194,light.y));
 float tear=.062*(1.-smoothstep(.0,.043+.23*size,abs(lower-.064)))*smoothstep(.24,.6,abs(light.x));
+// A second, much dimmer reflection rides on the lower meniscus.
+// It recedes at the corners, follows the real lid and survives a side gaze.
+float film=(1.-smoothstep(.023,.062+.275*size,abs(lower-.069)))*bevel;
+float strip=1.-smoothstep(.041,.152+size,abs(light.x-.176));
 float wet=(.023*pow(1.-saturate(dot(N,V)),2.)+sky)*lash*bevel;
+wet+=film*(.018+.123*strip)*smoothstep(.054,.17,upper);
+float glint=smoothstep(.156,.37,off)*(1.-smoothstep(.43,.682,off));
+wet+=glint*.065*(1.-smoothstep(.047,.147,abs(upper-.17)))*bevel;
 spark*=smoothstep(.015,.149,upper)*smoothstep(.01,.082,lower);
 return body+wet+float3(.769,.834,.904)*(tear+spark*coverage*(.60+.412*detail)*smoothstep(.68,.92,dot(N,H)));

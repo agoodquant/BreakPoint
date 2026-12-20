@@ -45,15 +45,24 @@ struct BodyMesh
     std::vector<MuscleShape> Shapes;
     struct Edge {int From,To;};
     std::vector<Edge> Cuff[2];
+    std::vector<int> Wrist[2];
 
     void BindMuscles()
     {
         Shapes.clear();
         Shapes.reserve(Vertices.size()/3);
+        for (auto& wrist:Wrist) wrist.clear();
         for (int index=0;index<int(Vertices.size());++index)
         {
             MuscleShape shape;
-            if (shape.Bind(index,Vertices[index])) Shapes.push_back(shape);
+            const auto& v=Vertices[index];
+            if (shape.Bind(index,v)) Shapes.push_back(shape);
+            // The forearm straddles two bind segments. Keep both sides of
+            // the blend and stop at the palm before the fingers articulate.
+            const int j=int(v.Segment);
+            if (((j==10 || j==13) && v.Weight>0 && v.PositionB.y<-.39f) ||
+                ((j==11 || j==14) && v.PositionA.y> -1.034f))
+                Wrist[j>=13].push_back(index);
         }
         // Cache just the edges which can meet the moving cuff. The
         // far mesh can have two entire rings on either side of the

@@ -1,6 +1,7 @@
 #pragma once
 #include "CourtBody.h"
 #include "ShoeRoll.h"
+#include "WristFit.h"
 #include <array>
 
 namespace Harbour
@@ -14,6 +15,7 @@ struct CourtWear
         Vec Point,Normal,Tint;
         float U,V;
         int Joint;
+        int Stitch=-1;
     };
     std::vector<Vertex> Vertices;
     std::vector<int32_t> Indices;
@@ -201,15 +203,20 @@ struct CourtWear
     }
     void Wrist()
     {
-        Panel(36,12,[&](float u,float t,int i,int j)
+        constexpr int rows=WristFit::Rows;
+        Panel(WristFit::Around,rows,[&](float u,float t,int i,int j)
         {
             float r=.041f+.004f*t+.0009f*(i%2);
-            if (!j || j==12) r-=.011f;
-            if (j==1 || j==11) r+=.0007f;
+            if (!j || j==rows) r-=.011f;
+            if (j==1 || j==rows-1) r+=.0007f;
             float angle=2*Pi*u;
-            float height=.008f+.070f*t;
-            Vec color=j==1 || j==11 ? Mark : j==7 || j==8 ? Accent : Foam;
-            return Make({std::sin(angle)*r,height,std::cos(angle)*r*.91f},color,1.6f*u,t*.56f);
+            float height=WristFit::Height(j);
+            Vec color=j==1 || j==rows-1 ? Mark : j==7 || j==8 ? Accent : Foam;
+            const float shade=j==0 || j==rows ? .37f : .81f+.046f*(i%2);
+            color=color*shade;
+            auto vertex=Make({std::sin(angle)*r,height,std::cos(angle)*r*.91f},color,1.6f*u,t*.56f);
+            vertex.Stitch=WristFit::Stitch(i,j);
+            return vertex;
         });
     }
 
@@ -244,7 +251,9 @@ struct CourtWear
     // The sock passes through the shoe opening. Blend the axis over a few
     // centimetres above it and rotate each ring intact instead of collapsing
     // the circumference between two independently rotating attachment frames.
-    static void Mount(const Vertex& v,const std::array<Attachment,15>& set,Vec& point,Vec& normal)
+    static void Mount(const Vertex& v,const std::array<Attachment,15>& set,
+                      Vec& point,Vec& normal,
+                      const WristFit* wrists=nullptr)
     {
         const auto& base=set[v.Joint];
         Frame r=base.Rotation;
@@ -257,7 +266,8 @@ struct CourtWear
         }
         point=v.Point;
         normal=v.Normal;
-        base.Roll.Flex(point,normal);
+        if (v.Stitch>=0 && wrists) wrists->Bands[v.Joint==14].Sample(v.Stitch,point,normal);
+        else base.Roll.Flex(point,normal);
         point=base.Origin+r.Apply(point);
         normal=r.Apply(normal);
     }

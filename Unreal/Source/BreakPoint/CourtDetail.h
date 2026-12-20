@@ -26,7 +26,11 @@ inline void AtCourtDistance(const CourtWear& full,CourtWear& low,float density=1
 {
     DistanceMesh::Reduce(full,low,[density](const CourtWear::Vertex& v,Vec& p)
     {
-        p=v.Point*(density*(v.Joint==6 || v.Joint==9 ? 74.f : 62.f));
+        // Do not merge the folded inner hem with the outer knit.
+        // The elastic changes shape with the grip. A cluster spanning
+        // both layers can draw a triangle through the moving wrist.
+        if (v.Stitch>=0) p={float(v.Stitch),0,0};
+        else p=v.Point*(density*(v.Joint==6 || v.Joint==9 ? 74.f : 62.f));
         return v.Joint;
     });
 }

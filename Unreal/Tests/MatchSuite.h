@@ -271,6 +271,12 @@ void CheckBody(const Rig& rig)
     Check(tracked.Vertices.size()>small.Vertices.size() && tracked.Vertices.size()<kit.Vertices.size()*.73f,
           "preserve the tread at tracking distance");
     Check(small.Vertices.size()<kit.Vertices.size()*.62f,"fewer footwear vertices at distance");
+    for (const auto* detail:{&kit,&tracked,&small})
+    {
+        int stitches=0;
+        for (const auto& v:detail->Vertices) stitches+=int(v.Stitch>=0);
+        Check(stitches==2*WristFit::Around*(WristFit::Rows+1),"preserve both edges of the elastic");
+    }
     for (int i:kit.Indices) Check(i>=0 && i<int(kit.Vertices.size()),"trainer mesh indices");
     for (const auto& v:kit.Vertices)
         Check(v.Normal.Dot(v.Normal)>.92f && v.Point.Length()<.29f,"trainer size and normals");

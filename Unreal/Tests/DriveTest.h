@@ -342,12 +342,16 @@ void CheckDriveRelease(const Rig& rig)
 
 // Each LOD indexes its own sparse targets. No part of the grip can move
 // relative to the handle and no surface can fold back onto its underside.
+#include "WristFitTest.h"
+
 void CheckMuscleFit(const BodyMesh& mesh,const BodyPose& body,const MuscleLoad& load)
 {
+    std::vector<Vec> points(mesh.Vertices.size());
     size_t next=0;
     float peak=0;
     mesh.Skin(body,load,[&](int i,Vec point,Vec normal)
     {
+        points[i]=point;
         Vec source,original;
         mesh.Vertices[i].Sample(body,source,original);
         const float distance=(point-source).Length();
@@ -361,5 +365,6 @@ void CheckMuscleFit(const BodyMesh& mesh,const BodyPose& body,const MuscleLoad& 
         }
         else Check(distance<.000001f,"unbound joints retain their solved positions");
     });
+    CheckWristFit(mesh,body,points);
     Check(next==mesh.Shapes.size() && peak>.001f,"body detail binds and moves with the athlete");
 }

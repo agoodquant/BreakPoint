@@ -249,12 +249,18 @@ void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInter
         }
         Buffer.Faces.Append(Wear.Indices.data(),int32(Wear.Indices.size()));
     }
+    Harbour::WristFit Wrists;
+    Wrists.Measure(Body,Binding.Mesh(),[&](int I)
+    {
+        const auto& V=Binding.Geometry.Points[I];
+        return Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
+    });
     auto Attachments=Harbour::CourtWear::Fit(Pose,Body);
     for (int32 I=0;I<Buffer.Points.Num();++I)
     {
         const auto& V=Wear.Vertices[I];
         Vec Point,Normal;
-        Harbour::CourtWear::Mount(V,Attachments,Point,Normal);
+        Harbour::CourtWear::Mount(V,Attachments,Point,Normal,&Wrists);
         Buffer.Points[I]=Court(Point)*100;
         Buffer.Normals[I]=Court(Normal);
     }
@@ -304,12 +310,12 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
     // Seat the fingertips using the same fitted hand at every camera
     // distance. The wristband follows the corrected joint below.
     Binding.Skin.SettleFingertips(Pose,P,Body);
-    FitAccessories(Model,Material,Pose,Body,Away,Initial);
     Source.Skin(Body,Binding.Tension,[&](int I,Vec Pos,Vec N)
     {
         Buffer.Points[I]=Court(Pos)*100;
         Buffer.Normals[I]=Court(N).GetSafeNormal();
     });
+    FitAccessories(Model,Material,Pose,Body,Away,Initial);
     if (ClosePlayer==int32(Away) || Paired)
     {
         const auto Read=[&](int I,bool Normal=false)

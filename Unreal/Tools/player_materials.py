@@ -108,6 +108,7 @@ def make_dental():
     comp = ue.TextureCompressionSettings
     base = performer_map('Enamel', 'Teeth/Textures/T_Teeth_BaseColor', comp.TC_DEFAULT, True)
     normal = performer_map('ToothDetail', 'Teeth/Textures/T_Teeth_Normal', comp.TC_NORMALMAP, False)
+    masks = performer_map('ToothRegions', 'Teeth/Textures/T_Teeth_Masks_002', comp.TC_DEFAULT, False, 512)
     path = dest + '/M_Dental'
     if assets.does_asset_exist(path):
         mat = assets.load_asset(path)
@@ -125,18 +126,29 @@ def make_dental():
                   sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
     relief = put(ue.MaterialExpressionTextureSample, -760, 320, texture=normal,
                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    regions = put(ue.MaterialExpressionTextureSample, -1140, 284, texture=masks,
+                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     opening = put(ue.MaterialExpressionScalarParameter, -1130, -35, parameter_name='Opening', default_value=.13)
     exposure = put(ue.MaterialExpressionTextureCoordinate, -1130, 130, coordinate_index=1)
     light = put(ue.MaterialExpressionCustom, -633, -278, description='Reflected light inside the mouth',
-                inputs=rig_inputs(('Pigment', 'Gap', 'Exposure')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
+                inputs=rig_inputs(('Pigment', 'Gap', 'Exposure', 'AnatomyMask')),
+                output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4,
                 code=programme('Enamel'))
     link(exposure, light, 'Exposure')
     link(pigment, light, 'Pigment')
     link(opening, light, 'Gap')
+    link(regions, light, 'AnatomyMask')
+    color = put(ue.MaterialExpressionComponentMask, -400, -265, r=True, g=True, b=True, a=False)
+    wet = put(ue.MaterialExpressionComponentMask, -602, 30, r=False, g=False, b=False, a=True)
+    link(light, color, 'Input')
+    link(light, wet, 'Input')
+    finish = put(ue.MaterialExpressionLinearInterpolate, -298, -35, const_a=.528, const_b=.277)
+    gloss = put(ue.MaterialExpressionMultiply, -298, 183, const_b=.159)
+    link(wet, finish, 'Alpha')
+    link(wet, gloss, 'A')
     prop = ue.MaterialProperty
-    for source, port in ((light, prop.MP_BASE_COLOR), (relief, prop.MP_NORMAL),
-                         (put(ue.MaterialExpressionConstant, -306, 181, r=.362), prop.MP_ROUGHNESS),
-                         (put(ue.MaterialExpressionConstant, -306, 75, r=.078), prop.MP_SPECULAR)):
+    for source, port in ((color, prop.MP_BASE_COLOR), (relief, prop.MP_NORMAL),
+                         (finish, prop.MP_ROUGHNESS), (gloss, prop.MP_SPECULAR)):
         if not edit.connect_material_property(source, '', port):
             raise RuntimeError('Missing dental channel')
     if not assets.save_loaded_asset(mat, False):

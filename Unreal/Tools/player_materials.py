@@ -268,7 +268,16 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., 
         edit.connect_material_expressions(warmth, '', transmit, 'B')
         assign(transmit, prop.MP_SUBSURFACE_COLOR)
         assign(node(ue.MaterialExpressionConstant,-300,-330,r=.665),prop.MP_OPACITY)
-    assign(node(ue.MaterialExpressionConstant, -340, 100, r=.373), prop.MP_SPECULAR)
+    if donor:
+        # Keep ambient specular from filling deep folds and the contact
+        # between jaw and shoulder with a bright contour.
+        spec = node(ue.MaterialExpressionCustom, -354, 240, description='Sheltered skin',
+                    inputs=rig_inputs(('Visible',)), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT1,
+                    code='return .372*(1.-.818*saturate(.73*Visible.x+1.04*Visible.y));')
+        link(visibility, spec, 'Visible')
+    else:
+        spec = node(ue.MaterialExpressionConstant, -340, 100, r=.373)
+    assign(spec, prop.MP_SPECULAR)
     if normal:
         detail = layer(normal, '_N', sampler.SAMPLERTYPE_NORMAL, 240)
         assign(skin_normal(node, detail, bool(donor), uv, glaze, act, beads, motion), prop.MP_NORMAL)
@@ -379,10 +388,28 @@ def make_eyes():
                   texture=performer_map('Sclera', 'Eye/Textures/T_EyeSclera_D', comp.TC_DEFAULT, True),
                   sampler_type=sampler.SAMPLERTYPE_COLOR)
     pin(atlas, sclera, 'UVs')
-    pupil = node(ue.MaterialExpressionCustom, -1820, 1430, description='Radial iris projection',
+    axis = node(ue.MaterialExpressionVectorParameter, -3130, 1080, parameter_name='IrisAxis',
+                default_value=ue.LinearColor(1., 0., 0., 0.))
+    refracted = node(ue.MaterialExpressionCustom, -3420, 1590, description='Wet surface',
+                     inputs=rig_inputs(('EyeNormal', 'Observer')),
+                     output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
+                     code='return refract(-normalize(Observer),normalize(EyeNormal),.7485);')
+    pin(normal, refracted, 'EyeNormal')
+    pin(view, refracted, 'Observer')
+    local = node(ue.MaterialExpressionTransform, -3070, 1470,
+                 transform_source_type=ue.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+                 transform_type=ue.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    pin(refracted, local, 'Input')
+    bed = node(ue.MaterialExpressionCustom, -2580, 1390, description='Recessed iris',
+               inputs=rig_inputs(('Coord', 'Axis', 'Ray')),
+               output_type=ue.CustomMaterialOutputType.CMOT_FLOAT2, code=programme('IrisDepth'))
+    pin(uv, bed, 'Coord')
+    pin(axis, bed, 'Axis')
+    pin(local, bed, 'Ray')
+    pupil = node(ue.MaterialExpressionCustom, -2060, 1430, description='Radial iris projection',
                  inputs=rig_inputs(('Eye',)), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT2,
                  code='return clamp(.5+(Eye-.5)*1.92,.005,.995);')
-    pin(uv, pupil, 'Eye')
+    pin(bed, pupil, 'Eye')
     radial = node(ue.MaterialExpressionTextureSample, -1480, 1310,
                   texture=performer_map('IrisRings', 'Eye/Textures/Iris/T_Iris_A_M', comp.TC_MASKS, False),
                   sampler_type=sampler.SAMPLERTYPE_MASKS)
@@ -390,7 +417,7 @@ def make_eyes():
     pin(sclera, iris, 'Sclera')
     pin(radial, iris, 'IrisMap')
     pin(node(ue.MaterialExpressionVertexColor, -1420, 1740), iris, 'Rim')
-    pin(uv, iris, 'EyeUV')
+    pin(bed, iris, 'EyeUV')
     pin(tone, iris, 'Pigment')
     pin(radius, iris, 'Aperture')
     pin(normal, iris, 'NormalWS')

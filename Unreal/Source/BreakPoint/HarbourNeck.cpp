@@ -63,7 +63,7 @@ FHarbourNeck::FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32
 
 void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<FVector>& Points,
                            TArray<FVector>& Normals,const FQuat& Torso,const FVector& Anchor,
-                           const Harbour::StrokeExpression& Expression)
+                           const Harbour::StrokeExpression& Expression,const FHarbourFaceLight* Light)
 {
     using Key=Harbour::FaceAction;
     const double Left=Expression[Key::BraceL],Right=Expression[Key::BraceR];
@@ -85,11 +85,11 @@ void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<F
         // a crew neck with a 34 mm drop at the front.
         const FVector Local=Torso.UnrotateVector(P-Anchor);
         const double Clearance=Local.Z+FMath::Clamp(Local.X*.556,-.36,3.4);
-        const double Collar=1.-FMath::SmoothStep(.32,3.76,Clearance);
-        const double UnderChin=FMath::SmoothStep(-2.42,4.01,P.X)*
-            (1.-FMath::SmoothStep(9.63,14.88,-P.Z));
+        const double Collar=1.-FMath::SmoothStep(.22,3.29,Clearance);
+        const double UnderChin=FMath::SmoothStep(-2.97,3.72,P.X)*
+            (1.-FMath::SmoothStep(10.25,17.18,-P.Z));
         const double Occlusion=FMath::SmoothStep(.0,.11,S.Blend)*
-            (.523*Collar+.273*UnderChin)+S.Gain*S.Recess*(.144+.249*Pull);
+            (.68*Collar+.463*UnderChin)+S.Gain*S.Recess*(.166+.263*Pull);
         Shade[I]=S.Visibility;
         Shade[I].Y+=(1.-Shade[I].Y)*FMath::Min(1.,Occlusion);
     }
@@ -113,6 +113,7 @@ void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<F
         auto& N=Normals[I];
         const double Valid=FMath::SmoothStep(.01,.68,FVector::DotProduct(Area,N));
         N=FMath::Lerp(N,Area,.46*S.Gain*Valid).GetSafeNormal();
+        if (Light) Light->Shade(Shade[I],Points[I],N);
         auto& U=Tangents[I].TangentX;
         U=(U-N*FVector::DotProduct(N,U)).GetSafeNormal();
     }

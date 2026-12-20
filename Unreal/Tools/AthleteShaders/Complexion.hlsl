@@ -74,8 +74,11 @@ float throat=smoothstep(.621,.75,uv.y);
 skin*=1.+lerp(.059,.018,throat)*Micro.y+.041*noise;
 // A fine scattering rim catches the light on the hair of the cheek
 // and ear. Suppress it under the visor, in deep folds and in the beard.
-float peach=saturate(Glance)*ambient*(1.-saturate(shade+lips+.79*nose));
-skin+=float3(.019,.014,.011)*peach*(1.+.22*noise);
+float fuzzLight=saturate(Glance)*ambient*ambient*(1.-saturate(shade+lips+.79*nose));
+// Keep the ear translucent. The lower jaw sees a much smaller patch
+// of bright sky, especially above the collar or a raised sleeve.
+float edgeLight=lerp(1.,.24,smoothstep(.434,.598,uv.y)*(1.-smoothstep(.187,.27,uv.x)));
+skin+=float3(.014,.0087,.0061)*fuzzLight*edgeLight*(1.+.22*noise);
 float zone=max(max(.916*cheek,forehead),nose);
 float moisture=saturate(.224+Effort)*(.218+.782*zone);
 // Broken specular film. The colour stays attached to the face while
@@ -83,7 +86,7 @@ float moisture=saturate(.224+Effort)*(.218+.782*zone);
 float bead=smoothstep(.148,.45,fleck+noise*.38)*detail*moisture;
 float rough=.51-.065*zone-.124*lips-.075*moisture+.056*fleck+.046*noise-.094*bead;
 rough+=.023*forehead;
-rough+=.121*cavity+.081*seal;
+rough+=.143*cavity+.066*shadeAO+.081*seal+.086*Motion.z;
 skin*=1.-.354*lidShadow*saturate(.0035/span);
 skin*=1.+float3(.11,-.088,-.049)*tear*saturate(.0025/span);
 rough=lerp(rough,.218,tear*saturate(.0032/span));

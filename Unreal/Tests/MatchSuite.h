@@ -7,6 +7,7 @@
 #include "../Source/BreakPoint/PlayerFocus.h"
 #include "../Source/BreakPoint/NeckExtension.h"
 #include "../Source/BreakPoint/MouthLight.h"
+#include "../Source/BreakPoint/FaceLight.h"
 #include "../Source/BreakPoint/PlayerLayers.h"
 #include "../Source/BreakPoint/CourtDetail.h"
 #include "../Source/BreakPoint/PlayerRecords.h"

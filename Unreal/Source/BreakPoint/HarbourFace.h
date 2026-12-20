@@ -7,6 +7,7 @@
 class UProceduralMeshComponent;
 class UMaterialInterface;
 class FHarbourNeck;
+struct FHarbourFaceLight;
 
 struct FHarbourExpression
 {
@@ -49,9 +50,12 @@ struct FHarbourExpression
         int32 Section=INDEX_NONE;
         TArray<int32> Indices;
         TArray<FVector> Points,Directions;
-        void Bind(UProceduralMeshComponent* Head,int32 Source,TConstArrayView<float> Weights,bool RotateNormals);
+        TArray<FVector2D> Visibility,Shade;
+        void Bind(UProceduralMeshComponent* Head,int32 Source,TConstArrayView<float> Weights,bool RotateNormals,
+                  bool MovingLight=false);
         void Gather(TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals);
-        void Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals);
+        void Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals,
+                    const FHarbourFaceLight* Light=nullptr);
     };
     FSkinPatch Collar,Features;
     TSharedPtr<FHarbourNeck> Neckline;

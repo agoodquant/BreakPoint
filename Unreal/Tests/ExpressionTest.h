@@ -22,9 +22,52 @@ void CheckLipLight()
     Check(sample(0)==closed && sample(.57f)==drive,"mouth light restores after a seek");
 }
 
+void CheckShoulderLight()
+{
+    Pose body{};
+    body.joint[1]={0,-.49f,-.054f};
+    for (int i:{10,13})
+    {
+        const float side=i==10 ? -1.f : 1.f;
+        body.joint[i]={side*.197f,-.224f,0};
+        body.joint[i+1]={side*.304f,-.48f,0};
+        body.joint[i+2]={side*.257f,-.66f,.2f};
+    }
+    auto cheek=[](const Pose& pose,float side)
+    {
+        return FaceLight(pose).Cover({side*.057f,-.062f,.06f},{side*.60f,-.80f,0});
+    };
+    const float rest=cheek(body,1);
+    Check(rest==cheek(body,-1),"even cover on both sides at rest");
+    body.joint[13]={.145f,-.12f,.046f};
+    body.joint[14]={.24f,-.087f,.281f};
+    body.joint[15]={.096f,-.063f,.511f};
+    const float turned=cheek(body,1);
+    // The chest and the sky already give partial shade at rest. Test
+    // the remaining light, including preservation of the far cheek.
+    const float remaining=(1.f-turned)/(1.f-rest);
+    Check(remaining>.38f && remaining<.66f && std::abs(cheek(body,-1)-rest)<.01f,
+          "the near shoulder darkens the near jaw");
+    const auto front=[](const Pose& pose)
+    {
+        return FaceLight(pose).Cover({0,-.063f,.10f},{0,0,1});
+    };
+    const float open=front(body);
+    body.joint[14]={.091f,-.093f,.204f};
+    body.joint[15]={-.146f,-.037f,.177f};
+    Check(front(body)>open+.12f,"wrist crossing in front of the chin");
+    Check(FaceLight(body).Cover({0,.038f,.10f},{0,-1,0})==0,"no false shadow on the scalp");
+    const float frame=front(body);
+    const auto turn=Frame::Torso(1.98f);
+    for (auto& joint:body.joint) joint=turn.Apply(joint)+Vec{.24f,1.68f,-.72f};
+    body.bone[1]=body.bone[3]=turn;
+    Check(std::abs(front(body)-frame)<.00001f,"shadow follows an end change");
+}
+
 void CheckExpressions(const Rig& rig)
 {
     CheckLipLight();
+    CheckShoulderLight();
     using A=FaceAction;
     float opening[2]{};
     int samples=0;

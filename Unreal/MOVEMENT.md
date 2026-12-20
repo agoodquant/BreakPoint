@@ -29,6 +29,28 @@ moving across the baseline to chasing forward. Press **F7** during
 the rally to play the next point. You control the approach. Start the
 turn early enough to slow down before the ball reaches your hip.
 
+## Watch the release
+
+On the opening Solana point, press **R** during the replay. Drag the
+timeline to Rios's return, the second white mark. Press **G** to loop
+that stroke, **Q** to frame Rios and **F5** to clear the picture.
+Scroll up five clicks for a closer look at his eyes and mouth. You
+can also tap **+** to zoom in. **Home** restores the original framing.
+Press **N** for contact. Hold **Shift** and step back three times with
+the left arrow. The mouth closes as the leading shoulder comes across.
+Advance six steps and watch the jaw drop and the far shoulder catch
+the arm. **W** and **S** change hitters. Watch Vale's one-handed backhand next.
+**G** takes you back to the same moment in the point.
+
+You can also choose either player in the lineup, press **F4**, then
+**Q**. Compare a full drive with a drop shot. On the drop shot the forearm
+stays looser and the jaw opens less. **Q** pulls back so
+you can see what the rest of the body is doing.
+
+The ball draws the eyes ahead of the head. At contact the gaze holds
+briefly while the shoulders turn under the chin. Watch the upper lids
+lower on a low return. On a toss they follow the eyes up instead.
+
 ## Watching the whole movement
 
 In a match, tap **B** once at the line to bounce the ball. Hold **H**

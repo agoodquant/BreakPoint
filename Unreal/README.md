@@ -111,6 +111,12 @@ In the introductions, Vale checks the ball before looking across the
 net. Rios rolls the grip and settles onto his forefeet. Press **Enter**
 to skip straight to the first serve.
 
+On selected long points, the first replay follows the hitter who set up
+the finish. The next angle shows the winner. To see a different stroke,
+press **R** for replay, then **Q** or click **Close-up**. Press **N** to
+advance to the next hit. **Q** pulls back to courtside. During live play
+**Q** still selects the tracking camera.
+
 Watch the wide shots. The outside shoe skids into the stop, bears
 weight as the hips reverse, then rolls free for the first recovery
 step. Vale can drive a high backhand and slice under a skid. Rios
@@ -205,6 +211,13 @@ choices and **Esc** discards the draft.
 
 Press **F4** in setup or on a roster card to watch the selected player.
 Choose a stroke with **W/S** or the two arrows beside the shot name.
+For a single player, press **Q** or click **Close-up**. Vale and Rios
+have individually fitted facial movements, with separate timing for the
+jaw, lips and cheeks. Look for the chest lifting during preparation, the
+grip closing at impact and the shoulders settling on the follow-through.
+Use **F5** to clear the panels and **N** to hold contact.
+Scroll up five clicks to frame the eyes and mouth. The **+** and **−**
+keys zoom in and out. **Home** restores the original angle and zoom.
 Press **B** to compare a pair of shots by the same player. Start with the
 flat forehand and topspin. **Tab** compares the two players in your lineup
 on the same stroke. Press the active comparison key again for one player.
@@ -228,6 +241,7 @@ extends one arm. Dossou rotates through the ball with both hands.
 
 | Control | Stroke viewer |
 | --- | --- |
+| **Q** | Frame the player or pull back to the full stroke |
 | **B** | Compare two shots by one player |
 | **Tab** | Compare the same stroke by both players |
 | **N** | Pause at impact |
@@ -307,6 +321,12 @@ A full player bake prepares the roster, clothing, body meshes, hair and
 grandstand. `-PairOnly` is for rapid character iteration and skips assets
 required for a release. Inputs stay local to this PC.
 
+The player workshop samples facial controls from the installed MetaHuman
+DNA using the editor's RigLogic module. Blender fits the resulting
+actions to each finalist. Keep the source DNA, intermediate action files,
+meshes, textures and portraits local. The Windows package includes the
+fitted runtime data for Vale and Rios in the cooked game.
+
 The portrait pass renders all twelve players offscreen. Repeat it after
 changing a face or outfit. The Windows packager runs the pass if the
 roster image is missing.
@@ -325,6 +345,7 @@ $game = ".\Saved\WindowsRelease\Shipping\Windows"
 .\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Practice -Bootstrap
 .\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Tour -Bootstrap
 .\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Solana -Bootstrap
+.\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Finalists -Bootstrap
 ```
 
 If disk space is tight, add `-StageOnly` and use
@@ -418,6 +439,14 @@ directory. The test runs have their own profiles.
   `-Quality Performance` to match a player's graphics settings.
   `-FrameCap 15` can spread the rendering load over a longer time
   without changing the speed of the finished recording.
+  For the Solana point, use `-First 1 -Last 1 -ReplayOnly` to start
+  after the last shot and capture the broadcast replay. To record a
+  single stroke from this point, use `-First 1 -Last 1 -StrokeCloseUp 2`
+  for Rios's return, or use 3 for Vale's one-handed backhand. Add `-CourtOnly`
+  for a clean picture. With `-StrokeCloseUp`, use `-ZoomSteps 5` for
+  five clicks toward the face, or `-ZoomSteps -2` for a wider shot.
+  Use a separate result folder for each capture.
+  The replay extracts have synced audio and no live Contacts.csv.
   Use `-First 44 -Last 44` for the uninterrupted Match TV handoff.
   Keep this two-point capture separate from the Film Room input.
   To record two consecutive points, choose a fresh recording folder and
@@ -468,6 +497,9 @@ directory. The test runs have their own profiles.
 | Match recording and close-ups | MatchFootage.h, ShotPlayback.h, ReelDirector.cpp, AudioTrack.h |
 | Swing measurements and replay | RacketTrack.h, ReplayStroke.h, StrokeReview.cpp |
 | Character presentation | HarbourFace.cpp, HarbourExpression.cpp, FittedStrands.cpp, CourtBody.h, MatchKit.h |
+| Facial performance | FinalistBake.cpp, Tools/fit_actions.py, FinalistRig.cpp, StrokeExpression.h, StrokeBreath.h |
+| Skin and eyes | HarbourNeck.cpp, CourtLids.cpp, MouthLight.h, Tools/AthleteShaders |
+| Upper body and player replay | MuscleLoad.h, MuscleShape.h, SurfaceDirection.h, ShoulderDrape.h, CloseUpLens.h |
 | Venues and crowd | Stadium.cpp, VenueDesign.cpp, Grandstand.cpp, StandCast.cpp |
 | Court audio | StringImpact.h, StrokeSound.h, ContactAudio.h, MatchMix.h, CourtAcoustics.h, MatchSamples.h |
 | Broadcast | Opening.cpp, CameraSpring.h, BaselineLens.h, CourtsideLens.h, MatchLive.cpp, PointHighlight.h, ShotMap.cpp |

@@ -21,6 +21,8 @@ SOLANA FINAL
   F7 reserves the next point. Press it again to cancel. Move the mouse
   to the bottom of the picture for controls. F5 hides the score.
   The roof shadow moves with play. A replay shows the original light.
+  Watch Rios at the end of a long exchange. On selected points the
+  broadcast shows the shot that set up the finish, then the winner.
   Press Esc twice during play to return to your original setup.
 
 BETWEEN POINTS
@@ -84,6 +86,20 @@ PLAY THE FINISH
   Space plays the two swings. N returns to contact. Left and Right
   step through both. C changes angle. Drag to orbit, scroll to zoom.
   R retries the ball. Esc closes the comparison.
+
+PLAYER CLOSE-UP
+  To see a stroke right away, choose Nico Vale or Pau Rios in setup.
+  Press F4, then Q or click Close-up. F5 hides the controls.
+  Scroll up or tap + to move in on the eyes. Scroll down or tap -
+  to see the shoulders again. Home resets the angle and zoom.
+  Press N at any time to see contact. Hold Shift and use Left or Right
+  to move in steps of 50 ms. Watch the jaw brace on the turn and the
+  breath leave the chest as the racket travels through the ball.
+  Press W or S for another stroke, or Q to pull back. To compare two
+  shots or two players together, use the wide view.
+  In a match press R to replay a point. Use Q to switch between the
+  face and courtside. N advances to the next hit. G loops one shot.
+  In that view Q frames the player, W and S change strokes and G goes back.
 
 STROKE VIEWER
   Press F4 in setup or the player picker. Try a flat drive beside a
@@ -214,6 +230,7 @@ REPLAY
   R opens or closes the last point, up to 36 seconds. Play resumes
   from the same moment. Replay has its own camera and speed settings.
   T    Trace a swing             N     Next contact
+  Q    Hitter close-up or return to courtside
   B    Next bounce and line call
   V    Cycle replay speed        C     Courtside or full court
   P    Freeze or resume          Home  Reset the close camera

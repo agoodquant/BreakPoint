@@ -19,6 +19,14 @@ to return to your setup.
 
 ![Vale recovers from a running forehand as Rios waits across the sunlit clay](Unreal/Docs/SolanaFinal.jpg)
 
+For a close-up, select **Nico Vale** or **Pau Rios** and press **F4**,
+then **Q**. Press **F5** to hide the controls or **N** to freeze contact.
+During a match, **R** opens the last point. Press **Q** to frame the
+hitter, **N** for the next hit or **G** to loop a stroke.
+Scroll to zoom in on the face. **Home** resets the view.
+
+![Nico Vale serving and Pau Rios returning before and after the facial animation update](Unreal/Docs/Finalists.jpg)
+
 Press **Enter** for a match. Move with **W A S D**. Hold **H** to drive,
 **J** for topspin, **K** for a drop shot, **L** to lob or **I** for slice.
 **F1** shows controls and **F11** switches full screen.
@@ -29,7 +37,7 @@ singles, an eight-player cup and eight training drills. Matches use a
 120 Hz ball and footwork simulation, a contact-driven animation rig and
 an interactive stroke viewer, automatic highlights, replay controls,
 bounce inspection and a shot map. Press **F3** for player selection or
-**F4** to step through a stroke from four camera angles. Press **T** in
+**F4** to step through a stroke from five camera angles. Press **T** in
 the viewer to trace the hand and strings. The overhead diagram shows
 the shoulders in green and hips in blue. Press **N** to freeze contact.
 Press **B** for two shots by the same athlete or **Tab** to compare

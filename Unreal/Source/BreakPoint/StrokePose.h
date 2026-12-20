@@ -23,6 +23,7 @@ struct Pose
 {
     Vec joint[18]{};
     Vec ElbowAxis[2]{};
+    float HeadClearance{};
     Frame bone[17]{};
     Vec StringCentre() const
     {
@@ -89,6 +90,7 @@ struct Pose
 
     void Sample(const Rig& rig,const Player& p,bool advance=false)
     {
+        HeadClearance=0.f;
         if (p.Gather>0)
         {
             TakePosition(rig,p,advance);
@@ -181,6 +183,7 @@ struct Pose
         }
         const OverheadPose overhead(p,timing);
         overhead.Apply(joint,hips,chest);
+        HeadClearance=overhead.Clearance();
         const ReadyStep anticipation(p,engage);
         anticipation.Body(joint);
         const Locomotion runPose(p,t);
@@ -295,7 +298,7 @@ struct Pose
             {
                 joint[12]=Mix(joint[12],joint[10]+Vec{.48f,-.055f,.31f},load);
                 joint[12]=Mix(joint[12],joint[10]+bone[1].Apply({-.14f,-.25f,.31f}),drive);
-                joint[12]=forehand.Balance(joint[10],bone[1],joint[12]);
+                joint[12]=forehand.Balance(p,joint[10],bone[1],joint[12]);
             }
             else if (single || p.Slice)
             {
@@ -396,6 +399,7 @@ struct Pose
             joint[12]=joint[12]+Mix(free,both,lock);
         }
         GripClearance::Apply(p,joint[1],bone[1],joint[15],joint[12]);
+        overhead.Raise(p,seconds,joint[13],bone[1],joint[15]);
         if (p.Feeding)
         {
             const float grip=1-Ease(PracticeFeed::Release,.44f,t+1);
@@ -453,7 +457,8 @@ struct Pose
                 // Guide the upper hand onto the handle while opening
                 // the shoulders. Keep both knuckles locked at contact.
                 const float join=Ease(.002f,.029f,std::abs(travel));
-                const Vec catchGrip=ArmPath::Draw(p.Arms[0],joint[10],joint[12],awayFromBall);
+                const Vec upper=BackhandDrive::Release(t,bone[1],joint[12],joint[15],axis);
+                const Vec catchGrip=ArmPath::Draw(p.Arms[0],joint[10],upper,awayFromBall);
                 joint[12]=ArmPath::Move(p.Arms[0],catchGrip,.112f,join,advance);
             }
             else

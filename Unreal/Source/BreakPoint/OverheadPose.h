@@ -130,13 +130,36 @@ struct OverheadPose
         return rest+(angle-rest)*Weight;
     }
 
+    float Clearance() const
+    {
+        return Weight*Ease(-.163f,-.041f,Time)*(1-Ease(.025f,.161f,Time));
+    }
+
+    // When a backhand preparation becomes a smash, the front of the
+    // player's chest can rotate through the old grip position. Lift the
+    // racket beside the hitting shoulder, then reach above the ear while
+    // the hoop drops behind. Give the last part back to the contact arc.
+    void Raise(const Player& p,float seconds,Vec shoulder,Frame spine,Vec& grip) const
+    {
+        if (Weight<=0.f || Time>=0.f) return;
+        const float ready=Ease(-.513f,-.315f,Time);
+        const float load=Ease(-.316f,-.168f,Time);
+        const float lift=Ease(-.214f,-.096f,Time);
+        const float punch=Ease(-.095f,-.011f,seconds);
+        const Vec wind=Mix({-.051f,.057f,.363f},{.133f,.249f,.149f},load);
+        const Vec high=Mix(wind,{.142f,.425f,-.116f},lift);
+        const Vec drive=Mix(high,{.121f,.527f,.236f},punch);
+        const float path=ready*Ease(0.f,.492f,p.HighPose)*(1-Ease(-.05f,-.002f,seconds));
+        grip=Mix(grip,shoulder+spine.Apply(drive),path);
+    }
+
     Vec Guide(Vec shoulder,Frame spine,Vec hand) const
     {
         if (Weight<=0) return hand;
         const float tuck=Ease(-.215f,-.013f,Time);
-        const Vec point{.051f,.514f,.246f};
+        const Vec point=spine.Apply({-.051f,.503f,.317f});
         const Vec fold=spine.Apply({.109f,-.233f,.316f});
-        const Vec sweep=Mix(point,fold,tuck)+Vec{-.795f,.074f,.58f}*(tuck*(1-tuck));
+        const Vec sweep=Mix(point,fold,tuck)+spine.Apply({-.625f,.074f,.342f})*(tuck*(1-tuck));
         return Mix(hand,shoulder+sweep,Weight*(1-Recover));
     }
 };

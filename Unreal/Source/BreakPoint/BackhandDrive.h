@@ -106,6 +106,18 @@ struct BackhandDrive
         return Mix(trailing,Throat(grip,shaft),Support(p)*(1-block));
     }
 
+    // In a two-handed finish the upper hand rides with the racket.
+    // Let it move toward the throat first, then open to the free side
+    // instead of drawing a straight line through the other wrist.
+    static Vec Release(float phase,const Frame& spine,Vec hand,Vec grip,Vec shaft)
+    {
+        const float guide=Ease(.312f,.502f,phase)*(1-Ease(.706f,.946f,phase));
+        if (guide<=0.f) return hand;
+        const float open=Ease(.541f,.832f,phase);
+        const Vec route=Mix(shaft*.082f,spine.Apply({-.191f,.093f,.156f}),open);
+        return Mix(hand,grip+route,guide);
+    }
+
     void Extend(Vec shoulder,Vec& grip,Vec& shaft) const
     {
         if (Reach<=0) return;

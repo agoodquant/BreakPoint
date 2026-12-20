@@ -42,6 +42,10 @@ struct PlayerFocus
         const Vec support=chest.up*.043f+Vec{0,.042f,0}+head.front*(.014f-.038f*up);
         const float stretch=Ease(.085f,.145f,animated.Length());
         Vec neck=Mix(animated,support,.24f+.69f*std::max(stretch,up));
+        // As the hitting shoulder comes up under the ear, the head
+        // tips toward the free shoulder. Keep the eyes on the lob and
+        // keep the pivot on the same bounded neck as every other pose.
+        neck=neck-(chest.right*.049f+chest.front*.027f)*pose.HeadClearance;
         const float reach=neck.Length(),limit=.099f-.035f*up;
         if (reach>limit) neck=neck*(limit/reach);
         // Settle between the shoulders on a low strike. Keep the

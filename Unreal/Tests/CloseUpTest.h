@@ -22,6 +22,34 @@ bool TossHidden(const Rig& rig,const Player& p,const PlayerFocus& eyes,const Cou
     return false;
 }
 
+// Check the recorded motion used by the close-up, including the release
+// of the upper hand after contact. The studio exercise can miss the switch
+// from a running backhand preparation to an overhead in this point.
+void CheckPlayerClearance(const Rig& rig,const Player& p,const PlayerFocus& gaze)
+{
+    if (p.Motion<=0 || p.Feeding) return;
+    Pose pose;
+    pose.Sample(rig,p);
+    const float spacing=(pose.joint[12]-pose.joint[15]).Length();
+    if (p.TwoHands())
+        Check(spacing>.066f,"upper hand stays above the lower grip through release");
+    else if (p.Motion==1 && !p.Volley && !p.Overhead)
+        Check(spacing>.139f,"free hand clears the driving wrist through a narrow forehand");
+    if (!p.Overhead) return;
+    pose.bone[3]=gaze.Orientation();
+    PlayerFocus::SeatHead(pose,gaze.Brace);
+    for (int joint:{13,14})
+    {
+        const Vec arm=pose.joint[joint+1]-pose.joint[joint];
+        const Vec head=pose.joint[3]-pose.joint[joint];
+        const float along=std::clamp(head.Dot(arm)/arm.Dot(arm),0.f,1.f);
+        Check((head-arm*along).Length()>.167f,"raised arm clears the head during the smash");
+    }
+    const Vec palm=pose.joint[15];
+    Check(HandPathTest::Clearance(pose,palm,p.Description().Width)>.99f,
+          "the high grip stays outside the shirt during a change of wing");
+}
+
 void CheckPlayerLens(const Rig& rig)
 {
     Session match;
@@ -117,6 +145,8 @@ void CheckPlayerLens(const Rig& rig)
         const auto key=lens.Performance(k+.25f);
         const auto shot=lens.Compose(k+.25f,size,false);
         Check(lens.Active() && !lens.Changed(k,side) && key.Initialized,"pre-roll the eyes for each close-up");
+        for (int a=std::max(0,k-36);a<=std::min(tape.Count()-1,k+46);++a)
+            CheckPlayerClearance(rig,tape.Recorded(a).Players[side],lens.Performance(float(a)));
         for (int n=-21;n<=29;++n)
         {
             const auto now=lens.Compose(float(k+n),size,true);

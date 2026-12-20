@@ -76,11 +76,20 @@ struct ForehandDrive
     // Extend the guide hand across the body while coiling. As the
     // torso opens, the elbow folds to the ribs and the open palm stays
     // above the belt, clear of the racket on its way across the chest.
-    Vec Balance(Vec shoulder,Frame spine,Vec original) const
+    Vec Balance(const Player& p,Vec shoulder,Frame spine,Vec original) const
     {
         const Vec mark{.516f,-.054f,.269f};
         const Vec fold=spine.Apply({-.064f+.243f*Rise,-.073f+.052f*Rise,.38f-.083f*Rise});
-        return Mix(original,shoulder+Mix(mark,fold,Push),Load);
+        const Vec hand=Mix(original,shoulder+Mix(mark,fold,Push),Load);
+        if (Load<=0.f) return hand;
+
+        // For a ball into the body, tuck the free hand before the
+        // racket accelerates. Let it come back as the forearm passes.
+        const float room=(p.CrossedHip ? -1.f : 1.f)*p.HitWidth/p.Scale();
+        const float close=1-Ease(.548f,.712f,room);
+        const float t=p.MotionTime;
+        const float curl=Ease(-.363f,-.106f,t)*(1-Ease(.148f,.53f,t));
+        return hand+spine.Apply({-.205f,-.061f,-.021f})*(Load*close*curl);
     }
 
     // Only the follow-through is authored here. The impact circle

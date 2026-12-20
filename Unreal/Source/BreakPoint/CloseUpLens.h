@@ -112,7 +112,7 @@ private:
         // Allow a low courtside mount below a visor and a raised seat
         // looking across the follow-through. Pick one for the entire hit.
         constexpr int lateral=19;
-        constexpr float pitches[]={-.151f,-.087f,-.031f,.042f,.117f,.192f};
+        constexpr float pitches[]={-.216f,-.151f,-.087f,-.031f,.042f,.117f,.192f};
         constexpr int count=lateral*int(std::size(pitches));
         float scores[count]{};
         Vec axes[count];
@@ -146,9 +146,15 @@ private:
             const Vec face=pose.joint[3]+pose.bone[3].front*.076f;
             const Vec world=Vec{p.X,0,p.Z}+Direction(p,who,face)*p.Scale();
             Frames.push_back({gaze,world,{}});
-            if (i>=tick-24 && i<=tick+31 && (i-tick)%3==0)
+            const bool serve=strike.Motion==0;
+            const int relative=i-tick;
+            if (relative>=(serve ? -117 : -24) && relative<=(serve ? 45 : 31) && relative%3==0)
             {
-                const float weight=1.f-.65f*Ease(8,33,float(std::abs(tick-i)));
+                // The non-hitting arm can mask the eyes for the entire
+                // toss. Judge the raised arm and the landing from the
+                // same seat as contact, keeping the strike most important.
+                const float weight=relative< -81 ? .217f : relative< -24 ? .395f :
+                    relative>31 ? .215f : 1.f-.65f*Ease(8,33,float(std::abs(relative)));
                 for (int j=0;j<count;++j) scores[j]+=weight*Cost(p,pose,who,axes[j]);
             }
         }
@@ -178,7 +184,7 @@ public:
         const int i=int(at);
         return PlayerFocus::Blend(Frames[i].Gaze,Frames[std::min(i+1,int(Frames.size()-1))].Gaze,at-i);
     }
-    CourtsideLens Compose(float tick,float scale,bool automatic) const
+    CourtsideLens Compose(float tick,float scale,bool automatic,float zoom=1.f) const
     {
         const float at=Cursor(tick);
         const int i=int(at);
@@ -187,7 +193,13 @@ public:
         const float settle=Ease(-.236f,.287f,time);
         const float pad=automatic ? 0.f : .047f;
         const float span=(.282f-.037f*settle+pad)*scale;
-        target.y-=(.071f+.3f*pad)*scale;
+        // On a wider shot the shoulders and the arm need the lower
+        // half of the frame. As the viewer zooms in, centre on the
+        // eyes and mouth and leave space above the cap on the toss.
+        const float tight=automatic ? 0.f : Ease(1.04f,2.19f,zoom);
+        const Vec face=Mix(Frames[i].Face,Frames[std::min(i+1,int(Frames.size()-1))].Face,at-i);
+        target=Mix(target,face,.43f*tight);
+        target.y-=(.071f+.3f*pad-.057f*tight)*scale;
         const auto delta=Station-target;
         // On very wide runs, let the camera travel part of the way.
         const Vec ray=Mix(Axis,delta.Unit(),.68f).Unit();

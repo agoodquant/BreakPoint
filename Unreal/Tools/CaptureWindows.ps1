@@ -18,12 +18,14 @@ param(
     [switch]$ImpactReplay,
     [switch]$ReplayOnly,
     [ValidateRange(0,128)][int]$StrokeCloseUp=0,
+    [ValidateRange(-6,9)][int]$ZoomSteps=0,
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
     [ValidateSet('Performance','Balanced','Native')][string]$Quality='Native',
     [ValidateRange(0,120)][int]$FrameCap=0
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
+if ($ZoomSteps -and !$StrokeCloseUp) {throw 'Use ZoomSteps with StrokeCloseUp.'}
 if ($StrokeCloseUp) { $ReplayOnly=$true }
 if ($ReplayOnly) {
     if ($NextPoint) {throw 'Choose either the replay or the next point.'}
@@ -62,6 +64,7 @@ if ($NextPoint) { $Flags+='-BPNextPoint' }
 if ($ImpactReplay) { $Flags+='-BPImpactReplay' }
 if ($ReplayOnly) { $Flags+='-BPReplayOnly' }
 if ($StrokeCloseUp) { $Flags+="-BPStrokeCloseUp=$StrokeCloseUp" }
+if ($ZoomSteps) { $Flags+="-BPZoomSteps=$ZoomSteps" }
 if ($Smoothing -eq 'FXAA') { $Flags+='-BPSmooth=0' }
 if ($FrameCap) { $Flags+="-BPFrameCap=$FrameCap" }
 $Other=if ($FrameFormat -eq 'png') { 'bmp' } else { 'png' }

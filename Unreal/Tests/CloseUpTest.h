@@ -1,5 +1,27 @@
 #pragma once
 
+// Cast a ray from the eyes towards the selected seat, checking both
+// halves of the tossing arm independently of the camera cost function.
+bool TossHidden(const Rig& rig,const Player& p,const PlayerFocus& eyes,const CourtsideLens& view)
+{
+    Pose pose;
+    pose.Sample(rig,p);
+    pose.bone[3]=eyes.Orientation();
+    PlayerFocus::SeatHead(pose,eyes.Brace);
+    auto camera=(view.Eye-Vec{p.X,0.f,p.Z})*(1.f/p.Scale());
+    camera.x*=p.Hand;
+    const auto start=pose.joint[3]+pose.bone[3].front*.096f;
+    const auto ray=(camera-start).Unit();
+    for (int j:{10,11})
+    for (int step=0;step<=14;++step)
+    {
+        const Vec d=Mix(pose.joint[j],pose.joint[j+1],step/14.f)-start;
+        const float along=d.Dot(ray);
+        if (along>0 && (d-ray*along).Length()<(j==10?.083f:.057f)) return true;
+    }
+    return false;
+}
+
 void CheckPlayerLens(const Rig& rig)
 {
     Session match;
@@ -55,10 +77,20 @@ void CheckPlayerLens(const Rig& rig)
     Check(match.Inspection.Active() && match.Studio.Subject==who,"open the reply, not the later winner");
     click(MenuAction::PlayerCam);
     Check(match.Studio.PlayerCam && !match.Studio.Director.Enabled,"change from the strings to the player");
+    Controls zoom;
+    zoom.Zoom=1.f;
+    for (int i=0;i<5;++i) match.Update(zoom,0);
+    const float chosen=match.Studio.Lens.Zoom;
+    Check(chosen>1.83f && chosen<1.86f,"five steps of portrait zoom");
     const auto edition=match.Studio.Edition;
     click(MenuAction::FollowingShot);
     Check(match.Studio.PlayerCam && match.Studio.Subject!=who && match.Studio.Edition!=edition &&
           match.Inspection.Number()==match.Inspection.Count(),"follow the finish in the selected angle");
+    Check(match.Studio.Lens.Zoom==chosen,"maintain the framing when comparing hitters");
+    Controls reset;
+    reset.ResetLens=true;
+    match.Update(reset,0);
+    Check(match.Studio.Lens.Zoom==1.f,"home restores the wider view");
     click(MenuAction::PriorShot);
     Check(match.Studio.PlayerCam && match.Studio.Subject==who,"return to the setup shot");
     Controls leave;
@@ -129,6 +161,8 @@ void CheckPlayerLens(const Rig& rig)
             Check(shot.Measured() && shot.PlayerCam && shot.Index==n && shot.Identity()==id &&
                   lens.Changed(shot.Impact,shot.Subject,shot.Edition),"new face track for every study");
             lens.Study(shot,rig);
+            const bool serve=shot.Reply().Players[shot.Subject].Motion==0;
+            int toss=0,blocked=0;
             for (int tick=0;tick<=shot.End();tick+=3)
             {
                 shot.Clock=float(tick);
@@ -136,11 +170,23 @@ void CheckPlayerLens(const Rig& rig)
                 const auto measured=shot.Performance();
                 Check(std::abs(eyes.Yaw-measured.Yaw)<.0001f &&
                       std::abs(eyes.Blink-measured.Blink)<.0001f,"same eyes in the studio and tight lens");
-                const auto frame=lens.Compose(shot.Clock,shot.Reply().Players[shot.Subject].Scale(),false);
+                const float scale=shot.Reply().Players[shot.Subject].Scale();
+                const auto frame=lens.Compose(shot.Clock,scale,false);
+                const auto detail=lens.Compose(shot.Clock,scale,false,2.84f);
+                const float lift=(detail.Focus.y-frame.Focus.y)/scale;
+                Check(lift>.04f && lift<.075f && detail.Eye.y==frame.Eye.y,
+                      "zoom towards the eyes without moving the tripod");
                 Check(frame.Fov>5 && frame.Fov<17 && frame.Eye.y>=.52f && frame.Eye.y<=2.74f &&
                       frame.Eye.y==lens.Compose(float(shot.Impact),1.f,false).Eye.y,
                       "fixed lens height on toss and low volley");
+                if (serve && tick>=shot.Impact-100 && tick<=shot.Impact-24)
+                {
+                    const auto& p=shot.Snapshot(tick).Players[shot.Subject];
+                    if (TossHidden(rig,p,eyes,frame)) ++blocked;
+                    ++toss;
+                }
             }
+            if (serve) Check(toss>=20 && blocked*4<toss,"clear line of sight through the serve toss");
             Controls next;
             next.Row=1;
             desk.Update(next,0);

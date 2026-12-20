@@ -118,6 +118,13 @@ struct PlayerFocus
             const float settle=Ease(.24f,.315f,std::sin(clock*2.86f));
             yaw=(-.492f+.242f*glance+.018f*settle+.023f*std::cos(player.Identity*2.2f))*player.Hand;
             pitch=-.039f+.047f*glance+.009f*std::sin(clock*1.61f)+.013f*settle;
+            if (fitted)
+            {
+                // The lineup camera is just above the eyes, on the
+                // player's left. Return to its lens between glances.
+                yaw=(-.518f+.142f*glance+.013f*settle)*player.Hand;
+                pitch=-.058f+.018f*glance+.011f*std::sin(clock*1.61f);
+            }
         }
         else if (visible && delta.z>-.25f)
         {

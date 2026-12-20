@@ -102,6 +102,12 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     const bool ReplayControls=Play.History.Active() || Play.Studio.Active() ||
         (Play.Viewing.Active() && !Play.Viewing.Trying());
     K.ImpactCam=ReplayControls && (Tap(EKeys::G) || Tap(EKeys::Gamepad_RightTrigger));
+    if (ReplayControls)
+    {
+        const bool Magnify=Tap(EKeys::Equals) || Tap(EKeys::Add);
+        const bool Widen=Tap(EKeys::Hyphen) || Tap(EKeys::Subtract);
+        K.Zoom=float(int(Magnify)-int(Widen));
+    }
     if (Play.History.Active() || Play.Studio.Active())
     {
         K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_FaceButton_Top);
@@ -208,7 +214,7 @@ void AHarbourGameMode::DragReplay(APlayerController* PC,const Harbour::MenuLayou
         GrabX=X; GrabY=Y;
         PC->CurrentMouseCursor=EMouseCursor::GrabHandClosed;
     }
-    Keys.Zoom=float(int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))-
+    Keys.Zoom+=float(int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))-
                     int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown)));
 }
 
@@ -822,8 +828,13 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         {
             const double D=Featured ? -1. : 1.;
             const FVector Head=Heads[Featured]->GetComponentLocation();
-            const FVector Key=Head+FVector(95*D,-114*D,73);
-            if (PortraitLight) PortraitLight->SetWorldLocationAndRotation(Key,(Head-Key).Rotation());
+            if (PortraitLight)
+            {
+                const bool Fitted=Harbour::StrokeExpression::Fitted(M.Players[Featured].Identity);
+                const FVector Key=Head+(Fitted ? FVector(124*D,-84*D,38) : FVector(95*D,-114*D,73));
+                PortraitLight->SetWorldLocationAndRotation(Key,(Head-Key).Rotation());
+                if (Fitted) PortraitLight->SetIntensity(bNight ? 1.87f : 1.81f);
+            }
             Origin=Head+FVector(143*D,(-81+Pan*10)*D,6);
             Focus=Head+FVector(-6*D,43*D,Tennis.Selection.Open() ? -17.9 : -10.);
             Fov=40;
@@ -867,7 +878,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         const FVector CourtOrigin=Paired ? Pivot : FVector(P.Z*100.,P.X*100.,0.);
         const float High=bFeaturedSmash ? 1.f : P.HighPose*(1-Harbour::Ease(.6f,1.f,P.MotionTime));
         const bool Reset=Cut || DeltaSeconds<=0;
-        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer()) :
+        const float Zoom=Studio ? Tennis.Studio.Lens.Zoom : Tennis.History.Lens.Zoom;
+        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer(),Zoom) :
             Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
             CloseRig.Update(P,Subject,Serving,High,MotionDelta,Reset);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;

@@ -34,7 +34,7 @@ struct FHarbourReel
     double PreviousTime=0,Duration=0;
     double LastCapture=0;
     bool HeardStroke=false,ReplayOnly=false;
-    int32 StrokeNumber=0;
+    int32 StrokeNumber=0,ZoomSteps=0;
     FString Contacts=TEXT("tick,hit,side,player,wing,stroke,kmh,rpm,height_cm,net_cm,prep_ms,goal_ms,blocked,rise,volley,smash\n");
 
     void NoteStrike(int32 Tick,const Harbour::Rally& Game)
@@ -211,6 +211,12 @@ struct FHarbourReel
         Match.Update(Keys,0);
         auto& View=Match.Studio;
         if (!View.PlayerCam || !View.Measured()) return false;
+        for (int32 I=0;I<FMath::Abs(ZoomSteps);++I)
+        {
+            Keys={};
+            Keys.Zoom=ZoomSteps>0 ? 1.f : -1.f;
+            Match.Update(Keys,0);
+        }
         if (Match.CourtOnly)
         {
             Keys={};
@@ -306,7 +312,9 @@ void AHarbourGameMode::StartReel()
     }
     R.ReplayOnly=FParse::Param(FCommandLine::Get(),TEXT("BPReplayOnly"));
     FParse::Value(FCommandLine::Get(),TEXT("BPStrokeCloseUp="),R.StrokeNumber);
+    FParse::Value(FCommandLine::Get(),TEXT("BPZoomSteps="),R.ZoomSteps);
     if ((R.ReplayOnly && (!R.Solana || !R.ImpactReplay || R.NextPoint || R.Timing)) ||
+        (R.ZoomSteps && (!R.StrokeNumber || R.ZoomSteps< -6 || R.ZoomSteps>9)) ||
         (R.StrokeNumber && (!R.ReplayOnly || R.StrokeNumber<1)))
     {
         FinishDiagnostics(false,TEXT("FILM"));

@@ -42,10 +42,14 @@ public:
         window.reserve(last-first+1);
         for (int i=first;i<=last;++i) window.emplace_back(read(i));
         const auto director=studio.Director;
+        const float zoom=studio.Lens.Zoom;
         const bool trace=studio.Trace,hidden=studio.Hidden,player=studio.PlayerCam;
         studio.LoadReply(std::move(window),hit-first,{},&rig,who);
         studio.Director=director;
         studio.PlayerCam=player;
+        // Start at the new hitter's chosen angle, keeping the viewer's
+        // framing across a return and reply.
+        if (player) studio.Lens.Zoom=zoom;
         studio.Director.Enabled=!player;
         studio.Trace=trace;
         studio.Hidden=hidden;

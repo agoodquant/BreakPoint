@@ -4,9 +4,27 @@
 #include "BroadcastLook.h"
 #include "ProceduralMeshComponent.h"
 #include "UnrealClient.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Texture.h"
 
 namespace
 {
+bool MatchesSkin(UProceduralMeshComponent* Head,const FHarbourExpression& Face,const FString& Slot)
+{
+    using Key=Harbour::FaceAction;
+    auto* Skin=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(Face.SkinSection));
+    if (!Skin || Head->GetMaterial(Face.Features.Section)!=Skin || Head->GetMaterial(Face.Collar.Section)!=Skin)
+        return false;
+    for (const TCHAR* Layer:{TEXT("Press"),TEXT("Lift")})
+    {
+        auto* Map=Skin->K2_GetTextureParameterValue(FName(Layer));
+        if (!Map || Map->GetName()!=Slot+TEXT("_")+Layer) return false;
+    }
+    const auto& A=Face.Focus.Actions;
+    const FLinearColor Expected(A[Key::TightenL],A[Key::TightenR],A[Key::Clench],A[Key::Blow]);
+    return Skin->K2_GetVectorParameterValue(TEXT("CheekPull")).Equals(Expected,.0001f);
+}
+
 // Rebuild the two displacement fields in channel order, using every
 // key. This independently checks the boundaries of all worker ranges.
 bool MatchesActions(const FFinalistRig::FPart& Part,const Harbour::StrokeExpression& Pose)
@@ -118,6 +136,12 @@ void AHarbourGameMode::RunFinalistTest()
                 FinishDiagnostics(false,TEXT("FINALISTS"));
                 return;
             }
+        }
+        if (!MatchesSkin(Heads[Who],Expression,Who ? TEXT("Tour07") : TEXT("Home")))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS facial material mismatch at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
         }
         if (!Expression.Detailed || !MatchesActions(Expression.Rig.Face,Pose) ||
             !MatchesActions(Expression.Rig.Dentition,Pose))

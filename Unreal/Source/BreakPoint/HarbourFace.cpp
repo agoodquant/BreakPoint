@@ -94,21 +94,29 @@ struct FHeadPart
     }
 };
 
-bool ApplySkin(UMaterialInstanceDynamic& Material,int32 Identity)
+bool ApplySkin(UMaterialInstanceDynamic& Material,int32 Identity,bool Relief)
 {
+    auto Bind=[&Material](const FString& Leaf,const FName Parameter)
+    {
+        const FString Path=TEXT("/Game/HarbourPlayers/")+Leaf+TEXT(".")+Leaf;
+        UTexture2D* Texture=LoadObject<UTexture2D>(nullptr,*Path,nullptr,LOAD_NoWarn);
+        if (!Texture) return false;
+        Material.SetTextureParameterValue(Parameter,Texture);
+        return true;
+    };
+    if (Relief)
+    {
+        const FString Slot=UTF8_TO_TCHAR(Harbour::Profile(Identity).Slot);
+        if (!Bind(Slot+TEXT("_Press"),TEXT("Press")) || !Bind(Slot+TEXT("_Lift"),TEXT("Lift")))
+            return false;
+    }
     const int32 Source=PlayerLook::BlendSource[Identity];
     for (const bool First:{true,false})
     {
         const FString Prefix=First ? TEXT("First") : TEXT("Second");
         const FString Name=UTF8_TO_TCHAR(Harbour::Profile(First?Identity:Source).Slot);
         for (const TCHAR* Kind:{TEXT("_Skin"), TEXT("_N"), TEXT("_AO")})
-        {
-            const FString Leaf=Name+Kind;
-            const FString Path=TEXT("/Game/HarbourPlayers/")+Leaf+TEXT(".")+Leaf;
-            UTexture2D* Texture=LoadObject<UTexture2D>(nullptr,*Path,nullptr,LOAD_NoWarn);
-            if (!Texture) return false;
-            Material.SetTextureParameterValue(FName(*(Prefix+Kind)),Texture);
-        }
+            if (!Bind(Name+Kind,FName(*(Prefix+Kind)))) return false;
     }
     Material.SetScalarParameterValue(TEXT("Blend"),PlayerLook::BlendAmount[Identity]);
     Material.SetVectorParameterValue(TEXT("Fiber"),PlayerLook::Color(Harbour::Profile(Identity).HairColor));
@@ -146,8 +154,12 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
         if (!Part.Read(File,Version)) return false;
     if (File.Tell()!=Bytes.Num()) return false;
 
-    const FString Path=TEXT("/Game/HarbourPlayers/M_TourFace.M_TourFace");
-    auto* Skin=LoadObject<UMaterialInterface>(nullptr,*Path,nullptr,LOAD_NoWarn);
+    const bool Fitted=Harbour::StrokeExpression::Fitted(Identity);
+    auto* Skin=Fitted ? LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/HarbourPlayers/M_Finals.M_Finals"),nullptr,LOAD_NoWarn) : nullptr;
+    const bool Relief=Skin!=nullptr;
+    if (!Skin) Skin=LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/HarbourPlayers/M_TourFace.M_TourFace"),nullptr,LOAD_NoWarn);
     if (!Skin) return false;
 
     // Find the eye globes and the skin independently of the preset's slot order.
@@ -182,7 +194,6 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
     };
     auto* EyePaint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_Eyes.M_Eyes"),nullptr,LOAD_NoWarn);
     if (!EyePaint) return false;
-    const bool Fitted=Harbour::StrokeExpression::Fitted(Identity);
     auto* Dental=Fitted ? LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Game/HarbourPlayers/M_Dental.M_Dental"),nullptr,LOAD_NoWarn) : nullptr;
     int32 Section=0,SkinIndex=INDEX_NONE,TeethIndex=INDEX_NONE;
@@ -270,7 +281,7 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
         if (Teeth) TeethIndex=Section;
         UMaterialInterface* Material=Eye ? EyePaint : Teeth ? (Dental ? Dental : Paint) : Skin;
         auto* Instance=UMaterialInstanceDynamic::Create(Material,Head);
-        if (&Part==Surface && !ApplySkin(*Instance,Identity)) return false;
+        if (&Part==Surface && !ApplySkin(*Instance,Identity,Relief)) return false;
         const FLinearColor Tone=PlayerLook::FaceTint(Identity);
         Instance->SetVectorParameterValue(TEXT("Color"),Teeth ? FLinearColor(.49f,.43f,.35f) : Tone);
         if (Eye)

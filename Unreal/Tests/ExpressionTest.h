@@ -70,6 +70,12 @@ void CheckExpressions(const Rig& rig)
         for (int j=0;j<int(A::Count);++j)
             Check(std::abs(mid.Actions.Weights[j]-.5f*(set.Actions.Weights[j]+drive.Actions.Weights[j]))<.00001f,
                   "sub-frame expression sampling");
+        const auto narrow=[](const PlayerFocus& face)
+        {
+            return .5f*(face.Actions[A::TightenL]+face.Actions[A::TightenR]);
+        };
+        Check(narrow(drive)>narrow(set)+.04f && narrow(drive)>narrow(finish)+.085f,
+              "lower lids tighten through impact then release");
         if (swing==1)
         {
             // Run the same shot with a fresh and a fatigued athlete.
@@ -85,7 +91,21 @@ void CheckExpressions(const Rig& rig)
             p.Fatigue=0.f;
             opening[id==7]=drive.Actions[A::Open];
             p.Swing=Stroke::Drop;
-            Check(look(.065f).Actions[A::Open]<.53f*drive.Actions[A::Open],"quiet hands and quiet mouth on a drop");
+            const auto touch=look(.065f);
+            Check(touch.Actions[A::Open]<.53f*drive.Actions[A::Open] &&
+                  narrow(touch)<.6f*narrow(drive),"quiet hands, cheeks and mouth on a drop");
+            Pose tucked{};
+            tucked.bone[3]=Frame::Torso(0);
+            tucked.joint[10]={-.096f,-.14f,.04f};
+            tucked.joint[13]={.317f,-.27f,.08f};
+            StrokeExpression cheeks{};
+            cheeks.Cheeks(tucked,.55f,0);
+            Check(cheeks[A::TightenL]>cheeks[A::TightenR]+.25f,"pressure follows the high shoulder");
+            tucked.joint[10].x*=-1.f;
+            tucked.joint[13].x*=-1.f;
+            std::swap(tucked.joint[10],tucked.joint[13]);
+            cheeks.Cheeks(tucked,.55f,0);
+            Check(cheeks[A::TightenR]>cheeks[A::TightenL]+.25f,"pressure follows the opposite finish");
             p.Preparation=.17f;
             p.Swing=Stroke::Drive;
             Check(look(.065f).Actions[A::Open]<.6f*drive.Actions[A::Open],"shortened breath for a late block");

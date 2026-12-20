@@ -37,20 +37,56 @@ def link(src, dest_node, slot, channel=''):
         raise RuntimeError('Unable to connect ' + slot)
 
 
-def skin_normal(node, detail, face, uv, use, act, beads):
+def skin_motion(node, uv, act, maps):
+    if not maps:
+        motion = node(ue.MaterialExpressionCustom, -1740, -2720, description='Tour expressions',
+                      inputs=rig_inputs(('Coord', 'Act', 'Raised')),
+                      output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4,
+                      code=programme('TourFolds'))
+        link(uv, motion, 'Coord')
+        link(act, motion, 'Act')
+        link(act, motion, 'Raised', 'A')
+        return motion
+    pull = node(ue.MaterialExpressionVectorParameter, -1950, -3120, parameter_name='CheekPull',
+                default_value=ue.LinearColor(0., 0., 0., 0.))
+    bounds = node(ue.MaterialExpressionCustom, -2360, -2350, description='Central face UVs',
+                  inputs=rig_inputs(('Coord',)), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT2,
+                  code='return saturate(Coord*2.-float2(.5,.34375));')
+    link(uv, bounds, 'Coord')
+    labels = ('Coord', 'Press', 'PressHeat', 'Lift', 'LiftHeat', 'Act', 'Raised', 'Pull', 'Blow')
+    motion = node(ue.MaterialExpressionCustom, -1220, -2740, description='Cheek and brow tension',
+                  inputs=rig_inputs(labels), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4,
+                  code=programme('SkinMotion'))
+    for j, label in enumerate(('Press', 'Lift')):
+        layer = node(ue.MaterialExpressionTextureSampleParameter2D, -1830, -2660+320*j,
+                     parameter_name=label, texture=maps[j],
+                     sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        link(bounds, layer, 'UVs')
+        link(layer, motion, label)
+        link(layer, motion, label+'Heat', 'A')
+    link(uv, motion, 'Coord')
+    link(act, motion, 'Act')
+    link(act, motion, 'Raised', 'A')
+    link(pull, motion, 'Pull')
+    link(pull, motion, 'Blow', 'A')
+    return motion
+
+
+def skin_normal(node, detail, face, uv, use, act, beads, motion):
     repeat = 5.47 if face else 13.9
     tile = node(ue.MaterialExpressionTextureCoordinate, -1670, 1350, u_tiling=repeat, v_tiling=repeat)
     micro = node(ue.MaterialExpressionTextureSample, -1350, 1350, texture=grain,
                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     link(tile, micro, 'UVs')
     if face:
-        pins = rig_inputs(('Detail', 'Micro', 'Coord', 'Act', 'Raised', 'Beads'))
+        pins = rig_inputs(('Detail', 'Micro', 'Coord', 'Act', 'Raised', 'Beads', 'Motion'))
         pores = node(ue.MaterialExpressionCustom, -653, 1540, description='Pores and expression folds',
                      inputs=pins, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('FaceNormal'))
         link(uv, pores, 'Coord')
         link(act, pores, 'Act')
         link(act, pores, 'Raised', 'A')
         link(beads, pores, 'Beads')
+        link(motion, pores, 'Motion')
     else:
         pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Fine arm and leg texture',
                      inputs=rig_inputs(('Detail', 'Micro')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
@@ -100,8 +136,10 @@ def make_dental():
         raise RuntimeError('Cannot save dental material')
 
 
-def load_map(name, normal=False, mask=False):
-    if '-KeepMaps' in ue.SystemLibrary.get_command_line() and assets.does_asset_exist(dest + '/' + name):
+def load_map(name, normal=False, mask=False, relief=False):
+    args = ue.SystemLibrary.get_command_line()
+    reuse = '-KeepMaps' in args and not (relief and '-RefreshRelief' in args)
+    if reuse and assets.does_asset_exist(dest + '/' + name):
         return assets.load_asset(dest + '/' + name)
     path = folder / (name + '.png')
     if not path.exists():
@@ -117,14 +155,17 @@ def load_map(name, normal=False, mask=False):
     compression = (ue.TextureCompressionSettings.TC_NORMALMAP if normal else
                    ue.TextureCompressionSettings.TC_MASKS if mask else
                    ue.TextureCompressionSettings.TC_DEFAULT)
+    if relief:
+        compression = ue.TextureCompressionSettings.TC_BC7
+        out.set_editor_property('never_stream', True)
     out.set_editor_property('compression_settings', compression)
-    out.set_editor_property('srgb', not (normal or mask))
+    out.set_editor_property('srgb', not (normal or mask or relief))
     out.set_editor_property('max_texture_size', 2048)
     assets.save_loaded_asset(out, False)
     return out
 
 
-def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
+def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., relief=None):
     path = dest + '/' + name
     if assets.does_asset_exist(path):
         mat = assets.load_asset(path)
@@ -171,7 +212,7 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
     product = node(ue.MaterialExpressionMultiply, -370, -160)
     edit.connect_material_expressions(base, '', product, 'A')
     edit.connect_material_expressions(tint, '', product, 'B')
-    act = beads = None
+    act = beads = motion = None
     uv = node(ue.MaterialExpressionTextureCoordinate,-840,-1440)
     load = node(ue.MaterialExpressionScalarParameter,-840,-1060,
                 parameter_name='Exertion',default_value=.18)
@@ -188,14 +229,13 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
                      code=programme('Sweat'))
         link(uv, beads, 'Coord')
         link(load, beads, 'Effort')
-        ports = []
-        for label in ('Complexion','Dye','Weights','Coord','Roots','Effort','Visibility','Micro','Glance','Beads'):
-            pin = ue.CustomInput()
-            pin.set_editor_property('input_name',label)
-            ports.append(pin)
+        motion = skin_motion(node, uv, act, relief)
+        ports = rig_inputs(('Complexion', 'Dye', 'Weights', 'Coord', 'Roots', 'Effort', 'Visibility',
+                            'Micro', 'Glance', 'Beads', 'Motion'))
         glaze = node(ue.MaterialExpressionCustom, -536, -1170,
                      description='Complexion, follicle density, perspiration',
                      inputs=ports, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('Complexion'))
+        link(motion, glaze, 'Motion')
         for target, src in (('Complexion',product),('Dye',fibers),('Weights',mask),('Coord',uv),
                             ('Roots',mask),('Effort',load),('Visibility',visibility),('Glance',edge),('Beads',beads)):
             channel='A' if target=='Roots' else ''
@@ -231,7 +271,7 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
     assign(node(ue.MaterialExpressionConstant, -340, 100, r=.373), prop.MP_SPECULAR)
     if normal:
         detail = layer(normal, '_N', sampler.SAMPLERTYPE_NORMAL, 240)
-        assign(skin_normal(node, detail, bool(donor), uv, glaze, act, beads), prop.MP_NORMAL)
+        assign(skin_normal(node, detail, bool(donor), uv, glaze, act, beads, motion), prop.MP_NORMAL)
     if cavity:
         occ = layer(cavity, '_AO', sampler.SAMPLERTYPE_MASKS, 740)
         channel = node(ue.MaterialExpressionComponentMask, -560, 740, r=True, g=False, b=False, a=False)
@@ -288,6 +328,13 @@ for slot in slots:
 if 'Home' not in maps or 'Visitor' not in maps:
     raise RuntimeError('Prepare both starter athletes before building the master material')
 make_material('M_TourFace', *maps['Home'], .487, 'Visitor', .09)
+if (folder / 'Home_Press.png').exists():
+    for slot in ('Home', 'Tour07'):
+        layers = [load_map(slot+'_'+layer, relief=True) for layer in ('Press', 'Lift')]
+        if not all(layers):
+            raise RuntimeError('Run fit_skin.py before rebuilding the finalist materials')
+        if slot == 'Home':
+            make_material('M_Finals', *maps['Home'], .487, 'Visitor', .09, layers)
 ue.log('BP_FACE_MATERIAL M_TourFace for %d players' % len(maps))
 
 

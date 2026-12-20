@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR
 #include "DNAUtils.h"
+#include "Engine/Texture2D.h"
 #include "RigInstance.h"
 #include "RigLogic.h"
 #include "Misc/FileHelper.h"
@@ -111,9 +112,50 @@ bool Apply(FRigInstance& Rig,const TMap<FString,uint16>& Controls,FaceAction Sha
         Set(TEXT("noseWrinkleL"),.173f);
         Set(TEXT("noseNasolabialDeepenL"),.146f);
         break;
+    case FaceAction::TightenL:
+    case FaceAction::TightenR:
+    {
+        // Narrow the lower lid from the cheek. Leave the upper margin
+        // free to follow the ball or roll over the globe on a blink.
+        const TCHAR* Side=Shape==FaceAction::TightenL ? TEXT("L") : TEXT("R");
+        // Focus already compresses the lids. Preserve the aperture
+        // when a high shoulder and that bilateral control coincide.
+        Set(FString(TEXT("eyeSquintInner"))+Side,.225f);
+        Set(FString(TEXT("eyeCheekRaise"))+Side,.203f);
+        Set(FString(TEXT("noseWrinkle"))+Side,.305f);
+        Set(FString(TEXT("noseNasolabialDeepen"))+Side,.313f);
+        Set(FString(TEXT("browDown"))+Side,.108f);
+        Set(FString(TEXT("mouthUpperLipRaise"))+Side,.104f);
+        break;
+    }
     default: return false;
     }
     return Valid;
+}
+
+// Take the channels for the inner brow, lower lids, cheeks, nose
+// and mouth from the local rig. The authoring step retains only their
+// central half. No editor textures or paths are needed in a replay.
+bool SaveRegions(const FString& Output)
+{
+    IFileManager::Get().MakeDirectory(*Output,true);
+    for (const TCHAR* Group:{TEXT("1_msk_01"),TEXT("1_msk_02"),TEXT("2_msk_01"),TEXT("2_msk_03"),
+                            TEXT("3_msk_01"),TEXT("3_msk_02"),TEXT("13_msk_01")})
+    {
+        const FString Name=FString(TEXT("T_head_wm"))+Group;
+        const FString Path=TEXT("/MetaHumanCharacter/Lookdev_UHM/Skin/Textures/Skin_Animated/")+Name+TEXT(".")+Name;
+        UTexture2D* Region=LoadObject<UTexture2D>(nullptr,*Path);
+        FImage Raw,Image;
+        if (!Region || !Region->Source.IsValid() || !Region->Source.GetMipImage(Raw,0) ||
+            Raw.SizeX!=2048 || Raw.SizeY!=2048) return false;
+        Raw.CopyTo(Image,ERawImageFormat::BGRA8,EGammaSpace::Linear);
+        TArray<uint8> Crop;
+        Crop.Reserve(1024*1024*4);
+        for (int32 Row=352;Row<1376;++Row)
+            Crop.Append(Image.RawData.GetData()+4*(2048*Row+512),1024*4);
+        if (!FFileHelper::SaveArrayToFile(Crop,*(Output/(Name+TEXT(".bgra"))))) return false;
+    }
+    return true;
 }
 
 using FSkeleton=TArray<FTransform>;
@@ -241,6 +283,7 @@ bool PrepareFinalistActions()
     File<<Version<<Count;
     if (!Mesh(File,DNA,Face,Rest,Solver,Controls) || !Mesh(File,DNA,Teeth,Rest,Solver,Controls)) return false;
     const FString Out=FPaths::ProjectSavedDir()/TEXT("Players/Actions.tmp");
-    return FFileHelper::SaveArrayToFile(Bytes,*Out);
+    return FFileHelper::SaveArrayToFile(Bytes,*Out) &&
+           SaveRegions(FPaths::ProjectSavedDir()/TEXT("Players/Regions"));
 }
 #endif

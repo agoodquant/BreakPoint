@@ -311,7 +311,9 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             const auto& A=Focus.Actions;
             const float Cheek=A[Key::Focus]+.59f*A[Key::Delight]+.31f*A[Key::Lift];
             const FLinearColor Crease(A[Key::Frown],Cheek,A[Key::Open],A[Key::Question]);
+            const FLinearColor Pull(A[Key::TightenL],A[Key::TightenR],A[Key::Clench],A[Key::Blow]);
             SkinMaterial->SetVectorParameterValue(TEXT("Expression"),Close ? Crease : FLinearColor::Transparent);
+            SkinMaterial->SetVectorParameterValue(TEXT("CheekPull"),Close ? Pull : FLinearColor::Transparent);
         }
     }
 

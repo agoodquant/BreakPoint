@@ -17,6 +17,25 @@ struct StrokeExpression
         for (int i=0;i<int(FaceAction::Count);++i) Weights[i]+=(next.Weights[i]-Weights[i])*t;
     }
 
+    // A raised shoulder compresses the cheek before the stroke and
+    // the other side takes the strain on the way through. Use the actual
+    // spacing of cheek and deltoid, even on a stretched defensive swing.
+    void Cheeks(const Pose& pose,float effort,float bias)
+    {
+        using Key=FaceAction;
+        const auto& head=pose.bone[3];
+        const Vec chin=pose.joint[3]+head.front*.071f-head.up*.04f;
+        const auto pressure=[&](int arm,float side)
+        {
+            const Vec cheek=chin+head.right*(side*.058f);
+            const float gap=(pose.joint[arm]-cheek).Length();
+            const float crowd=1-Ease(.129f,.327f,gap);
+            return std::clamp(effort*(.58f+.60f*crowd+bias*side),0.f,.78f);
+        };
+        (*this)[Key::TightenL]=pressure(10,-1.f);
+        (*this)[Key::TightenR]=pressure(13, 1.f);
+    }
+
     // The server finishes a small pursed breath and lifts his gaze. The
     // receiver draws air through the nose, then sets the jaw for the toss.
     void Opening(bool server,float cue,float lift,float set)
@@ -108,6 +127,13 @@ struct StrokeExpression
         (*this)[Key::Shift]=(vale?-.21f:.24f)*(.74f*edge+.66f*loss+.14f*read-.51f*air.Recover)
                            -.083f*twist*edge;
         (*this)[Key::Curl]=(vale?.081f:.259f)*hit+.197f*cheer+.166f*loss;
+
+        // Pressure builds from below the eyes, peaks after the jaw
+        // releases and persists briefly as the mouth begins to close.
+        // The same breath envelope keeps drop shots and blocks quiet.
+        const float pressure=.051f*read+.126f*prepare+.229f*braced+
+            (vale?.514f:.631f)*hit+.221f*air.Recover+.61f*call+.317f*rue;
+        Cheeks(pose,pressure,vale?-.092f:.075f);
     }
 };
 }

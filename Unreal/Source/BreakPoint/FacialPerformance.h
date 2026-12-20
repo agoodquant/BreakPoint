@@ -6,6 +6,7 @@ namespace Harbour
 enum class FaceAction
 {
     Open, Blow, Stretch, Lift, Clench, Seal, Flare, Frown, Focus,
-    Question, Delight, Dismay, Breath, Swallow, BraceL, BraceR, Shift, Curl, Count
+    Question, Delight, Dismay, Breath, Swallow, BraceL, BraceR, Shift, Curl,
+    TightenL, TightenR, Count
 };
 }

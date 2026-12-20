@@ -64,6 +64,10 @@ float seal=lipsWide*smoothstep(.558,.58,uv.y)*(1.-smoothstep(.591,.607,uv.y));
 float interior=1.-smoothstep(.019,.039,uv.y);
 float occlusion=lerp(1.,.47,seal)*lerp(1.,.26,interior);
 skin*=transmission*occlusion;
+// Warm the working skin and shelter the floor of the fold. Its facing
+// bank still catches the key light through the matching tangent normals.
+skin*=1.+float3(.061,-.088,-.098)*Motion.w;
+skin*=1.-float3(.74,.91,.93)*Motion.z;
 skin*=1.+float3(.044,-.045,-.063)*max(cheek,.38*nose)*Effort;
 skin*=1.+float3(.01,-.055,-.036)*lips;
 float throat=smoothstep(.621,.75,uv.y);

@@ -81,6 +81,8 @@ if (!$PairOnly) {
     Invoke-HarbourEditor -Log 'FinalistActions' -Options @('-run=HarbourFaces','-FinalistActions')
     & $Blender -b --factory-startup --threads 4 --python-exit-code 1 --python "$PSScriptRoot\fit_actions.py"
     if ($LASTEXITCODE -ne 0) { throw 'Expression fitting failed.' }
+    & $Python "$PSScriptRoot\fit_skin.py"
+    if ($LASTEXITCODE -ne 0) { throw 'Skin relief fitting failed.' }
     Invoke-HarbourEditor -Log 'StadiumPeople' -Options @('-run=HarbourFaces','-Grandstand')
     & $Blender -b --factory-startup --threads 4 --python-exit-code 1 --python "$PSScriptRoot\fit_spectators.py"
     if ($LASTEXITCODE -ne 0) { throw 'Spectator fitting failed.' }

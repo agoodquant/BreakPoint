@@ -58,7 +58,10 @@ struct ShirtOcclusion
     {
         const float arms=Left.Cover(p,n)+Right.Cover(p,n);
         const float shade=.67f*arms+.598f*Ribs.Cover(p,n)+.415f*Head.Cover(p,n);
-        return std::max(.334f,1.f-shade);
+        // Under a raised sleeve the knit sees less open sky. Follow
+        // the normals of the moving folds right up to the shoulder.
+        const float sky=.57f+.43f*Ease(-.91f,.56f,n.y);
+        return std::max(.315f,sky*(1.f-shade));
     }
 };
 }

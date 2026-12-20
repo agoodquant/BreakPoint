@@ -114,6 +114,29 @@ void CheckShirtLight()
         prior=shade;
     }
     Check(prior==0,"distant arm clears the shirt");
+
+    ShoulderDrape drape;
+    drape.Chest=.81f;
+    drape.Blade=.53f;
+    drape.Raise=.7f;
+    drape.Leading=.82f;
+    for (int i=0;i<40;++i)
+    {
+        const float angle=2*Pi*i/40.f;
+        const auto slack=drape.Strip(.06f,std::cos(angle),std::sin(angle));
+        const auto taut=drape.Strip(.31f,std::cos(angle),std::sin(angle));
+        float gathered=0,extended=0;
+        for (int step=0;step<=100;++step)
+        {
+            const float t=step*.01f;
+            const auto pleat=slack.Gather(t);
+            Check(std::abs(pleat.Height)<.009f && pleat.Shade>.35f && pleat.Shade<1.24f,"bounded sleeve folds");
+            if (step==0 || step>92) Check(pleat.Height==0 && pleat.Shade==1,"fold clears both bindings");
+            gathered+=std::abs(pleat.Height);
+            extended+=std::abs(taut.Gather(t).Height);
+        }
+        Check(gathered>1.6f*extended && extended>.002f,"sleeve releases with reach");
+    }
 }
 
 template<class Fabric> void CheckKit(const Rig& rig)

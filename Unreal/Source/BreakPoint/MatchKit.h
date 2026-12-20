@@ -390,12 +390,16 @@ template<KitDetail Detail> struct PlayerKit
                 const float rim=band ? band->Radius(radial,press,force) :
                     .0669f+.00104f*std::sin(angle*5)+.00153f*force+std::clamp(press*.17f,-.00061f,.00126f);
                 const Vec end=cuff+radial*rim;
+                ShoulderDrape::SleeveStrip strip;
+                if constexpr (Close || Track)
+                    if (fittedNeck) strip=shoulder.Strip((end-start).Length(),co,si);
                 for (int j=0;j<SleeveRows;++j)
                 {
                     const float t=(j+1.f)/SleeveRows;
                     const float bunch=4*t*(1-t);
                     const float ridge=.21f*press*std::sin(18*t+angle*3.f);
-                    const float flex=.0041f*force*(.8f+.2f*co)+shoulder.Sleeve(t,co,si);
+                    const auto fold=strip.Gather(t);
+                    const float flex=.0041f*force*(.8f+.2f*co)+shoulder.Sleeve(t,co,si)+fold.Height;
                     const Vec p=cloth.Deltoid(start,end,axis,outward,spine.up,radial,t,co,angle,j==SleeveRows-2)
                         +(lag*.32f+radial*(ridge+flex))*bunch;
                     const float u=2.f*i/Loop;
@@ -403,7 +407,7 @@ template<KitDetail Detail> struct PlayerKit
                     const int cuffBand=(id%3==0 ? 3 : 4);
                     if (j==SleeveRows-cuffBand) color=Mix(insert,edge,id%3==1?.88f:.52f);
                     if (j>=SleeveRows-2) color=base*.70f;
-                    color=color*(1.f-.27f*std::max(0.f,-co)*(1-t)+ridge*17.f);
+                    color=color*((1.f-.27f*std::max(0.f,-co)*(1-t)+ridge*17.f)*fold.Shade);
                     if (i==Loop/4 || i==Loop*3/4) color=color*.89f;
                     Vertices[Sleeve(side,j,i)]={p,{},color,12.f+u,t*1.4f};
                 }

@@ -88,6 +88,42 @@ struct ShoulderDrape
         return trap+clavicle;
     }
 
+    // Measure the current distance from the shoulder seam to the cuff,
+    // once per strip of cloth. Compression moves a pair of diagonal
+    // folds towards the armhole. A reaching shoulder pulls them flat.
+    struct SleeveFold
+    {
+        float Height=0,Shade=1;
+    };
+
+    struct SleeveStrip
+    {
+        float Slack=0,Roll=0,Pitch=0;
+
+        SleeveFold Gather(float t) const
+        {
+            if (Slack<=0 || t<=0 || t>=.917f) return {};
+            const float amount=Slack*Ease(0.f,.21f,t)*(1-Ease(.763f,.917f,t));
+            const float primary=t-Roll,secondary=t-Pitch;
+            const float lip=Peak(primary/.116f)+.71f*Peak(secondary/.101f);
+            const float tuck=Peak((primary+.095f)/.115f)+.65f*Peak((secondary+.089f)/.087f);
+            return {amount*(.0062f*lip-.00127f*tuck),
+                    1+amount*(.159f*lip-.381f*tuck)};
+        }
+    };
+
+    SleeveStrip Strip(float span,float co,float si) const
+    {
+        const float shortSide=1-Ease(.067f,.29f,span);
+        const float squeeze=.5f*(Chest+Blade+(Chest-Blade)*si);
+        const float under=.5f-.5f*co;
+        const float slack=(.29f+.71f*shortSide)*(.55f+.38f*under+.32f*squeeze);
+        const float turn=si*(.133f+.087f*Leading-.072f*Braking);
+        const float roll=.623f-.182f*under+turn+.103f*co*si-.089f*shortSide;
+        const float pitch=roll-.237f-.126f*si+.063f*Raise;
+        return {slack,roll,pitch};
+    }
+
     // The leading and trailing halves of the deltoid tighten in turn.
     // Fade to zero at both bindings. The cuff stays attached to the arm.
     float Sleeve(float t,float cosine,float sine) const

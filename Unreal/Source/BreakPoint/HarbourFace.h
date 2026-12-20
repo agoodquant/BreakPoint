@@ -15,7 +15,7 @@ struct FHarbourExpression
         int32 Section=INDEX_NONE;
         float Offset=0.f;
         double RestPitch=0.;
-        TArray<FVector> Points,Direction;
+        TArray<FVector> Points,Direction,OpticalNormals;
         TArray<double> RestDepths;
         TArray<FVector2D> Coordinates;
         TArray<FColor> Rim;

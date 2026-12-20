@@ -69,6 +69,7 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         const auto& Vertices=Head->GetProcMeshSection(Eye.Section)->ProcVertexBuffer;
         const FVector Center=Head->GetProcMeshSection(Eye.Section)->SectionLocalBox.GetCenter();
         Eye.Offset=float(Center.Y*.01);
+        if (Rig.Ready()) Eye.OpticalNormals.SetNumUninitialized(Vertices.Num());
         for (const auto& V:Vertices)
         {
             Eye.Points.Add(V.Position);
@@ -236,6 +237,7 @@ void FHarbourExpression::EyesAt(UProceduralMeshComponent* Head,float Blink,bool 
         const float Yaw=FMath::Clamp(Focus.EyesX-FMath::Atan(Eye.Offset*Focus.Vergence),-.367f,.367f);
         const FQuat EyeRotation=FRotator(FMath::RadiansToDegrees(Eye.RestPitch-Focus.EyesY),
                                          FMath::RadiansToDegrees(Yaw),0).Quaternion();
+        const FVector Axis=EyeRotation.GetAxisX();
         const float Closure=FMath::SmoothStep(.39f,.924f,Blink);
         const auto& Lid=Lids.Eyes[int32(Eye.Offset>0)];
         const bool Bound=Lid.Upper.Indices.Num()>=8 && Lid.Lower.Indices.Num()>=8;
@@ -244,6 +246,15 @@ void FHarbourExpression::EyesAt(UProceduralMeshComponent* Head,float Blink,bool 
         {
             const FVector Iris=EyeRotation.UnrotateVector(Eye.Direction[I]);
             Eye.Coordinates[I]=FVector2D(.5+.5*Iris.Y,.5-.5*Iris.Z);
+            if (!Eye.OpticalNormals.IsEmpty())
+            {
+                // The wet cornea has a tighter radius than the rest of
+                // the globe. Move the crown with the gaze while keeping
+                // the socket and the lid seal in the skull's frame.
+                const FVector& D=Eye.Direction[I];
+                const double Rise=.412*FMath::SmoothStep(.6,.96,Iris.X);
+                Eye.OpticalNormals[I]=(D+(D*Iris.X-Axis)*Rise).GetSafeNormal();
+            }
             auto& P=Eye.Points[I];
             P.X=Eye.RestDepths[I]-.184*Closure;
             if (Bound && Eye.Direction[I].X>-.13)
@@ -254,7 +265,7 @@ void FHarbourExpression::EyesAt(UProceduralMeshComponent* Head,float Blink,bool 
                 Eye.Rim[I]=FColor(Pack(Top),Pack(Lower),Pack(Y-3.14),255);
             }
         }
-        Head->UpdateMeshSection(Eye.Section,Eye.Points,TArray<FVector>(),Eye.Coordinates,Eye.Rim,TArray<FProcMeshTangent>());
+        Head->UpdateMeshSection(Eye.Section,Eye.Points,Eye.OpticalNormals,Eye.Coordinates,Eye.Rim,TArray<FProcMeshTangent>());
     }
 }
 

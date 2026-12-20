@@ -94,6 +94,28 @@ void LateBlock(int surface)
     Check(g.Hits==4 && peak>2.65f && landing>4 && landing<7 && block<70,"short, high reply");
 }
 
+void CheckShirtLight()
+{
+    // A forearm moves over a point on the shirt and lifts away.
+    const Vec surface{},out{0,0,1};
+    const auto cast=[&](float x,float z,Vec normal)
+    {
+        ShirtOcclusion::Capsule limb({x,-.22f,z},{x,.22f,z},.05f);
+        return limb.Cover(surface,normal);
+    };
+    float prior=cast(0,.058f,out);
+    Check(prior>.62f && prior<=1.f && cast(0,-.058f,out)==0.f,"cloth shadows face the limb");
+    Check(cast(0,.058f,{0,0,-1})==0.f,"cloth back remains clear");
+    Check(cast(0,.096f,out)<prior,"moving the elbow away restores light");
+    for (int step=1;step<=250;++step)
+    {
+        const float shade=cast(.001f*step,.058f,out);
+        Check(shade>=0 && shade<=prior && prior-shade<.032f,"soft moving arm shadow");
+        prior=shade;
+    }
+    Check(prior==0,"distant arm clears the shirt");
+}
+
 template<class Fabric> void CheckKit(const Rig& rig)
 {
     Fabric kit;
@@ -735,6 +757,7 @@ void CheckMotion()
     CheckCradle(rig);
     CheckServiceContact(rig);
     CheckServiceMargin();
+    CheckShirtLight();
     CheckKit<MatchKit>(rig);
     CheckKit<TrackingKit>(rig);
     CheckKit<BroadcastKit>(rig);

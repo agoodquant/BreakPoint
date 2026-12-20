@@ -2,6 +2,7 @@
 #include "StrokePose.h"
 #include "MuscleLoad.h"
 #include "ShirtDrape.h"
+#include "ShirtOcclusion.h"
 #include "ShoulderDrape.h"
 #include "SleeveFit.h"
 #include "SleeveSeam.h"
@@ -422,6 +423,19 @@ template<KitDetail Detail> struct PlayerKit
             c.Normal=c.Normal+n;
         }
         for (auto& v:Vertices) v.Normal=v.Normal.Unit();
+        if constexpr (Close || Track)
+        {
+            if (!fittedNeck) return;
+            const ShirtOcclusion ambient(pose);
+            panels(4,[&](int section)
+            {
+                for (int i=section*ShirtCount/4;i<(section+1)*ShirtCount/4;++i)
+                {
+                    auto& v=Vertices[i];
+                    v.Color=v.Color*ambient.Light(v.Position,v.Normal);
+                }
+            });
+        }
     }
 };
 using MatchKit=PlayerKit<KitDetail::CloseUp>;

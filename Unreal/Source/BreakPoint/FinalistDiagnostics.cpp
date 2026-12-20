@@ -104,6 +104,21 @@ void AHarbourGameMode::RunFinalistTest()
     {
         const auto& Expression=View->Expressions[Who];
         const auto& Pose=Expression.Focus.Actions;
+        for (const auto& Eye:Expression.Eyes)
+        {
+            bool Valid=!Eye.Direction.IsEmpty() && Eye.OpticalNormals.Num()==Eye.Direction.Num();
+            for (int32 I=0;Valid && I<Eye.Direction.Num();++I)
+            {
+                const FVector& N=Eye.OpticalNormals[I];
+                Valid=N.IsNormalized() && FVector::DotProduct(N,Eye.Direction[I])>.95;
+            }
+            if (!Valid)
+            {
+                UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS invalid cornea at %d"),Stage);
+                FinishDiagnostics(false,TEXT("FINALISTS"));
+                return;
+            }
+        }
         if (!Expression.Detailed || !MatchesActions(Expression.Rig.Face,Pose) ||
             !MatchesActions(Expression.Rig.Dentition,Pose))
         {

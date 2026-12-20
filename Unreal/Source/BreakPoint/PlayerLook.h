@@ -25,7 +25,7 @@ namespace PlayerLook
     inline FLinearColor BodyTint(int32 Id)
     {
         constexpr uint32 Swatch[]={0x6c412e,0x633a2b,0x9f6a5a,0xa36852,0xa66c57,0x7d4e40,
-                                   0xb47359,0x49271b,0x4f2a1b,0x7e4d38,0xb0765e,0x613626};
+                                   0xb47359,0x482a1c,0x4f2a1b,0x7e4d38,0xb0765e,0x613626};
         const int32 I=FMath::Clamp(Id,0,Harbour::TourSize-1);
         return (Color(Swatch[I])*(1-BlendAmount[I])+Color(Swatch[BlendSource[I]])*BlendAmount[I])*
                FLinearColor(4.64f,5.1f,6.45f)*FaceTint(Id);

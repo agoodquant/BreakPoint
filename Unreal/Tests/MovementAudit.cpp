@@ -3,6 +3,7 @@
 #include "StrokeTrace.h"
 #include "CameraTrace.h"
 #include "../Source/BreakPoint/SolanaLens.h"
+#include "../Source/BreakPoint/CloseUpLens.h"
 #include "../Source/BreakPoint/SolanaScore.h"
 #include "../Source/BreakPoint/MatchPilot.h"
 #include <fstream>
@@ -136,6 +137,62 @@ int CameraAudit()
     return pass?0:1;
 }
 
+// Audit the inserted shot separately from the high court camera.
+// Track the exact hitter and insist on one sound at the recorded impact.
+struct CloseUpAudit
+{
+    CloseUpLens close;
+    int inserts[2]{},heard[2]{},cues=0,portraits=0;
+    CourtsideLens previous{};
+
+    const char* Sample(const Session& show,const Rig& rig,bool impact)
+    {
+        if (!show.AtPlayer())
+        {
+            if (close.Active() && cues!=1) return "Missed replay impact";
+            close.Clear();
+            return nullptr;
+        }
+        const auto& tape=show.History;
+        const int k=show.PlayerContact(),side=show.CameraPlayer();
+        if (side<0 || side>1 || k<0 || k>=tape.Count() || tape.Recorded(k).Note.Hitter!=side)
+            return "Wrong close-up subject";
+        const bool fresh=close.Changed(k,side);
+        if (fresh)
+        {
+            if (close.Active()) return "Player changed during an insert";
+            close.Prepare(tape,k,side,rig);
+            ++inserts[side];
+            cues=0;
+        }
+        if (impact)
+        {
+            if (++cues!=1 || show.Highlight.Seconds()!=0 || tape.Tick()!=k)
+                return "Mistimed replay sound";
+            ++heard[side];
+        }
+        const float at=tape.Position()*MatchClock::Rate;
+        const auto view=close.Compose(at,tape.Recorded(k).Players[side].Scale(),true);
+        const float distance=(view.Eye-view.Focus).Length();
+        const float height=distance*std::tan(view.Fov*Pi/360.f)*9.f/8.f;
+        if (!(close.Performance(at).Initialized && height>.39f && height<.68f &&
+              distance>4.9f && view.Eye.y>=.52f && view.Eye.y<=2.74f))
+            return "Invalid player framing";
+        if (!fresh && (view.Eye.y!=previous.Eye.y || (view.Focus-previous.Focus).Length()>=.055f))
+            return "Unstable close-up";
+        ++portraits;
+        previous=view;
+        return nullptr;
+    }
+
+    bool Passed() const
+    {
+        std::printf("Close-ups: %d Vale, %d Rios, %d samples, %d impact cues\n",
+                    inserts[0],inserts[1],portraits,heard[0]+heard[1]);
+        return inserts[0] && inserts[1] && inserts[0]==heard[0] && inserts[1]==heard[1];
+    }
+};
+
 // Use the same shortcut and the same rig as the playable final. These
 // counts cover the live match, including late-game fatigue. Replays and
 // introductions use their own cameras and do not belong to the main shot.
@@ -156,6 +213,7 @@ int FinalAudit(const Rig& rig)
     SolanaLens lens;
     bool cut=true;
     int points=0,contacts=0,strokes=0,crowded=0;
+    CloseUpAudit closeUps;
     int samples=0,lostFeet=0,lostBall=0,replay=0,sun=0;
     constexpr int limit=90*60*MatchClock::Rate;
     for (int tick=0;tick<limit && game.State!=Phase::Finished;++tick)
@@ -181,6 +239,11 @@ int FinalAudit(const Rig& rig)
         }
         sun=game.Afternoon.Ticks;
         if (show.History.Active()) ++replay;
+        if (const char* problem=closeUps.Sample(show,rig,event.ReplayHit))
+        {
+            std::printf("%s at step %d\n",problem,tick);
+            return 1;
+        }
         if (show.Introducing() || !show.MainFeed())
         {
             cut=true;
@@ -205,7 +268,8 @@ int FinalAudit(const Rig& rig)
         }
     }
     const bool pass=game.State==Phase::Finished && points>=24 && replay && sun && samples &&
-                    !lostFeet && !lostBall && strokes && crowded*10<strokes;
+                    !lostFeet && !lostBall && strokes && crowded*10<strokes &&
+                    closeUps.Passed();
     std::printf("Solana Final: %d points, %d contacts, %d/%d crowded strokes\n"
                 "At 120 Hz: %d live, %d replay, %d feet lost, %d balls lost: %s\n",
                 points,contacts,crowded,strokes,samples,replay,lostFeet,lostBall,pass?"PASS":"FAILED");

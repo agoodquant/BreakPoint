@@ -52,11 +52,18 @@ class CloseUpLens
             return Cover(a,b,axis,r)+.75f*Cover(a+mouth,b+mouth,axis,r);
         };
         const float facing=front.Dot(axis);
-        float score=6.1f*std::max(0.f,.68f-facing)+std::abs(.923f-facing);
+        // A brim hides the eyes when viewed from above the player's
+        // brow line. Judge that angle in the moving skull frame, not
+        // against the horizon. An uncovered face has more room to tilt.
+        const bool visor=p.Description().Hair==Haircut::Cap;
+        const float slope=Direction(p,who,head.up).Dot(axis);
+        const float pitch=std::atan2(slope,std::max(.18f,facing));
+        const float covered=visor ? 1.92f*Ease(.254f,.453f,pitch) : .38f*Ease(.235f,.682f,pitch);
+        float score=covered+4.93f*std::max(0.f,.724f-facing)+std::abs(.939f-facing);
         for (int i:{10,13})
         {
             const auto& j=pose.joint;
-            score+=.63f*block(d(j[i]),d(j[i+1]),.089f);
+            score+=.95f*block(d(j[i]),d(j[i+1]),.083f);
             score+=block(d(j[i+1]),d(j[i+2]),.057f);
         }
         const Vec centre=d(pose.StringCentre());
@@ -102,16 +109,27 @@ private:
         Edition=edition;
         Frames.clear();
         Frames.reserve(end-Start+1);
-        constexpr int count=17;
+        // Allow a low courtside mount below a visor and a raised seat
+        // looking across the follow-through. Pick one for the entire hit.
+        constexpr int lateral=19;
+        constexpr float pitches[]={-.151f,-.087f,-.031f,.042f,.117f,.192f};
+        constexpr int count=lateral*int(std::size(pitches));
         float scores[count]{};
         Vec axes[count];
         const auto& strike=read(tick).Players[who];
-        const float height=strike.Motion==0 || strike.Overhead ? .04f : -.067f;
+        const bool high=strike.Motion==0 || strike.Overhead;
+        const bool cap=strike.Description().Hair==Haircut::Cap;
+        // A fast wrap across the face is best seen over the upper
+        // arm. A two-handed strike leaves space below the brow.
+        const bool wrap=!cap && strike.Motion==1 && !strike.Volley && !strike.Slice;
+        const float ideal=high ? .083f : cap ? -.116f : wrap ? .062f : -.074f;
         for (int j=0;j<count;++j)
         {
-            const float yaw=(j-8)*.134f;
+            const float yaw=(j%lateral-lateral/2)*.123f;
+            const float height=pitches[j/lateral];
             axes[j]=Direction(strike,who,{std::sin(yaw),height,std::cos(yaw)}).Unit();
-            scores[j]=.49f*std::abs(std::abs(yaw)-.438f);
+            scores[j]=1.17f*std::abs(std::abs(yaw)-.51f)+
+                (high ? 16.f : wrap ? 27.f : 9.f)*std::abs(height-ideal);
         }
 
         PlayerFocus gaze;
@@ -130,14 +148,17 @@ private:
             Frames.push_back({gaze,world,{}});
             if (i>=tick-24 && i<=tick+31 && (i-tick)%3==0)
             {
-                const float weight=1.f-.46f*Ease(12,33,float(std::abs(tick-i)));
+                const float weight=1.f-.65f*Ease(8,33,float(std::abs(tick-i)));
                 for (int j=0;j<count;++j) scores[j]+=weight*Cost(p,pose,who,axes[j]);
             }
         }
         Axis=axes[std::min_element(scores,scores+count)-scores];
         const auto mark=Frames[tick-Start].Face;
         Station=mark+Axis*Throw;
-        Station.y=std::max(1.28f,Station.y);
+        // Keep above the net if the sightline crosses it. Otherwise
+        // use the low mount for a player leaning into a deep drive.
+        const bool across=mark.z*Station.z<0;
+        Station.y=std::clamp(Station.y,across ? 1.39f : .52f,2.74f);
         // A symmetrical filter in court time lets a nod, a step and the
         // instant of impact move inside the frame without a chasing pan.
         for (int i=0;i<int(Frames.size());++i)
@@ -173,7 +194,7 @@ public:
         Vec eye=target+ray*std::clamp(delta.Length(),Throw-.77f,Throw+.77f);
         // Tilt to cover the knee bend. The tripod stays at its set
         // height through the reach and the drive up from a low ball.
-        eye.y=Station.y+.055f;
+        eye.y=Station.y;
         const float fov=360.f/Pi*std::atan((16.f/9.f)*span/(eye-target).Length());
         return {eye,target,fov};
     }

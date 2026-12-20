@@ -91,6 +91,9 @@ void CheckPlayerLens(const Rig& rig)
             const auto next=lens.Compose(float(k+n)+.5f,size,true);
             const auto ray=now.Eye-now.Focus;
             const float height=ray.Length()*std::tan(now.Fov*Pi/360.f)*9.f/16.f*2.f;
+            Check(now.Eye.y==next.Eye.y,"pan from a steady support");
+            if (k==winner && n==0)
+                Check(now.Eye.y>1.4f,"watch the winning high ball from the stands");
             Check(height>.39f && height<.68f && ray.Length()>4.9f && (now.Eye-next.Eye).Length()<.065f,
                   "smooth long lens and stable headroom across the drive");
             ++moments;
@@ -134,7 +137,9 @@ void CheckPlayerLens(const Rig& rig)
                 Check(std::abs(eyes.Yaw-measured.Yaw)<.0001f &&
                       std::abs(eyes.Blink-measured.Blink)<.0001f,"same eyes in the studio and tight lens");
                 const auto frame=lens.Compose(shot.Clock,shot.Reply().Players[shot.Subject].Scale(),false);
-                Check(frame.Fov>5 && frame.Fov<17 && frame.Eye.y>1.2f,"stable lens on toss and low volley");
+                Check(frame.Fov>5 && frame.Fov<17 && frame.Eye.y>=.52f && frame.Eye.y<=2.74f &&
+                      frame.Eye.y==lens.Compose(float(shot.Impact),1.f,false).Eye.y,
+                      "fixed lens height on toss and low volley");
             }
             Controls next;
             next.Row=1;

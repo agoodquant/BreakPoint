@@ -14,6 +14,9 @@ float ring=1.-smoothstep(.173,.241,r);
 float field=dot(IrisMap.rgb,float3(.45,.34,.21));
 float bands=lerp(.87,.596+.711*field,detail);
 float3 iris=Pigment.rgb*(.172+ring*(.648+.133*detail*streak))*bands;
+// A darker limbal ring separates the iris from the sclera as
+// the lid follows a downward gaze.
+iris*=1.-.24*smoothstep(.163,.234,r);
 float border=clamp(.418*size,.0035,.028);
 float3 body=lerp(float3(.0014,.00091,.00081),iris,smoothstep(Aperture-border,Aperture+border,r));
 float collarette=smoothstep(Aperture,Aperture+.017,r)*(1.-smoothstep(Aperture+.025,Aperture+.088,r));
@@ -41,8 +44,8 @@ float coverage=1.-smoothstep(.105,.317,size);
 float l=length((light+float2(.106,-.013))*float2(.671,1.08));
 float b=length((light-float2(.102,.036))*float2(.752,1.));
 float spark=(1.-smoothstep(.012,.059+.29*size,l))+.31*(1.-smoothstep(.005,.043+.2*size,b));
-float sky=.016*smoothstep(-.017,.13,light.y)*(1.-smoothstep(.14,.194,light.y));
-float tear=.086*(1.-smoothstep(.0,.043+.23*size,abs(lower-.064)))*smoothstep(.24,.6,abs(light.x));
-float wet=(.043*pow(1.-saturate(dot(N,V)),2.)+sky)*lash*bevel;
+float sky=.0095*smoothstep(-.017,.13,light.y)*(1.-smoothstep(.14,.194,light.y));
+float tear=.062*(1.-smoothstep(.0,.043+.23*size,abs(lower-.064)))*smoothstep(.24,.6,abs(light.x));
+float wet=(.023*pow(1.-saturate(dot(N,V)),2.)+sky)*lash*bevel;
 spark*=smoothstep(.015,.149,upper)*smoothstep(.01,.082,lower);
-return body+wet+float3(.78,.844,.889)*(tear+spark*coverage*(.59+.43*detail)*smoothstep(.68,.92,dot(N,H)));
+return body+wet+float3(.769,.834,.904)*(tear+spark*coverage*(.60+.412*detail)*smoothstep(.68,.92,dot(N,H)));

@@ -345,9 +345,9 @@ def make_eyes():
     bounce = node(ue.MaterialExpressionMultiply, -309, -237, const_b=.065)
     pin(iris, bounce, 'A')
     edit.connect_material_property(bounce, '', ue.MaterialProperty.MP_EMISSIVE_COLOR)
-    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 210, r=.228),
+    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 210, r=.313),
                                    '', ue.MaterialProperty.MP_ROUGHNESS)
-    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 300, r=.419),
+    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 300, r=.175),
                                    '', ue.MaterialProperty.MP_SPECULAR)
     if not assets.save_loaded_asset(mat, False):
         raise RuntimeError('Cannot save eye material')

@@ -62,7 +62,7 @@ struct FCapPattern
         const double Arc=FMath::Sqrt(FMath::Max(0.,1.-FMath::Pow(FMath::Abs(Q),5.)));
         P.X+=-.55+V*(1.25+6.38*Arc);
         P.Y+=S*(.78*V-.09);
-        P.Z+=.23-.08*S*S-.57*V-(.52+1.31*S*S)*V*V+.21*V*V*V;
+        P.Z+=.23-.08*S*S-.27*V-(.205+1.18*S*S)*V*V+.21*V*V*V;
         return P;
     }
 };

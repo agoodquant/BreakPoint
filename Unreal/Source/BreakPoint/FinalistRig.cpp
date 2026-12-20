@@ -1,4 +1,5 @@
 #include "FinalistRig.h"
+#include "PlayerWork.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "ProceduralMeshComponent.h"
@@ -116,12 +117,12 @@ void FFinalistRig::Update(UProceduralMeshComponent* Head,const Harbour::StrokeEx
         Rim.Top[I]=Posed(Margin[0][I]);
         Rim.Bottom[I]=Posed(Margin[1][I]);
     }
-    for (int32 I=0;I<Teeth.Num();++I)
+    FPlayerWork::ForEach(Teeth.Num(),900,[&](int32 I)
     {
         Teeth[I]=Rest[I]+FVector(Dentition.Shift[I]);
         Exposure[I]=FVector2D(Rim.Exposure(ToPoint(Teeth[I])),0.);
         Directions[I]=(Normals[I]+FVector(Dentition.Slope[I])).GetSafeNormal();
-    }
+    });
     Head->UpdateMeshSection(ToothSection,Teeth,Directions,{},Exposure,{},{},{},{});
     if (auto* Dental=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(ToothSection)))
     {

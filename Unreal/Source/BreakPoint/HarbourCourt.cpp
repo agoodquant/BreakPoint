@@ -3,6 +3,7 @@
 #include "RacketCap.h"
 #include "HarbourFace.h"
 #include "PlayerLook.h"
+#include "PlayerWork.h"
 #include "Apparel.h"
 #include "SolanaWarmup.h"
 #include "Materials/MaterialInterface.h"
@@ -197,7 +198,11 @@ template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMesh
     const int32 Identity=Player.Identity;
     const float Damp=Harbour::Ease(.04f,.58f,Player.Fatigue);
     Jersey.Fit(Pose,Away,Time,FMath::Max(Player.Run,Player.Effort),Identity,Player.Cloth,Damp,
-               Binding.Tension,Binding.Sleeves.Band[0].Length>0 ? &Binding.Sleeves : nullptr);
+               Binding.Tension,Binding.Sleeves.Band[0].Length>0 ? &Binding.Sleeves : nullptr,
+               [](int Count,const auto& Panel)
+               {
+                   FPlayerWork::ForEach(Count,1,Panel);
+               });
     const int32 Index=int32(Athlete.parts.size());
     const int32 N=int32(Jersey.Vertices.size());
     if (Initial)
@@ -258,14 +263,14 @@ void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInter
         return Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
     });
     auto Attachments=Harbour::CourtWear::Fit(Pose,Body);
-    for (int32 I=0;I<Buffer.Points.Num();++I)
+    FPlayerWork::ForEach(Buffer.Points.Num(),1800,[&](int32 I)
     {
         const auto& V=Wear.Vertices[I];
         Vec Point,Normal;
         Harbour::CourtWear::Mount(V,Attachments,Point,Normal,&Wrists);
         Buffer.Points[I]=Court(Point)*100;
         Buffer.Normals[I]=Court(Normal);
-    }
+    });
     if (Initial) Buffer.Build(Model,Index,Material,FLinearColor::White);
     else Buffer.UpdatePlayer(Model,Index);
 }
@@ -312,10 +317,13 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
     // Seat the fingertips using the same fitted hand at every camera
     // distance. The wristband follows the corrected joint below.
     Binding.Skin.SettleFingertips(Pose,P,Body);
-    Source.Skin(Body,Binding.Tension,[&](int I,Vec Pos,Vec N)
+    FPlayerWork::Ranges(Buffer.Points.Num(),1450,[&](int32 Begin,int32 End)
     {
-        Buffer.Points[I]=Court(Pos)*100;
-        Buffer.Normals[I]=Court(N).GetSafeNormal();
+        Source.SkinRange(Body,Binding.Tension,Begin,End,[&](int I,Vec Pos,Vec N)
+        {
+            Buffer.Points[I]=Court(Pos)*100;
+            Buffer.Normals[I]=Court(N).GetSafeNormal();
+        });
     });
     FitAccessories(Model,Material,Pose,Body,Away,Initial);
     if (ClosePlayer==int32(Away) || Paired)
@@ -329,11 +337,11 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         if (Initial || Directions.size()!=Source.Vertices.size())
             Harbour::SurfaceDirection::Bind(Directions,Source,Read);
         Buffer.Tangents.SetNum(Buffer.Points.Num());
-        for (int32 I=0;I<Buffer.Points.Num();++I)
+        FPlayerWork::ForEach(Buffer.Points.Num(),2900,[&](int32 I)
         {
             const auto& Basis=Directions[I];
             Buffer.Tangents[I]=FProcMeshTangent(Court(Basis.Tangent(I,Read(I,true),Read)),Basis.Flip);
-        }
+        });
     }
     else if (!Buffer.Tangents.IsEmpty()) Buffer.Tangents.Reset();
     Binding.Sleeves.Measure(Body,Binding.Tension,Source,[&](int I)

@@ -1,5 +1,6 @@
 #include "HarbourFace.h"
 #include "HarbourNeck.h"
+#include "PlayerWork.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -146,6 +147,10 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
             (Rig.Ready() && (Rig.Face.Moving[Index] || Follow>0 || Soft>0)))
             Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow,Follow,Soft,Falloff});
     }
+    // Wide shots only deform the neck. Keep indices into the same bind
+    // pose so a camera cut can still restore every face vertex at once.
+    for (int32 I=0;I<Controls.Num();++I)
+        if (Controls[I].Neck>0.) NeckControls.Add(I);
     Collar.Bind(Head,SkinSection,NeckWeights,true);
     if (Rig.Ready() && Collar.Section!=INDEX_NONE)
         Neckline=MakeShared<FHarbourNeck>(*Head->GetProcMeshSection(Collar.Section),Collar.Indices,NeckWeights);
@@ -306,9 +311,10 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     const FVector Base=Facing.UnrotateVector(CourtSpace(NeckAnchor)-Center);
     const FVector Lag=Facing.UnrotateVector(CourtSpace(Focus.CheekLag));
     const double Shut=Blink+(Close?Focus.Squint:0.)*(1.-Blink);
-    for (const auto& V:Controls)
+    const int32 Count=FaceUpdate ? Controls.Num() : NeckControls.Num();
+    FPlayerWork::ForEach(Count,2150,[&](int32 I)
     {
-        if (!FaceUpdate && V.Neck<=0) continue;
+        const auto& V=Controls[FaceUpdate ? I : NeckControls[I]];
         FVector P=V.Rest+V.Blink*Shut;
         FVector Normal=V.Normal;
         if (Rig.Ready())
@@ -359,7 +365,7 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             Normals[V.Index]=Turn.RotateVector(Normal);
         }
         Skin[V.Index]=P;
-    }
+    });
     if (FaceUpdate && Close) Lids.Light(Normals,Blink);
     if (FaceUpdate) EyesAt(Head,Blink,Evening);
     if (Close) Lids.Update(Head,Skin,Focus.Blink+Focus.Squint*(1.-Focus.Blink));

@@ -2,6 +2,7 @@
 #include "ClubAssets.h"
 #include "BodyPose.h"
 #include "MuscleShape.h"
+#include <algorithm>
 
 namespace Harbour
 {
@@ -85,13 +86,23 @@ struct BodyMesh
     template<class Sink>
     void Skin(const BodyPose& body,const MuscleLoad& load,Sink&& write) const
     {
-        size_t next=0;
-        for (int i=0;i<int(Vertices.size());++i)
+        SkinRange(body,load,0,int(Vertices.size()),write);
+    }
+
+    template<class Sink>
+    void SkinRange(const BodyPose& body,const MuscleLoad& load,int begin,int end,Sink&& write) const
+    {
+        auto next=begin==0 ? Shapes.begin() : std::lower_bound(Shapes.begin(),Shapes.end(),begin,
+            [](const MuscleShape& shape,int vertex){return shape.Vertex<vertex;});
+        for (int i=begin;i<end;++i)
         {
             Vec point,normal;
             Vertices[i].Sample(body,point,normal);
-            if (next<Shapes.size() && Shapes[next].Vertex==i)
-                Shapes[next++].Apply(body,load,point,normal);
+            if (next!=Shapes.end() && next->Vertex==i)
+            {
+                next->Apply(body,load,point,normal);
+                ++next;
+            }
             write(i,point,normal);
         }
     }

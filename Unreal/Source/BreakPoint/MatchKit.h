@@ -202,8 +202,19 @@ template<KitDetail Detail> struct PlayerKit
         return (v-(start+end)*(v.Dot(end)/align)).Unit();
     }
 
+    struct SerialPanels
+    {
+        template<class Work>
+        void operator()(int count,const Work& fit) const
+        {
+            for (int i=0;i<count;++i) fit(i);
+        }
+    };
+
+    template<class Panels=SerialPanels>
     void Fit(const Pose& pose,bool away,float time,float effort,int id=-1,
-             const ClothMotion& motion={},float sweat=0.f,const MuscleLoad& load={},const SleeveFit* fitted=nullptr)
+             const ClothMotion& motion={},float sweat=0.f,const MuscleLoad& load={},const SleeveFit* fitted=nullptr,
+             const Panels& panels={})
     {
         if (id<0) id=away?1:0;
         const auto colors=KitPalette::Of(id);
@@ -264,7 +275,9 @@ template<KitDetail Detail> struct PlayerKit
             pulls[int(side>0)]=Ease(-.78f,.85f,(pose.joint[arm+1]-pose.joint[arm]).Unit().Dot(spine.up));
             blades[int(side>0)]=pose.joint[arm]-pose.joint[1]-spine.Apply({side*.205f,.25f,0});
         }
-        for (int i=0;i<Around;++i)
+        // The collar reads the shoulder in its own column. Finish every
+        // column before mounting either sleeve at the armholes.
+        panels(Around,[&](int i)
         {
             const float q=2*Pi*i/Around;
             const float x=std::cos(q),z=std::sin(q);
@@ -343,9 +356,17 @@ template<KitDetail Detail> struct PlayerKit
                 const float v=5.f*(h+.031f)+std::max(0,j-Shoulder)*.071f;
                 Vertices[Torso(i,j)]={p,{},color,6.f*i/Around,v};
             }
-        }
-        for (int side:{-1,1})
+        });
+        // The two legs share inseam vertices. Keep them in a single
+        // pass, independent of the left and right sleeves.
+        panels(3,[&](int panel)
         {
+            if (panel==2)
+            {
+                FitShorts(pose,colors,motion,id);
+                return;
+            }
+            const int side=panel==0 ? -1 : 1;
             const int arm=side<0 ? 10 : 13;
             const Vec outward=spine.right*float(side);
             const Vec axis=(pose.joint[arm+1]-pose.joint[arm]).Unit();
@@ -386,9 +407,8 @@ template<KitDetail Detail> struct PlayerKit
                     Vertices[Sleeve(side,j,i)]={p,{},color,12.f+u,t*1.4f};
                 }
             }
-        }
+        });
         if constexpr (Close || Track) Seams.Relax(Vertices,Close?4:2);
-        FitShorts(pose,colors,motion,id);
         // Rebuild shared normals after deforming the garment. This avoids a
         // lighting seam down the sleeve when the shoulder rolls forwards.
         for (size_t i=0;i<Triangles.size();i+=3)

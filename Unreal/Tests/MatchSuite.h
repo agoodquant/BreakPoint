@@ -127,7 +127,24 @@ template<class Fabric> void CheckKit(const Rig& rig)
         player.Stride=step/41.f;
         Pose pose;
         pose.Sample(rig,player);
-        kit.Fit(pose,step%2==0,step*.1f,player.Run,-1,player.Cloth,0.f,MuscleLoad::From(pose,player));
+        const auto load=MuscleLoad::From(pose,player);
+        kit.Fit(pose,step%2==0,step*.1f,player.Run,-1,player.Cloth,0.f,load);
+        if (step%10==0)
+        {
+            // Reverse both work lists. A cuff reading an unfinished column
+            // or a shared seam written by two tasks changes the result.
+            Fabric reversed;
+            reversed.Fit(pose,step%2==0,step*.1f,player.Run,-1,player.Cloth,0.f,load,nullptr,
+                [](int count,const auto& panel){while (count) panel(--count);});
+            for (int index:kit.Triangles)
+            {
+                const auto& a=kit.Vertices[index];
+                const auto& b=reversed.Vertices[index];
+                Check((a.Position-b.Position).Length()<1.e-6f && (a.Normal-b.Normal).Length()<1.e-5f &&
+                      (a.Color-b.Color).Length()<1.e-6f && a.U==b.U && a.V==b.V,
+                      "panel scheduling preserves seams, normals and colour");
+            }
+        }
         for (size_t i=0;i<kit.Triangles.size();i+=3)
         for (int j=0;j<3;++j)
         {

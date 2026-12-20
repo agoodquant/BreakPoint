@@ -36,6 +36,7 @@ struct FHarbourExpression
     bool Detailed=true;
     TArray<FVector> Skin,Normals;
     TArray<FControl> Controls;
+    TArray<int32> NeckControls;
     struct FBrowPoint {FVector Rest; double Weight; int32 Anchor=INDEX_NONE;};
     TArray<FBrowPoint> BrowRoots;
     TArray<FVector> BrowVertices;

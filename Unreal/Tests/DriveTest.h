@@ -365,6 +365,24 @@ void CheckMuscleFit(const BodyMesh& mesh,const BodyPose& body,const MuscleLoad& 
         }
         else Check(distance<.000001f,"unbound joints retain their solved positions");
     });
+    // A worker can start in the middle of a run of flexed vertices or
+    // a gap in the sparse map. Check both against the full serial pass.
+    int seen=0;
+    const int count=int(points.size());
+    for (int block=3;block>=0;--block)
+    {
+        const int begin=count*block/4,end=count*(block+1)/4;
+        int expected=begin;
+        mesh.SkinRange(body,load,begin,end,[&](int i,Vec point,Vec)
+        {
+            Check(i==expected && i<end && (point-points[i]).Length()<1.e-6f,
+                  "muscle correction belongs to its vertex batch");
+            ++expected;
+            ++seen;
+        });
+        Check(expected==end,"complete vertex range");
+    }
+    Check(seen==count,"every fitted vertex updated once");
     CheckWristFit(mesh,body,points);
     Check(next==mesh.Shapes.size() && peak>.001f,"body detail binds and moves with the athlete");
 }

@@ -1,5 +1,5 @@
 #pragma once
-#include "StrokePose.h"
+#include "StrokeExpression.h"
 
 namespace Harbour
 {
@@ -11,6 +11,7 @@ struct PlayerFocus
     float Vergence{},Squint{},LidFollow{},Breath{},Reaction{};
     float Roll{},Brow{},Composure{},Brace{};
     bool Initialized=false;
+    StrokeExpression Actions{};
 
     Frame Orientation() const
     {
@@ -53,6 +54,7 @@ struct PlayerFocus
     static PlayerFocus Blend(const PlayerFocus& a,const PlayerFocus& b,float t)
     {
         PlayerFocus view=a;
+        view.Actions.Blend(b.Actions,t);
         for (auto channel : {&PlayerFocus::Yaw,&PlayerFocus::Pitch,&PlayerFocus::EyesX,&PlayerFocus::EyesY,
              &PlayerFocus::Blink,&PlayerFocus::Exertion,&PlayerFocus::Perspiration,&PlayerFocus::Vergence,
              &PlayerFocus::Squint,&PlayerFocus::LidFollow,&PlayerFocus::Breath,&PlayerFocus::Reaction,
@@ -79,7 +81,11 @@ struct PlayerFocus
 
     void Track(const Player& player,Pose& pose,Vec ball,bool visible,bool away,bool portrait,float time,float dt)
     {
-        const float clock=Clock(time,player.Identity,away);
+        // Use the same recorded breathing phase as the shirt. Pausing,
+        // scrubbing or looping a shot cannot advance a blink on its own.
+        const bool fitted=StrokeExpression::Fitted(player.Identity);
+        const float phase=fitted && !portrait && player.Cloth.Warm ? player.Cloth.Clock : time;
+        const float clock=Clock(phase,player.Identity,away);
         const float sign=away?-1.f:1.f;
         Vec delta{(ball.x-player.X)*sign*player.Hand,ball.y,(ball.z-player.Z)*sign};
         delta=delta*(1.f/player.Scale());
@@ -157,7 +163,8 @@ struct PlayerFocus
         const float dx=yaw-Yaw,dy=pitch-Pitch;
         EyesX=move(EyesX,std::clamp(dx-Roll*dy,-.36f,.36f),33.f);
         EyesY=move(EyesY,std::clamp(dy+Roll*dx,-.31f,.31f),33.f);
-        Blink=BlinkAt(clock)*(1-drive);
+        const float tracking=fitted && !portrait && visible ? std::max(drive,.9f*player.ReturnLoad) : drive;
+        Blink=BlinkAt(clock)*(1-std::clamp(tracking,0.f,1.f));
         const bool watching=!portrait && visible && delta.z>-.1f;
         // Record inverse viewing distance in metres. Each eye uses its
         // own measured offset from the midline when aiming at the ball.
@@ -184,7 +191,10 @@ struct PlayerFocus
         Composure=move(Composure,portrait ? .39f+.21f*habit+.21f*lift : 0.f,4.3f);
         Exertion=move(Exertion,std::max({drive,after.Win*.63f,.54f*effort}),11.f);
         Perspiration=std::clamp(.14f+player.Fatigue*1.64f,.14f,1.f);
+        if (fitted && !portrait)
+            Perspiration=std::clamp(.188f+player.Fatigue*1.32f+.42f*effort,.188f,1.f);
         pose.bone[3]=Orientation();
+        Actions.Sample(player,pose,after,phase,portrait,Composure);
         Initialized=true;
     }
 };

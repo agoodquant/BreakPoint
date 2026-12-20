@@ -182,7 +182,10 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
     };
     auto* EyePaint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_Eyes.M_Eyes"),nullptr,LOAD_NoWarn);
     if (!EyePaint) return false;
-    int32 Section=0,SkinIndex=INDEX_NONE;
+    const bool Fitted=Harbour::StrokeExpression::Fitted(Identity);
+    auto* Dental=Fitted ? LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/HarbourPlayers/M_Dental.M_Dental"),nullptr,LOAD_NoWarn) : nullptr;
+    int32 Section=0,SkinIndex=INDEX_NONE,TeethIndex=INDEX_NONE;
     TArray<int32> Globes;
     TArray<float> NeckWeights;
     NeckWeights.Reserve(Surface->Points.Num());
@@ -190,6 +193,8 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
     {
         const bool Eye=Eyes.Contains(&Part);
         const bool Teeth=Part.Name.Contains(TEXT("teeth"));
+        TArray<FVector2D> Atlas;
+        if (Eye) Atlas=Part.UV;
         if (&Part!=Surface && !Eye && !Teeth) continue;
         for (int32 I=0;I<Part.Points.Num();++I)
         {
@@ -257,7 +262,13 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
         }
         if (Eye) Globes.Add(Section);
         Head->CreateMeshSection(Section,Part.Points,Part.Faces,Part.Normals,Part.UV,Part.Pigment,Part.Tangents,false);
-        UMaterialInterface* Material=Eye ? EyePaint : Teeth ? Paint : Skin;
+        if (Eye)
+        {
+            auto& V=Head->GetProcMeshSection(Section)->ProcVertexBuffer;
+            for (int32 I=0;I<V.Num();++I) V[I].UV1=Atlas[I];
+        }
+        if (Teeth) TeethIndex=Section;
+        UMaterialInterface* Material=Eye ? EyePaint : Teeth ? (Dental ? Dental : Paint) : Skin;
         auto* Instance=UMaterialInstanceDynamic::Create(Material,Head);
         if (&Part==Surface && !ApplySkin(*Instance,Identity)) return false;
         const FLinearColor Tone=PlayerLook::FaceTint(Identity);
@@ -271,6 +282,11 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
         Head->SetMaterial(Section++,Instance);
     }
     if (Globes.Num()!=2 || SkinIndex==INDEX_NONE) return false;
+    if (Fitted && Dental)
+    {
+        const bool Ready=Expression.Rig.Bind(Head,SkinIndex,TeethIndex,PlayerDirectory()/(Slot+TEXT(".act")));
+        UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_EXPRESSIONS %s ready=%d"),*Slot,int32(Ready));
+    }
     Expression.Bind(Head,SkinIndex,Globes[0],Globes[1],NeckWeights);
     UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_FACE %s sections=%d eye distance=%.2f cm"),*Slot,Section,Separation);
     return true;

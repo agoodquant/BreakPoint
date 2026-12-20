@@ -1,0 +1,99 @@
+#include "FinalistRig.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
+#include "ProceduralMeshComponent.h"
+#include "Serialization/MemoryReader.h"
+
+bool FFinalistRig::FPart::Read(FArchive& Source,int32 Count)
+{
+    int32 Bound=0;
+    Source<<Bound;
+    if (Source.IsError() || Bound!=Count || Bound<=0 || Bound>MAX_uint16) return false;
+    Moving.Init(false,Count);
+    for (auto& Channel:Channels)
+    {
+        int32 Size=0;
+        Source<<Size;
+        if (Source.IsError() || Size<0 || Size>Count || Source.TotalSize()-Source.Tell()<14LL*Size)
+            return false;
+        Channel.Reserve(Size);
+        for (int32 J=0;J<Size;++J)
+        {
+            uint16 Index;
+            int16 X,Y,Z,A,B,C;
+            Source<<Index<<X<<Y<<Z<<A<<B<<C;
+            if (Index>=Count || (J>0 && Index<=Channel.Last().Index)) return false;
+            Moving[Index]=true;
+            Channel.Add({int32(Index),FVector3f(X,Y,Z)/8192.f,FVector3f(A,B,C)/16384.f});
+        }
+    }
+    Shift.SetNumZeroed(Count);
+    Slope.SetNumZeroed(Count);
+    return !Source.IsError() && !Channels[int(Harbour::FaceAction::Open)].IsEmpty();
+}
+
+void FFinalistRig::FPart::Sample(const Harbour::StrokeExpression& Pose)
+{
+    FMemory::Memzero(Shift.GetData(),Shift.Num()*sizeof(FVector3f));
+    FMemory::Memzero(Slope.GetData(),Slope.Num()*sizeof(FVector3f));
+    for (int32 Channel=0;Channel<int32(Harbour::FaceAction::Count);++Channel)
+    {
+        const float Weight=Pose.Weights[Channel];
+        if (FMath::Abs(Weight)<.0001f) continue;
+        for (const auto& Key:Channels[Channel])
+        {
+            Shift[Key.Index]+=Key.Delta*Weight;
+            Slope[Key.Index]+=Key.Normal*Weight;
+        }
+    }
+}
+
+bool FFinalistRig::Bind(UProceduralMeshComponent* Head,int32 Skin,int32 TeethIndex,const FString& Path)
+{
+    if (TeethIndex==INDEX_NONE || !FPaths::FileExists(Path)) return false;
+    TArray<uint8> Bytes;
+    if (!FFileHelper::LoadFileToArray(Bytes,*Path) || Bytes.Num()<20 || Bytes.Num()>12*1024*1024) return false;
+    FMemoryReader Source(Bytes);
+    uint32 Tag=0,Channels=0;
+    int32 N=0;
+    Source<<Tag<<Channels<<N;
+    auto& Vertices=Head->GetProcMeshSection(Skin)->ProcVertexBuffer;
+    const auto& Mouth=Head->GetProcMeshSection(TeethIndex)->ProcVertexBuffer;
+    if (Tag!=0x31435441 || Channels!=uint32(Harbour::FaceAction::Count) ||
+        N!=Vertices.Num() || Source.TotalSize()-Source.Tell()<2LL*N) return false;
+    const auto* Visibility=Bytes.GetData()+Source.Tell();
+    Source.Seek(Source.Tell()+2LL*N);
+    if (!Face.Read(Source,N) || !Dentition.Read(Source,Mouth.Num()) ||
+        Source.IsError() || Source.Tell()!=Source.TotalSize()) return false;
+    for (int32 I=0;I<N;++I)
+        Vertices[I].UV1=FVector2D(Visibility[2*I]/255.,Visibility[2*I+1]/255.);
+    ToothSection=TeethIndex;
+    for (const auto& V:Mouth)
+    {
+        Rest.Add(V.Position);
+        Normals.Add(V.Normal);
+    }
+    Teeth.SetNumUninitialized(Mouth.Num());
+    Directions.SetNumUninitialized(Mouth.Num());
+    return true;
+}
+
+void FFinalistRig::Update(UProceduralMeshComponent* Head,const Harbour::StrokeExpression& Pose)
+{
+    Face.Sample(Pose);
+    Dentition.Sample(Pose);
+    for (int32 I=0;I<Teeth.Num();++I)
+    {
+        Teeth[I]=Rest[I]+FVector(Dentition.Shift[I]);
+        Directions[I]=(Normals[I]+FVector(Dentition.Slope[I])).GetSafeNormal();
+    }
+    Head->UpdateMeshSection(ToothSection,Teeth,Directions,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
+    if (auto* Dental=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(ToothSection)))
+    {
+        using Key=Harbour::FaceAction;
+        const float Light=FMath::Clamp(Pose[Key::Open]+.4f*Pose[Key::Lift],0.f,1.f);
+        // The incisors catch a little reflected court light as the jaw
+        // drops. A small slit at rest should stay in shadow.
+        Dental->SetScalarParameterValue(TEXT("Opening"),Light);
+    }
+}

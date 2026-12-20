@@ -400,6 +400,7 @@ void CheckToss(const Rig& rig)
 #include "BaselineLensTest.h"
 #include "SolanaLensTest.h"
 #include "SolanaFinalTest.h"
+#include "ExpressionTest.h"
 #include "ReactionLensTest.h"
 #include "TrackingTest.h"
 
@@ -685,6 +686,7 @@ void CheckMotion()
     CheckBaselineLenses();
     CheckSolanaLens();
     CheckSolanaFinal(rig);
+    CheckExpressions(rig);
     CheckReactionLens();
     TrackingAudit{}.Run(rig);
     CheckCourtsideLens();

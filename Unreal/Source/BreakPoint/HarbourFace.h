@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "PlayerFocus.h"
 #include "CourtLids.h"
+#include "FinalistRig.h"
 
 class UProceduralMeshComponent;
 class UMaterialInterface;
@@ -16,6 +17,7 @@ struct FHarbourExpression
         TArray<FVector> Points,Direction;
         TArray<double> RestDepths;
         TArray<FVector2D> Coordinates;
+        TArray<FColor> Rim;
     };
     struct FControl
     {
@@ -27,13 +29,15 @@ struct FHarbourExpression
     Harbour::PlayerFocus Focus;
     FEye Eyes[2];
     FCourtLids Lids;
+    FFinalistRig Rig;
     int32 SkinSection=INDEX_NONE,HairSection=INDEX_NONE;
     bool Detailed=true;
     TArray<FVector> Skin,Normals;
     TArray<FControl> Controls;
-    struct FBrowPoint {FVector Rest; double Weight;};
+    struct FBrowPoint {FVector Rest; double Weight; int32 Anchor=INDEX_NONE;};
     TArray<FBrowPoint> BrowRoots;
     TArray<FVector> BrowVertices;
+    void EyesAt(UProceduralMeshComponent* Head,float Blink,bool Evening);
     void AttachHair(UProceduralMeshComponent* Head,int32 Section);
     // Each patch takes whole triangles with their original UVs and
     // pigment. The rig and hair roots retain the original index space.

@@ -11,6 +11,91 @@ if not assets.does_directory_exist(dest):
     assets.make_directory(dest)
 
 
+shaders = folder.parents[1] / 'Tools' / 'AthleteShaders'
+
+
+def programme(file):
+    return (shaders / (file + '.hlsl')).read_text(encoding='utf-8')
+
+
+def performer_map(name, relative, compression, srgb, size=1024):
+    return copy_skin(name, 'Lookdev_UHM/' + relative, compression, srgb, size)
+
+
+def rig_inputs(names):
+    pins = []
+    for name in names:
+        pin = ue.CustomInput()
+        pin.set_editor_property('input_name', name)
+        pins.append(pin)
+    return pins
+
+
+def link(src, dest_node, slot, channel=''):
+    if not edit.connect_material_expressions(src, channel, dest_node, slot):
+        raise RuntimeError('Unable to connect ' + slot)
+
+
+def skin_normal(node, detail, face, uv, use, act):
+    repeat = 4.49 if face else 12.6
+    tile = node(ue.MaterialExpressionTextureCoordinate, -1670, 1350, u_tiling=repeat, v_tiling=repeat)
+    micro = node(ue.MaterialExpressionTextureSample, -1350, 1350, texture=grain,
+                 sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    link(tile, micro, 'UVs')
+    if face:
+        pins = rig_inputs(('Detail', 'Micro', 'Coord', 'Act', 'Raised'))
+        pores = node(ue.MaterialExpressionCustom, -653, 1540, description='Pores and expression folds',
+                     inputs=pins, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('FaceNormal'))
+        link(uv, pores, 'Coord')
+        link(act, pores, 'Act')
+        link(act, pores, 'Raised', 'A')
+        link(micro, use, 'Micro')
+    else:
+        pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Fine arm and leg texture',
+                     inputs=rig_inputs(('Detail', 'Micro')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
+                     code='return normalize(float3(Detail.xy*1.26+Micro.xy*.39, max(.31,Detail.z)));')
+    link(detail, pores, 'Detail')
+    link(micro, pores, 'Micro')
+    return pores
+
+
+def make_dental():
+    comp = ue.TextureCompressionSettings
+    base = performer_map('Enamel', 'Teeth/Textures/T_Teeth_BaseColor', comp.TC_DEFAULT, True)
+    normal = performer_map('ToothDetail', 'Teeth/Textures/T_Teeth_Normal', comp.TC_NORMALMAP, False)
+    path = dest + '/M_Dental'
+    if assets.does_asset_exist(path):
+        mat = assets.load_asset(path)
+        edit.delete_all_material_expressions(mat)
+    else:
+        mat = tools.create_asset('M_Dental', dest, ue.Material, ue.MaterialFactoryNew())
+
+    def put(cls, x, y, **kwargs):
+        obj = edit.create_material_expression(mat, cls, x, y)
+        for key, value in kwargs.items():
+            obj.set_editor_property(key, value)
+        return obj
+
+    pigment = put(ue.MaterialExpressionTextureSample, -1130, -360, texture=base,
+                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    relief = put(ue.MaterialExpressionTextureSample, -760, 320, texture=normal,
+                 sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    opening = put(ue.MaterialExpressionScalarParameter, -1130, -35, parameter_name='Opening', default_value=.13)
+    light = put(ue.MaterialExpressionCustom, -633, -278, description='Reflected light inside the mouth',
+                inputs=rig_inputs(('Pigment', 'Gap')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
+                code='return Pigment.rgb*float3(1.,.893,.765)*(.034+.239*saturate(Gap));')
+    link(pigment, light, 'Pigment')
+    link(opening, light, 'Gap')
+    prop = ue.MaterialProperty
+    for source, port in ((light, prop.MP_BASE_COLOR), (relief, prop.MP_NORMAL),
+                         (put(ue.MaterialExpressionConstant, -306, 181, r=.44), prop.MP_ROUGHNESS),
+                         (put(ue.MaterialExpressionConstant, -306, 75, r=.064), prop.MP_SPECULAR)):
+        if not edit.connect_material_property(source, '', port):
+            raise RuntimeError('Missing dental channel')
+    if not assets.save_loaded_asset(mat, False):
+        raise RuntimeError('Cannot save dental material')
+
+
 def load_map(name, normal=False, mask=False):
     if '-KeepMaps' in ue.SystemLibrary.get_command_line() and assets.does_asset_exist(dest + '/' + name):
         return assets.load_asset(dest + '/' + name)
@@ -82,6 +167,7 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
     product = node(ue.MaterialExpressionMultiply, -370, -160)
     edit.connect_material_expressions(base, '', product, 'A')
     edit.connect_material_expressions(tint, '', product, 'B')
+    uv = act = glaze = None
     if donor:
         fibers = node(ue.MaterialExpressionVectorParameter,-840,-1660,
                       parameter_name='Fiber',default_value=ue.LinearColor(.023,.016,.013,1))
@@ -89,74 +175,19 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
         mask = node(ue.MaterialExpressionVertexColor,-840,-1230)
         load = node(ue.MaterialExpressionScalarParameter,-840,-1060,
                     parameter_name='Exertion',default_value=.18)
+        visibility = node(ue.MaterialExpressionTextureCoordinate, -1270, -1680, coordinate_index=1)
+        act = node(ue.MaterialExpressionVectorParameter, -1230, 1850, parameter_name='Expression',
+                   default_value=ue.LinearColor(0., 0., 0., 0.))
         ports = []
-        for label in ('Complexion','Dye','Weights','Coord','Roots','Effort'):
+        for label in ('Complexion','Dye','Weights','Coord','Roots','Effort','Visibility','Micro'):
             pin = ue.CustomInput()
             pin.set_editor_property('input_name',label)
             ports.append(pin)
         glaze = node(ue.MaterialExpressionCustom, -536, -1170,
                      description='Complexion, follicle density, perspiration',
-                     inputs=ports, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code="""
-// The fine variation fades out beyond the portrait camera. It lives on the
-// face UVs so it does not crawl across the cheek as the camera moves.
-float2 cell=Coord*1560.;
-float2 stepUV=fwidth(cell);
-float detail=1.-smoothstep(.91,4.4,max(stepUV.x,stepUV.y));
-float3 key=frac(float3(floor(cell).xyx)*float3(.1031,.103,.0973));
-key+=dot(key,key.yzx+33.33);
-float noise=(frac((key.x+key.y)*key.z)-.5)*detail;
-float2 f=frac(cell*.207);
-f=f*f*(3.-2.*f);
-float2 b=floor(cell*.207);
-float4 h=frac((b.x+float4(0.,1.,0.,1.))*.1031+(b.y+float4(0.,0.,1.,1.))*.9731);
-h=frac((h+31.71)*h*(h+.13));
-float fleck=lerp(lerp(h.x,h.y,f.x),lerp(h.z,h.w,f.x),f.y)-.5;
-
-// Gradual coverage around the temples and sideburns replaces an opaque cap.
-// Increase extinction with shaft density without turning stubble to a beard.
-float2 slope=float2(Coord.x-.5,Coord.y-.37);
-float2 fol=float2(abs(slope.x)*604.+56.*slope.y,slope.y*391.);
-float scale=length(fwidth(fol));
-float3 salt=frac(floor(fol).xyx*float3(.1031,.11369,.13787));
-salt+=dot(salt,salt.yxz+19.19);
-float strand=(frac((salt.x+salt.y)*salt.z)-.5)*(1.-smoothstep(1.4,4.3,scale));
-float scalp=smoothstep(.011,.856,Roots+Roots*(1.-Roots)*(1.19*strand+.53*fleck));
-float growth=max(Weights.y,Weights.z);
-float beard=growth*(.90+.142*smoothstep(.18,.8,growth));
-float brow=.775*pow(saturate(Weights.x*1.4),1.51);
-float fuzz=max(brow,beard);
-float pattern=.259*noise+.47*strand+.19*fleck;
-float shade=max(fuzz+pattern*sqrt(saturate(fuzz*(1.-fuzz)))*1.44,scalp);
-float3 pigment=Dye.rgb*lerp(.82,.50,scalp)*(1.+.29*noise+.31*strand+.17*fleck);
-float3 skin=Complexion.rgb*(1.+.058*noise+.018*fleck);
-
-// The forehead, nose, lips and cheekbones take the strongest highlights.
-// We vary microsurface roughness instead of painting highlights into albedo.
-float2 uv=float2(abs(Coord.x-.5),Coord.y);
-float cheek=1.-smoothstep(.38,1.2,length((uv-float2(.144,.458))*float2(11.,15.)));
-float forehead=1.-smoothstep(.4,1.33,length((uv-float2(0,.272))*float2(5.43,12.)));
-float nose=1.-smoothstep(.32,1.2,length((uv-float2(0.,.426))*float2(18.,12.)));
-float lips=1.-smoothstep(.38,1.12,length((uv-float2(0.,.572))*float2(11.,33.)));
-// The lash line and the thin strip of moisture at the lower margin
-// follow the skin UVs and remain attached throughout a blink.
-float eyelid=smoothstep(.085,.099,uv.x)*(1.-smoothstep(.144,.156,uv.x));
-float fold=uv.x-.121;
-float span=max(.00095,fwidth(uv.y)*.56);
-float lidShadow=eyelid*(1.-smoothstep(.00044,.0011+span,abs(uv.y-.3725-1.94*fold*fold)));
-float tear=eyelid*(1.-smoothstep(.0002,.0009+span,abs(uv.y-.3853+.86*fold*fold)));
-float zone=max(max(.88*cheek,forehead),nose);
-float moisture=saturate(.07+Effort)*zone;
-float bead=smoothstep(.19,.44,fleck+noise*.39)*detail*moisture;
-skin*=1.+float3(.048,-.012,-.031)*Effort*cheek;
-float rough=.529-.054*zone-.081*lips-.077*moisture+.046*fleck+.054*noise-.14*bead;
-skin*=1.-.245*lidShadow*saturate(.0035/span);
-skin*=1.+float3(.112,-.068,-.047)*tear*saturate(.0025/span);
-rough=lerp(rough,.282,tear*saturate(.0032/span));
-rough=lerp(rough,.657+.054*fleck,saturate(shade));
-return float4(lerp(skin,pigment,saturate(shade)),rough);
-""")
+                     inputs=ports, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('Complexion'))
         for target, src in (('Complexion',product),('Dye',fibers),('Weights',mask),('Coord',uv),
-                            ('Roots',mask),('Effort',load)):
+                            ('Roots',mask),('Effort',load),('Visibility',visibility)):
             channel='A' if target=='Roots' else ''
             if not edit.connect_material_expressions(src, channel, glaze, target):
                 raise RuntimeError('Missing ' + target)
@@ -181,10 +212,10 @@ return float4(lerp(skin,pigment,saturate(shade)),rough);
         edit.connect_material_expressions(warmth, '', transmit, 'B')
         assign(transmit, prop.MP_SUBSURFACE_COLOR)
         assign(node(ue.MaterialExpressionConstant,-300,-330,r=.665),prop.MP_OPACITY)
-    assign(node(ue.MaterialExpressionConstant, -340, 100, r=.34), prop.MP_SPECULAR)
+    assign(node(ue.MaterialExpressionConstant, -340, 100, r=.373), prop.MP_SPECULAR)
     if normal:
         detail = layer(normal, '_N', sampler.SAMPLERTYPE_NORMAL, 240)
-        assign(detail, prop.MP_NORMAL)
+        assign(skin_normal(node, detail, bool(donor), uv, glaze, act), prop.MP_NORMAL)
     if cavity:
         occ = layer(cavity, '_AO', sampler.SAMPLERTYPE_MASKS, 740)
         channel = node(ue.MaterialExpressionComponentMask, -560, 740, r=True, g=False, b=False, a=False)
@@ -194,20 +225,21 @@ return float4(lerp(skin,pigment,saturate(shade)),rough);
         raise RuntimeError('Cannot save ' + name)
 
 
-def copy_skin(name, source, kind, srgb):
+def copy_skin(name, source, kind, srgb, size=2048):
     # Stage a game texture so the cooked game never has an editor plugin mount.
     path=dest+'/'+name
     if assets.does_asset_exist(path):
         tex=assets.load_asset(path)
     else:
-        original=ue.load_object(None,'/MetaHumanCharacter/Optional/BodyTextures/'+source+'.'+source.split('/')[-1])
+        root = '/MetaHumanCharacter/' if source.startswith('Lookdev_') else '/MetaHumanCharacter/Optional/BodyTextures/'
+        original=ue.load_object(None,root+source+'.'+source.split('/')[-1])
         tex=tools.duplicate_asset(name,dest,original) if original else None
     if not tex:
         raise RuntimeError('Failed to prepare body material '+source)
     tex.set_editor_property('virtual_texture_streaming',False)
     tex.set_editor_property('compression_settings',kind)
     tex.set_editor_property('srgb',srgb)
-    tex.set_editor_property('max_texture_size',2048)
+    tex.set_editor_property('max_texture_size',size)
     tex.set_editor_property('never_stream',True)
     assets.save_loaded_asset(tex,False)
     return tex
@@ -222,7 +254,10 @@ def make_body():
     ue.log('BP_BODY_MATERIAL '+base.get_name())
 
 
+grain = performer_map('SkinGrain', 'Common/Textures/T_MicroDetail001_N',
+                      ue.TextureCompressionSettings.TC_NORMALMAP, False)
 make_body()
+make_dental()
 
 slots = ['Home', 'Visitor'] + ['Tour%02d' % i for i in range(2,12)]
 maps = {}
@@ -240,7 +275,7 @@ ue.log('BP_FACE_MATERIAL M_TourFace for %d players' % len(maps))
 
 
 def make_eyes():
-    # Polar coordinates come from the local XY projection of each eye in the game.
+    # The iris turns in the socket and each lid casts its own moving shadow.
     name = 'M_Eyes'
     path = dest + '/' + name
     if assets.does_asset_exist(path):
@@ -259,9 +294,6 @@ def make_eyes():
         if not edit.connect_material_expressions(src, '', target, name):
             raise RuntimeError('Eye material, missing pin ' + name)
 
-    def color(rgb, x, y):
-        return node(ue.MaterialExpressionConstant3Vector, x, y,
-                    constant=ue.LinearColor(*rgb, 1))
     uv = node(ue.MaterialExpressionTextureCoordinate, -1450, 0)
     tone = node(ue.MaterialExpressionVectorParameter, -1450, 220, parameter_name='Iris',
                 default_value=ue.LinearColor(.079, .041, .017, 1.))
@@ -270,53 +302,30 @@ def make_eyes():
                   default_value=.074)
     normal = node(ue.MaterialExpressionPixelNormalWS, -1450, 576)
     view = node(ue.MaterialExpressionCameraVectorWS, -1450, 745)
-    for name in ('EyeUV', 'Pigment', 'Aperture', 'NormalWS', 'Observer'):
+    for name in ('EyeUV', 'Pigment', 'Aperture', 'NormalWS', 'Observer', 'Sclera', 'IrisMap', 'Rim'):
         item = ue.CustomInput()
         item.set_editor_property('input_name', name)
         pins.append(item)
     iris = node(ue.MaterialExpressionCustom, -820, 0, description='Cornea and iris',
-                inputs=pins, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code="""
-float2 p=EyeUV-.5;
-float r=length(p);
-float angle=atan2(p.y,p.x);
-float detail=1-smoothstep(.012,.044,length(fwidth(EyeUV)));
-float streak=sin(43*angle+2*sin(12*angle+45*r));
-streak+=.7*sin(108*angle+8*sin(13*angle-14*r));
-streak+=.4*sin(217*angle+17*r);
-float ring=1.-smoothstep(.156,.223,r);
-float3 iris=Pigment.rgb*(.26+ring*(.89+.15*detail*streak));
-float3 pupil=float3(.0018,.0013,.0013);
-float border=clamp(.47*length(fwidth(EyeUV)),.007,.031);
-float3 body=lerp(pupil,iris,smoothstep(Aperture-border,Aperture+border,r));
-// Dense brown collarette at the root of the iris. Fade the detail at
-// match distance where the pupil can be smaller than a pixel.
-body+=float3(.029,.013,.004)*detail*smoothstep(Aperture,Aperture+.022,r)
-        *(1.-smoothstep(Aperture+.026,Aperture+.064,r))*(1.+.21*streak);
-float edge=1.-smoothstep(.195,.252,r);
-body*=.42+.58*edge;
-float3 white=float3(.405,.342,.321);
-white*=.91-.23*smoothstep(.16,.46,r);
-white*=.57+.43*smoothstep(-.164,.047,p.y);
-body=lerp(body,white,smoothstep(.219,.253,r));
-// Reflections use the corneal normal and the camera direction. They stay
-// at the front of the eye as the iris turns. The longer reflection comes
-// from the upper rim of the stadium. Let distant points integrate away.
-float3 N=normalize(NormalWS);
-float3 V=normalize(Observer);
-float3 H=normalize(V+float3(.0,.0,.174));
-float3 Rx=normalize(cross(H,abs(H.z)>.997?float3(0.,1.,0.):float3(0.,0.,1.)));
-float3 Ry=cross(Rx,H);
-float2 light=float2(dot(N,Rx),dot(N,Ry));
-float size=length(fwidth(EyeUV));
-float coverage=1.-smoothstep(.121,.329,size);
-float a=length((light+float2(.113,-.014))*float2(.66,1.02));
-float b=length((light-float2(.094,.053))*float2(.72,1.));
-float spark=(1.-smoothstep(.018,.085+.29*size,a))
-         +.39*(1.-smoothstep(.005,.051+.20*size,b));
-float wet=.053*pow(1.-saturate(dot(N,V)),2.);
-return body+wet+float3(.71,.79,.804)*spark*coverage*
-       (.58+.42*detail)*smoothstep(.68,.92,dot(N,H));
-""")
+                inputs=pins, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('Cornea'))
+    sampler = ue.MaterialSamplerType
+    comp = ue.TextureCompressionSettings
+    atlas = node(ue.MaterialExpressionTextureCoordinate, -1960, 1010, coordinate_index=1)
+    sclera = node(ue.MaterialExpressionTextureSample, -1530, 995,
+                  texture=performer_map('Sclera', 'Eye/Textures/T_EyeSclera_D', comp.TC_DEFAULT, True),
+                  sampler_type=sampler.SAMPLERTYPE_COLOR)
+    pin(atlas, sclera, 'UVs')
+    pupil = node(ue.MaterialExpressionCustom, -1820, 1430, description='Radial iris projection',
+                 inputs=rig_inputs(('Eye',)), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT2,
+                 code='return clamp(.5+(Eye-.5)*1.92,.005,.995);')
+    pin(uv, pupil, 'Eye')
+    radial = node(ue.MaterialExpressionTextureSample, -1480, 1310,
+                  texture=performer_map('IrisRings', 'Eye/Textures/Iris/T_Iris_A_M', comp.TC_MASKS, False),
+                  sampler_type=sampler.SAMPLERTYPE_MASKS)
+    pin(pupil, radial, 'UVs')
+    pin(sclera, iris, 'Sclera')
+    pin(radial, iris, 'IrisMap')
+    pin(node(ue.MaterialExpressionVertexColor, -1420, 1740), iris, 'Rim')
     pin(uv, iris, 'EyeUV')
     pin(tone, iris, 'Pigment')
     pin(radius, iris, 'Aperture')
@@ -324,12 +333,12 @@ return body+wet+float3(.71,.79,.804)*spark*coverage*
     pin(view, iris, 'Observer')
     edit.connect_material_property(iris, '', ue.MaterialProperty.MP_BASE_COLOR)
     # Soft reflection from the open court, visible even below a cap.
-    bounce = node(ue.MaterialExpressionMultiply, -309, -237, const_b=.062)
+    bounce = node(ue.MaterialExpressionMultiply, -309, -237, const_b=.065)
     pin(iris, bounce, 'A')
     edit.connect_material_property(bounce, '', ue.MaterialProperty.MP_EMISSIVE_COLOR)
-    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 210, r=.204),
+    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 210, r=.228),
                                    '', ue.MaterialProperty.MP_ROUGHNESS)
-    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 300, r=.51),
+    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 300, r=.419),
                                    '', ue.MaterialProperty.MP_SPECULAR)
     if not assets.save_loaded_asset(mat, False):
         raise RuntimeError('Cannot save eye material')

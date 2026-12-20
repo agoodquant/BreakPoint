@@ -31,7 +31,27 @@ void FHarbourExpression::AttachHair(UProceduralMeshComponent* Head,int32 Section
     if (Section==INDEX_NONE) return;
     const auto& Brows=Head->GetProcMeshSection(Section+2)->ProcVertexBuffer;
     BrowRoots.Reserve(Brows.Num());
-    for (const auto& V:Brows) BrowRoots.Add({V.Position,BrowWeight(V.Position)});
+    // Keep each strand attached to the fitted brow through a frown.
+    // The two sides of a ribbon need the same anchor at the root.
+    TArray<int32> Candidates;
+    if (Rig.Ready())
+        for (const auto& V:Controls) if (V.Brow>0) Candidates.Add(V.Index);
+    int32 Anchor=INDEX_NONE;
+    for (int32 I=0;I<Brows.Num();++I)
+    {
+        const auto& P=Brows[I].Position;
+        if (I%8==0 && !Candidates.IsEmpty())
+        {
+            double Best=4.;
+            Anchor=INDEX_NONE;
+            for (int32 J:Candidates)
+            {
+                const double D=(P-Skin[J]).SizeSquared();
+                if (D<Best) {Best=D;Anchor=J;}
+            }
+        }
+        BrowRoots.Add({P,BrowWeight(P),Anchor});
+    }
     BrowVertices.SetNumUninitialized(Brows.Num());
 }
 
@@ -53,6 +73,7 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
             Eye.RestDepths.Add(V.Position.X);
             Eye.Direction.Add((V.Position-Center).GetSafeNormal());
             Eye.Coordinates.Add(V.UV0);
+            Eye.Rim.Add(FColor(189,189,128,255));
         }
     }
     // Compute sparse controls from the fitted head. Measurements are cm
@@ -90,8 +111,8 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         const double Jaw=FMath::SmoothStep(6.0,9.5,P.X)*FMath::SmoothStep(6.0,7.1,-P.Z)
                         *(1-FMath::SmoothStep(10.4,11.8,-P.Z));
         const double Brow=BrowWeight(P);
-        // Keep the lip seal intact. The cheeks and corners of the mouth
-        // move with the jaw while the eyebrows react independently.
+        // The rest of the roster uses the smaller sealed-lip model.
+        // Both systems share the same neck and measured blink seam.
         const double Cheek=FMath::SmoothStep(7.0,8.7,P.X)*FMath::SmoothStep(1.2,2.8,U)
             *(1-FMath::SmoothStep(4.5,6.5,U))*(1-FMath::SmoothStep(.7,2.5,FMath::Abs(P.Z+2.54)));
         const double Corner=FMath::SmoothStep(8.,9.22,P.X)*FMath::SmoothStep(.8,2.42,U)
@@ -109,7 +130,8 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         // Use the weight from the unwarped bind pose. Reclassifying skin
         // after it is stretched would grab the underside of a long chin.
         const double Neck=NeckWeights[Index];
-        if (Neck>0 || !Blink.IsNearlyZero() || !Effort.IsNearlyZero() || Corner>0 || Nose>0 || Brow>0)
+        if (Neck>0 || !Blink.IsNearlyZero() || !Effort.IsNearlyZero() || Corner>0 || Nose>0 || Brow>0 ||
+            (Rig.Ready() && Rig.Face.Moving[Index]))
             Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow});
     }
     Collar.Bind(Head,SkinSection,NeckWeights,true);
@@ -123,7 +145,7 @@ void FHarbourExpression::FinishSkin(UProceduralMeshComponent* Head)
     Mask.Init(0.f,Skin.Num());
     for (const auto& V:Controls)
         if (V.Neck==0.) Mask[V.Index]=1.f;
-    Features.Bind(Head,SkinSection,Mask,false);
+    Features.Bind(Head,SkinSection,Mask,Rig.Ready());
     UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_SKIN face=%d neck=%d source=%d"),
            Features.Indices.Num(),Collar.Indices.Num(),Skin.Num());
 }
@@ -175,6 +197,43 @@ void FHarbourExpression::FSkinPatch::Update(UProceduralMeshComponent* Head,TCons
     Head->UpdateMeshSection(Section,Points,Directions,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
 }
 
+void FHarbourExpression::EyesAt(UProceduralMeshComponent* Head,float Blink,bool Evening)
+{
+    // The iris rotates. The two lid shadows must stay with the socket.
+    // Encode signed distances, then shade *after* interpolation so the
+    // tear line stays much finer than the spacing of the globe vertices.
+    for (auto& Eye:Eyes)
+    {
+        if (auto* Cornea=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(Eye.Section)))
+        {
+            const float Radius=(Evening?.086f:.069f)-.0036f*Focus.Vergence;
+            Cornea->SetScalarParameterValue(TEXT("PupilRadius"),Radius);
+        }
+        const float Yaw=Focus.EyesX-FMath::Atan(Eye.Offset*Focus.Vergence);
+        const FQuat EyeRotation=FRotator(FMath::RadiansToDegrees(Eye.RestPitch-Focus.EyesY),
+                                         FMath::RadiansToDegrees(Yaw),0).Quaternion();
+        const float Closure=FMath::SmoothStep(.48f,.95f,Blink);
+        const auto& Lid=Lids.Eyes[int32(Eye.Offset>0)];
+        const bool Bound=Lid.Upper.Indices.Num()>=8 && Lid.Lower.Indices.Num()>=8;
+        const auto Pack=[](double X){return uint8(FMath::Clamp(FMath::RoundToInt(128.+77.*X),0,255));};
+        for (int32 I=0;I<Eye.Direction.Num();++I)
+        {
+            const FVector Iris=EyeRotation.UnrotateVector(Eye.Direction[I]);
+            Eye.Coordinates[I]=FVector2D(.5+.5*Iris.Y,.5-.5*Iris.Z);
+            auto& P=Eye.Points[I];
+            P.X=Eye.RestDepths[I]-.12*Closure;
+            if (Bound && Eye.Direction[I].X>-.13)
+            {
+                const double Y=FMath::Abs(P.Y);
+                const double Top=Lid.Upper.Sample(Y,Skin).Z-P.Z;
+                const double Lower=P.Z-Lid.Lower.Sample(Y,Skin).Z;
+                Eye.Rim[I]=FColor(Pack(Top),Pack(Lower),Pack(Y-3.14),255);
+            }
+        }
+        Head->UpdateMeshSection(Eye.Section,Eye.Points,TArray<FVector>(),Eye.Coordinates,Eye.Rim,TArray<FProcMeshTangent>());
+    }
+}
+
 void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::Pose& Pose,Harbour::Vec NeckAnchor,bool Close,bool Evening)
 {
     const auto& Frame=Pose.bone[3];
@@ -189,7 +248,9 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
         Head->SetMeshSectionVisible(HairSection+2,Close);
     }
     if (Detailed!=Close && Lids.Section!=INDEX_NONE) Head->SetMeshSectionVisible(Lids.Section,Close);
+    if (Detailed!=Close && Rig.Ready()) Head->SetMeshSectionVisible(Rig.ToothSection,Close);
     Detailed=Close;
+    if (Close && Rig.Ready()) Rig.Update(Head,Focus.Actions);
     const float Blink=Close ? Focus.Blink : 0.f;
     const float Work=Close ? Focus.Exertion : 0.f;
     if (Close && !BrowRoots.IsEmpty())
@@ -197,36 +258,26 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
         for (int32 I=0;I<BrowRoots.Num();++I)
         {
             const auto& V=BrowRoots[I];
-            BrowVertices[I]=V.Rest+BrowMotion(V.Rest,V.Weight,Focus);
+            BrowVertices[I]=V.Rest+(V.Anchor==INDEX_NONE ? BrowMotion(V.Rest,V.Weight,Focus) :
+                                     FVector(Rig.Face.Shift[V.Anchor]));
         }
         Head->UpdateMeshSection(HairSection+2,BrowVertices,TArray<FVector>(),TArray<FVector2D>(),
             TArray<FColor>(),TArray<FProcMeshTangent>());
     }
 
     if (auto* SkinMaterial=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(SkinSection)))
-        SkinMaterial->SetScalarParameterValue(TEXT("Exertion"),Focus.Perspiration);
-    if (FaceUpdate) for (auto& Eye:Eyes)
     {
-        if (auto* Cornea=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(Eye.Section)))
+        SkinMaterial->SetScalarParameterValue(TEXT("Exertion"),Focus.Perspiration);
+        if (Rig.Ready() && FaceUpdate)
         {
-            // A smaller aperture for sunlit courts and a near fixation.
-            const float Radius=(Evening?.087f:.066f)-.0038f*Focus.Vergence;
-            Cornea->SetScalarParameterValue(TEXT("PupilRadius"),Radius);
+            using Key=Harbour::FaceAction;
+            const auto& A=Focus.Actions;
+            const float Cheek=A[Key::Focus]+.59f*A[Key::Delight]+.31f*A[Key::Lift];
+            const FLinearColor Crease(A[Key::Frown],Cheek,A[Key::Open],A[Key::Question]);
+            SkinMaterial->SetVectorParameterValue(TEXT("Expression"),Close ? Crease : FLinearColor::Transparent);
         }
-        const float Yaw=Focus.EyesX-FMath::Atan(Eye.Offset*Focus.Vergence);
-        const FQuat EyeRotation=FRotator(FMath::RadiansToDegrees(Eye.RestPitch-Focus.EyesY),
-                                         FMath::RadiansToDegrees(Yaw),0).Quaternion();
-        for (int32 I=0;I<Eye.Direction.Num();++I)
-        {
-            const FVector Iris=EyeRotation.UnrotateVector(Eye.Direction[I]);
-            Eye.Coordinates[I]=FVector2D(.5+.5*Iris.Y,.5-.5*Iris.Z);
-        }
-        // Retract the cornea slightly under the closing lids.
-        const float Closure=FMath::SmoothStep(.48f,.95f,Blink);
-        for (int32 I=0;I<Eye.Points.Num();++I)
-            Eye.Points[I].X=Eye.RestDepths[I]-.12*Closure;
-        Head->UpdateMeshSection(Eye.Section,Eye.Points,TArray<FVector>(),Eye.Coordinates,TArray<FColor>(),TArray<FProcMeshTangent>());
     }
+
     // The base of the neck stays in the shirt while the skull turns to
     // follow the toss. Only skin below the jaw participates in this bend.
     const FVector Pivot(-3.86,0.,-15.12);
@@ -238,10 +289,27 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     {
         if (!FaceUpdate && V.Neck<=0) continue;
         const double Shut=Blink+(Close?Focus.Squint:0.)*(1.-Blink);
-        FVector P=V.Rest+V.Blink*Shut+V.Effort*Work;
-        if (Close)
+        FVector P=V.Rest+V.Blink*Shut;
+        FVector Normal=V.Normal;
+        if (Rig.Ready())
         {
-            P+=V.Breath*Focus.Breath;
+            if (Close)
+            {
+                const double Weight=1.-.42*V.Neck;
+                P+=FVector(Rig.Face.Shift[V.Index])*Weight;
+                Normal=(Normal+FVector(Rig.Face.Slope[V.Index])*Weight).GetSafeNormal();
+                // A looking-up eye carries both lids. Keep the lower one
+                // on the limbus instead of exposing a strip of white.
+                const double Lower=FMath::SmoothStep(8.1,9.2,V.Rest.X)*
+                    (1-FMath::SmoothStep(.93,1.55,FMath::Abs(FMath::Abs(V.Rest.Y)-3.14)))*
+                    (1-FMath::SmoothStep(.15,.75,FMath::Abs(V.Rest.Z+.16)));
+                P.Z+=(.89*V.Lid+.438*Lower)*Focus.LidFollow*(1.-Shut);
+            }
+            Normals[V.Index]=Normal;
+        }
+        else if (Close)
+        {
+            P+=V.Effort*Work+V.Breath*Focus.Breath;
             P+=(Focus.Reaction>0 ? V.Smile*Focus.Reaction : V.Disappointment*(-Focus.Reaction));
             P+=V.Smile*(Focus.Composure*(1.+.29*FMath::Sign(V.Rest.Y)));
             if (V.Brow>0) P+=BrowMotion(V.Rest,V.Brow,Focus);
@@ -263,10 +331,11 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             const double Front=FMath::SmoothStep(2.25,5.64,Local.X);
             if (Under*Front>0)
                 P-=Relative.RotateVector(FVector(2.27*Under*Front*V.Neck,0.,0.));
-            Normals[V.Index]=Turn.RotateVector(V.Normal);
+            Normals[V.Index]=Turn.RotateVector(Normal);
         }
         Skin[V.Index]=P;
     }
+    if (FaceUpdate) EyesAt(Head,Blink,Evening);
     if (Close) Lids.Update(Head,Skin,Focus.Blink+Focus.Squint*(1.-Focus.Blink));
     Collar.Update(Head,Skin,Normals);
     if (FaceUpdate) Features.Update(Head,Skin,Normals);

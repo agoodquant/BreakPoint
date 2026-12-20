@@ -103,6 +103,7 @@ struct SolanaWarmup
             face.EyesY=.024f-face.Pitch;
             face.Vergence=.043f;
         }
+        face.Actions.Opening(Server,Cue,Lift,Set);
         face.LidFollow=std::clamp(-face.EyesY,-.28f,.17f);
         pose.bone[3]=face.Orientation();
     }

@@ -1,0 +1,76 @@
+// The fine variation fades out beyond the portrait camera. It lives on the
+// face UVs so it does not crawl across the cheek as the camera moves.
+float2 cell=Coord*1560.;
+float2 stepUV=fwidth(cell);
+float detail=1.-smoothstep(.91,4.4,max(stepUV.x,stepUV.y));
+float3 key=frac(float3(floor(cell).xyx)*float3(.1031,.103,.0973));
+key+=dot(key,key.yzx+33.33);
+float noise=(frac((key.x+key.y)*key.z)-.5)*detail;
+float2 f=frac(cell*.207);
+f=f*f*(3.-2.*f);
+float2 b=floor(cell*.207);
+float4 h=frac((b.x+float4(0.,1.,0.,1.))*.1031+(b.y+float4(0.,0.,1.,1.))*.9731);
+h=frac((h+31.71)*h*(h+.13));
+float fleck=lerp(lerp(h.x,h.y,f.x),lerp(h.z,h.w,f.x),f.y)-.5;
+
+// Gradual coverage around the temples and sideburns replaces an opaque cap.
+// Increase extinction with shaft density without turning stubble to a beard.
+float2 slope=float2(Coord.x-.5,Coord.y-.37);
+float2 fol=float2(abs(slope.x)*604.+56.*slope.y,slope.y*391.);
+float scale=length(fwidth(fol));
+float3 salt=frac(floor(fol).xyx*float3(.1031,.11369,.13787));
+salt+=dot(salt,salt.yxz+19.19);
+float strand=(frac((salt.x+salt.y)*salt.z)-.5)*(1.-smoothstep(1.4,4.3,scale));
+float scalp=smoothstep(.011,.856,Roots+Roots*(1.-Roots)*(1.19*strand+.53*fleck));
+float growth=max(Weights.y,Weights.z);
+float beard=growth*(1.017+.142*smoothstep(.18,.8,growth));
+float brow=.775*pow(saturate(Weights.x*1.4),1.51);
+float fuzz=max(brow,beard);
+float pattern=.259*noise+.47*strand+.19*fleck;
+float shade=max(fuzz+pattern*sqrt(saturate(fuzz*(1.-fuzz)))*1.44,scalp);
+float3 pigment=Dye.rgb*lerp(.82,.50,scalp)*(1.+.29*noise+.31*strand+.17*fleck);
+float3 skin=Complexion.rgb*(1.+.058*noise+.018*fleck);
+
+// The forehead, nose, lips and cheekbones take the strongest highlights.
+// We vary microsurface roughness instead of painting highlights into albedo.
+float2 uv=float2(abs(Coord.x-.5),Coord.y);
+float cheek=1.-smoothstep(.38,1.2,length((uv-float2(.137,.453))*float2(9.,14.)));
+float forehead=1.-smoothstep(.4,1.33,length((uv-float2(0,.272))*float2(5.43,12.)));
+float nose=1.-smoothstep(.32,1.2,length((uv-float2(0.,.445))*float2(18.,12.)));
+float lips=1.-smoothstep(.38,1.12,length((uv-float2(0.,.583))*float2(10.,24.)));
+// The lash line and the thin strip of moisture at the lower margin
+// follow the skin UVs and remain attached throughout a blink.
+float eyelid=smoothstep(.085,.099,uv.x)*(1.-smoothstep(.144,.156,uv.x));
+float fold=uv.x-.121;
+float span=max(.00095,fwidth(uv.y)*.56);
+float lidShadow=eyelid*(1.-smoothstep(.00044,.0011+span,abs(uv.y-.3725-1.94*fold*fold)));
+float tear=eyelid*(1.-smoothstep(.0002,.0009+span,abs(uv.y-.3853+.86*fold*fold)));
+// Visibility is measured in the fitted facial mesh at two distances.
+// Separate soft self-shadow from the narrow folds around the nares,
+// eyelids, tragus and lips. A little more red reaches the penumbra.
+float nearAO=saturate(Visibility.r);
+float shadeAO=saturate(Visibility.g);
+float ambient=1.-saturate(.39*nearAO+.82*shadeAO);
+float cavity=1.-smoothstep(.082,.967,ambient);
+float3 transmission=lerp(float3(.072,.039,.033),float3(1.,1.,1.),ambient);
+transmission.r+=.043*ambient*(1.-ambient);
+float lipsWide=1.-smoothstep(.073,.118,uv.x);
+float seal=lipsWide*smoothstep(.558,.58,uv.y)*(1.-smoothstep(.591,.607,uv.y));
+float interior=1.-smoothstep(.019,.039,uv.y);
+float occlusion=lerp(1.,.47,seal)*lerp(1.,.26,interior);
+skin*=transmission*occlusion;
+skin*=1.+float3(.044,-.045,-.063)*max(cheek,.38*nose)*Effort;
+skin*=1.+float3(.01,-.055,-.036)*lips;
+skin*=1.+.14*Micro.y+.043*noise;
+float zone=max(max(.94*cheek,forehead),nose);
+float moisture=saturate(.224+Effort)*(.218+.782*zone);
+// Broken specular film. The colour stays attached to the face while
+// the highlights move in response to the actual lights and normal.
+float bead=smoothstep(.148,.45,fleck+noise*.38)*detail*moisture;
+float rough=.501-.075*zone-.116*lips-.107*moisture+.065*fleck+.05*noise-.117*bead;
+rough+=.121*cavity+.081*seal;
+skin*=1.-.354*lidShadow*saturate(.0035/span);
+skin*=1.+float3(.11,-.088,-.049)*tear*saturate(.0025/span);
+rough=lerp(rough,.218,tear*saturate(.0032/span));
+rough=lerp(rough,.593+.045*fleck,saturate(shade));
+return float4(lerp(skin,pigment*lerp(1.,ambient,.39),saturate(shade)),clamp(rough,.192,.81));

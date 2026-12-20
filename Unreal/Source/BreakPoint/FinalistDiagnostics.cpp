@@ -65,7 +65,7 @@ void AHarbourGameMode::RunFinalistTest()
     }
     Tennis.ReplaySeek=Frame==0;
     Present(0);
-    if (!Heads[Who] || !View->Expressions[Who].Focus.Initialized ||
+    if (!Heads[Who] || !View->Expressions[Who].Rig.Ready() || !View->Expressions[Who].Focus.Initialized ||
         Match.Players[Who].Identity!=(Who ? 7 : 0))
     {
         FinishDiagnostics(false,TEXT("FINALISTS"));

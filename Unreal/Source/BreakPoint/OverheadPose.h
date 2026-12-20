@@ -145,11 +145,14 @@ struct OverheadPose
         const float ready=Ease(-.513f,-.315f,Time);
         const float load=Ease(-.316f,-.168f,Time);
         const float lift=Ease(-.214f,-.096f,Time);
-        const float punch=Ease(-.095f,-.011f,seconds);
+        // Begin bringing the elbow around while it is still bent.
+        // Reaching straight up here leaves a wide smash to cross the
+        // entire body in the last three ticks.
+        const float punch=Ease(-.124f,-.019f,seconds);
         const Vec wind=Mix({-.051f,.057f,.363f},{.133f,.249f,.149f},load);
         const Vec high=Mix(wind,{.142f,.425f,-.116f},lift);
-        const Vec drive=Mix(high,{.121f,.527f,.236f},punch);
-        const float path=ready*Ease(0.f,.492f,p.HighPose)*(1-Ease(-.05f,-.002f,seconds));
+        const Vec drive=Mix(high,{-.054f,.302f,.205f},punch);
+        const float path=ready*Ease(0.f,.492f,p.HighPose)*(1-Ease(-.054f,-.002f,seconds));
         grip=Mix(grip,shoulder+spine.Apply(drive),path);
     }
 

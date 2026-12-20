@@ -1,7 +1,30 @@
 #pragma once
 
+void CheckLipLight()
+{
+    MouthLight mouth{};
+    const auto sample=[&](float halfGap)
+    {
+        for (int i=0;i<MouthLight::Columns;++i)
+        {
+            const float side=(i-MouthLight::Columns/2)*.25f;
+            const float gap=halfGap*(1-.25f*side*side);
+            mouth.Top[i]={10.75f,side,gap};
+            mouth.Bottom[i]={10.62f,side,-gap};
+        }
+        return mouth.Exposure({10.28f,0.f,0.f});
+    };
+    const float closed=sample(0),rest=sample(.13f),drive=sample(.57f);
+    Check(closed==0 && drive>.7f && drive<1 && rest<drive*.45f,"moving lips admit light");
+    Check(mouth.Exposure({7.4f,0.f,0.f})<.22f*drive &&
+          mouth.Exposure({10.28f,1.97f,0.f})<.14f*drive,"molars and corners in shadow");
+    Check(mouth.Exposure({10.28f,.38f,.86f})<.3f*drive,"shadow above the lip margin");
+    Check(sample(0)==closed && sample(.57f)==drive,"mouth light restores after a seek");
+}
+
 void CheckExpressions(const Rig& rig)
 {
+    CheckLipLight();
     using A=FaceAction;
     float opening[2]{};
     int samples=0;
@@ -49,6 +72,17 @@ void CheckExpressions(const Rig& rig)
                   "sub-frame expression sampling");
         if (swing==1)
         {
+            // Run the same shot with a fresh and a fatigued athlete.
+            // Match the recorded phase to isolate depth and endurance.
+            p.HitHeight=1.31f;
+            const auto fresh=look(.209f);
+            p.HitHeight=.56f;
+            p.Fatigue=.81f;
+            const auto low=look(.209f);
+            Check(low.Actions[A::Open]>fresh.Actions[A::Open]+.076f,
+                  "a low running shot releases air longer late in the point");
+            p.HitHeight=1.05f;
+            p.Fatigue=0.f;
             opening[id==7]=drive.Actions[A::Open];
             p.Swing=Stroke::Drop;
             Check(look(.065f).Actions[A::Open]<.53f*drive.Actions[A::Open],"quiet hands and quiet mouth on a drop");

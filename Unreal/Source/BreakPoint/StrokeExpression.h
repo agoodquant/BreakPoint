@@ -82,7 +82,7 @@ struct StrokeExpression
 
         // Keep the upper teeth with the skull. The lips begin to part as
         // the grip closes, before the lower jaw drops into the follow.
-        (*this)[Key::Open]=clamp(open*(1-mouth)+((vale?.544f:.866f)+.084f*high)*mouth+release+
+        (*this)[Key::Open]=clamp(open*(1-mouth)+((vale?.544f:.866f)+.084f*high)*air.Volume*mouth+release+
                                   (vale?.536f:.72f)*call);
         (*this)[Key::Blow]=clamp((vale?.729f:.081f)*edge+(vale?.271f:.064f)*air.Recover+.143f*gasp);
         (*this)[Key::Stretch]=clamp((vale?.081f:.598f)*edge+.246f*call+.11f*loss);
@@ -103,7 +103,10 @@ struct StrokeExpression
         const float brace=clamp(.083f*read+.28f*prepare+.27f*hit+.083f*effort+.167f*cheer);
         (*this)[Key::BraceL]=clamp(brace+.47f*std::max(0.f,twist));
         (*this)[Key::BraceR]=clamp(brace+.47f*std::max(0.f,-twist));
-        (*this)[Key::Shift]=(vale?-.21f:.24f)*(.74f*edge+.66f*loss+.14f*read-.51f*air.Recover);
+        // A cross-body drive pulls more at one corner than an open
+        // finish. Follow the actual shoulder turn without random noise.
+        (*this)[Key::Shift]=(vale?-.21f:.24f)*(.74f*edge+.66f*loss+.14f*read-.51f*air.Recover)
+                           -.083f*twist*edge;
         (*this)[Key::Curl]=(vale?.081f:.259f)*hit+.197f*cheer+.166f*loss;
     }
 };

@@ -67,6 +67,8 @@ void CheckPlayerLens(const Rig& rig)
     Check(match.AtPlayer() && who==1 && reply>=24 && winner>=reply+61 && tape.Recorded(reply).Note.Hitter==who,
           "the first Solana exchange holds for the shot before the winner");
     const auto parked=match.Game.Clock;
+    Check(parked>=.79f && parked<.81f && match.ReactionSide()<0,
+          "the live winner stays on screen before the replay");
     // Verify the on-air insert and the peak of the next shot, including
     // their independent impact events. This is real match playback.
     auto air=match;
@@ -88,6 +90,15 @@ void CheckPlayerLens(const Rig& rig)
         }
     }
     Check(first==1 && second==1 && !air.History.Active(),"return to play with each hit heard once");
+    const auto winnerSide=air.Game.LastWinner;
+    int reactionFrames=0;
+    while (reactionFrames<300 && air.ReactionSide()==winnerSide)
+    {
+        ++reactionFrames;
+        air.Update({},Session::Step);
+    }
+    Check(reactionFrames>=144 && reactionFrames<=162,
+          "show the winner releasing tension for the remainder of the two-second restart");
     const auto click=[&](MenuAction action)
     {
         MenuLayout view(match,1280,720);

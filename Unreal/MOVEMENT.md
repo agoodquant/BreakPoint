@@ -51,6 +51,16 @@ The ball draws the eyes ahead of the head. At contact the gaze holds
 briefly while the shoulders turn under the chin. Watch the upper lids
 lower on a low return. On a toss they follow the eyes up instead.
 
+Compare shots 14 and 16 from the same replay. Both are Rios backhands.
+On the drive, he braces his forearms and exhales as his shoulders turn.
+On the drop shot, watch his eyes lift from the low contact. He blinks
+as he picks up the flight of the ball.
+
+Leave **F9** running through the end of the first point to see the
+reaction at match speed. The replay returns from the overhead to Vale
+as he releases his breath. A close line call gets a longer look at
+the mark on the clay.
+
 ## Watching the whole movement
 
 In a match, tap **B** once at the line to bounce the ball. Hold **H**

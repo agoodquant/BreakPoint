@@ -236,7 +236,7 @@ struct FHarbourReel
         // This clock pauses for a replay. Never end inside the replay.
         if (NextPoint)
             return game.Points[0]+game.Points[1]>=2 && game.State==Harbour::Phase::Point && game.Clock>=1.86f;
-        if (ImpactReplay) return game.State==Harbour::Phase::Point && game.Clock>=1.86f;
+        if (ImpactReplay) return game.State==Harbour::Phase::Point && game.Clock>=(Solana ? 2.04f : 1.86f);
         if (IsStudy()) return Frame>=StudyFrames;
         if (Shot().Line) return Frame>=149;
         return Window.Player==INDEX_NONE ? After>=210 : Playback.Finished(Shot(),Window);

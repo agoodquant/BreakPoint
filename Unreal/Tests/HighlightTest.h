@@ -147,6 +147,26 @@ void CheckHighlights()
         s.Highlight.Schedule(s.Game,s.History,1);
         Check(!s.Highlight.Pending(),"avoid back-to-back best point replays");
     }
+    for (int variant=0;variant<5;++variant)
+    {
+        Session shot;
+        record(shot,variant==1?.002f:.61f,270);
+        auto& game=shot.Game;
+        game.ClayFinal=variant!=2;
+        game.AutoNear=variant!=3;
+        game.LastWinner=variant==4 ? game.Receiver : 1-game.Receiver;
+        auto& cut=shot.Highlight;
+        cut.Schedule(game,shot.History,3);
+        game.Clock=.76f;
+        Check(cut.Pending() && !cut.Begin(game,shot.History),"allow the call to finish");
+        game.Clock=.80f;
+        Check(cut.Begin(game,shot.History)==(variant==0),"reserve the early cut for clear Solana winners");
+        if (variant!=0)
+        {
+            game.Clock=1.4f;
+            Check(cut.Begin(game,shot.History),"normal lead-in for line decisions, errors and manual play");
+        }
+    }
     for (bool inspect:{true,false})
     {
         Session s;

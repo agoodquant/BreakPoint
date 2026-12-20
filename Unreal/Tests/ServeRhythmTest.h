@@ -1,5 +1,37 @@
 #pragma once
 
+// Check the shared hold, the hand bounce and the first separation
+// of the hands. The ball radius stays fixed for different heights.
+void CheckCradle(const Rig& rig)
+{
+    float gap=1.f;
+    for (int id=0;id<TourSize;++id)
+    {
+        Rally rally;
+        const int end=id%2;
+        rally.FirstServer=end;
+        rally.Local=true;
+        rally.Players[end]=Player::Select(id);
+        rally.ResetPoint();
+        rally.SettleServe();
+        for (int tick=0;tick<240 && (rally.State==Phase::Ready || rally.Toss()<.38f);++tick)
+        {
+            const auto& p=rally.Players[end];
+            Pose pose;
+            pose.Sample(rig,p);
+            const float side=end ? -1.f : 1.f;
+            const auto& b=rally.ball;
+            const Vec center{(b.X-p.X)*side*p.Hand,b.Y,(b.Z-p.Z)*side};
+            gap=std::min(gap,RacketClearance(pose,center*(1.f/p.Scale()))*p.Scale()-BallMotion::Radius);
+            rally.SecondPressed=true;
+            rally.Step(Dt,0,0,true,Stroke::Drive);
+        }
+        Check(rally.State==Phase::Toss,"service routine reaches toss");
+    }
+    std::printf("Ball clearance through hold and bounce %.1f mm\n",gap*1000);
+    Check(gap>.012f,"cradled ball clears frame, hand and strings");
+}
+
 // Compare the identical toss under three keyboard releases. The receiver
 // and the clock are immaterial at this stage. Only the striking face and
 // the hand can change between the samples.

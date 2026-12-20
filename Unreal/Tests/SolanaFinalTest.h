@@ -131,8 +131,54 @@ void CheckAfternoon()
     Check(play.Game.ClayFinal && play.Game.Afternoon.Ticks==0,"restart begins in the original light");
 }
 
+void CheckSolanaWarmup(const Rig& rig)
+{
+    Session play;
+    play.MotionRig=&rig;
+    play.Openings=true;
+    Controls open;
+    open.Solana=true;
+    play.Update(open,0);
+    const auto initial=play.Picture();
+    for (int who:{0,1})
+    {
+        const auto& p=initial.Players[who];
+        Pose idle;
+        idle.Sample(rig,p);
+        float high=0,low=5,peak=0,blink=0,reach=0;
+        Vec last=idle.joint[15];
+        for (int k=-144;k<171;++k)
+        {
+            auto pose=idle;
+            const SolanaWarmup shot(who==0,k*Session::Step);
+            shot.Prepare(pose,p);
+            PlayerFocus look;
+            shot.Look(look,pose);
+            PlayerFocus::SeatHead(pose);
+            blink=std::max(blink,look.Blink);
+            for (int foot:{6,9}) Check((pose.joint[foot]-idle.joint[foot]).Length()<.0001f,"feet hold during introduction");
+            for (int arm:{10,13}) reach=std::max(reach,(pose.joint[arm]-pose.joint[arm+2]).Length());
+            if (k>-144) peak=std::max(peak,(pose.joint[15]-last).Length());
+            last=pose.joint[15];
+            const float h=who ? pose.StringCentre().y : pose.joint[12].y;
+            high=std::max(h,high);
+            low=std::min(low,h);
+            if (!who)
+            {
+                const auto rest=ServePath::At(p.Delivery,0);
+                const Vec ball=Vec{rest.x,rest.y,rest.z}+shot.Palm();
+                const auto held=pose.joint[12]+Vec{0,.049f,0};
+                Check((held-ball).Length()<.0001f,"held ball follows the palm");
+                Check(RacketClearance(pose,ball)*p.Scale()>BallMotion::Radius+.012f,"rim and throat clear the ball through the grip check");
+            }
+        }
+        Check(reach<.65f && peak<.009f && high-low>.12f && blink>.93f,"players settle without stretching the arm or popping at the wrist");
+    }
+}
+
 void CheckSolanaFinal(const Rig& rig)
 {
+    CheckSolanaWarmup(rig);
     CheckAfternoon();
     CheckFinalPlans();
     CheckClayAnchor(rig);

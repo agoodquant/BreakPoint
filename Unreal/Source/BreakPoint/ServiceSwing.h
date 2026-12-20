@@ -26,8 +26,10 @@ struct ServiceSwing
         const float open=Ease(.095f,.347f,u);
         const float rise=Ease(.193f,.459f,u);
         const float gather=1-Ease(.328f,.502f,u);
-        const Vec start{.197f,1.027f,.185f};
-        const Vec wrist=start+Vec{.137f,-.128f-.097f*arc,-.102f}*drop
+        // Keep the yoke out of the palm while the ball is cradled.
+        // Rejoin the pendulum at the bottom of the same drop.
+        const Vec start{.257f,1.007f,.245f};
+        const Vec wrist=start+Vec{.077f,-.108f-.097f*arc,-.162f}*drop
             +Vec{.157f,.031f,-.294f}*open+Vec{-.105f,.665f,.206f}*rise;
         Vec shaft=Mix({-.444f,.028f,.895f},{.332f,-.16f-.45f*arc,.818f},drop);
         shaft=Mix(shaft,{.947f,.131f-.42f*arc,-.209f},open);

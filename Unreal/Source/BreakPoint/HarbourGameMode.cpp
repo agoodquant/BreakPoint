@@ -8,6 +8,7 @@
 #endif
 #include "HarbourCourt.h"
 #include "BroadcastLook.h"
+#include "SolanaWarmup.h"
 #include "PlayerPortrait.h"
 #include "HarbourFace.h"
 #include "PlayerLook.h"
@@ -477,7 +478,7 @@ void AHarbourGameMode::LightArena()
     }
     Sun->SetLightSourceAngle(bNight ? 2.3f : bClaySun ? 3.34f : .74f);
     Sun->SetLightColor(bNight ? FLinearColor(.56f,.71f,1.f) :
-                       bClaySun ? FLinearColor(1.f,.87f,.771f) : FLinearColor(1.f,.91f,.8f));
+                       bClaySun ? FLinearColor(1.f,.91f,.775f) : FLinearColor(1.f,.91f,.8f));
     Sun->SetShadowAmount(bClaySun ? .76f : 1.f);
     Sun->SetCascadeDistributionExponent(bClaySun ? 1.36f : 2.16f);
     Sky->SetLowerHemisphereColor(bNight ? FLinearColor(.047f,.073f,.097f) :
@@ -741,6 +742,13 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     };
     const auto Pocket=Strike(M,false);
     const auto OtherPocket=Paired ? Strike(*Companion,true) : Harbour::BallPocket{};
+    Harbour::SolanaWarmup Warmup[2];
+    if (Tennis.InFinal() && Tennis.Introducing())
+    {
+        const float Cue=Tennis.Intro-Harbour::Session::VenueSeconds;
+        Warmup[0]={true,Cue};
+        Warmup[1]={false,Cue-Harbour::Session::PlayerSeconds};
+    }
     auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction)
     {
         const double Begin=FPlatformTime::Seconds();
@@ -756,7 +764,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             const FVector Chest(P.Z*100.,P.X*100.,125.);
             const bool Behind=Courtside && I!=Subject && FVector::DotProduct(Chest-Eye,Direction)<-600.;
             View->DrawPlayer(Bodies[I],Heads[I],P,I==1,RacquetPaint,Skin,Fabric,KitMaterial,
-                             Studio && I==Subject ? &Performance : Paired ? &OtherEyes : nullptr,Behind);
+                             Studio && I==Subject ? &Performance : Paired ? &OtherEyes : nullptr,Behind,Warmup[I]);
         }
         if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
     };
@@ -779,7 +787,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         const auto& Server=M.Players[M.Server];
         float Dir=M.Server==0 ? 1.f : -1.f;
         auto Hold=Harbour::ServePath::At(Server.Delivery,0,Server.Scale());
-        Ball->SetWorldLocation(FVector(Server.Z+Hold.z*Dir,Server.X+Dir*Server.Hand*Hold.x,Hold.y)*100);
+        const auto Lift=Warmup[M.Server].Palm()*Server.Scale();
+        Ball->SetWorldLocation(FVector(Server.Z+(Hold.z+Lift.z)*Dir,
+                                      Server.X+Dir*Server.Hand*(Hold.x+Lift.x),Hold.y+Lift.y)*100);
     }
 
     FVector Origin=FVector::ZeroVector;
@@ -1027,8 +1037,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     {
         if (Tennis.Introducing())
         {
-            FX.DepthOfFieldSensorWidth=56.f;
-            FX.DepthOfFieldFstop=2.78f;
+            FX.DepthOfFieldSensorWidth=Tennis.InFinal() ? 46.f : 56.f;
+            FX.DepthOfFieldFstop=Tennis.InFinal() ? 4.05f : 2.78f;
             FX.DepthOfFieldFocalDistance=float(FVector::Dist(Eye,Focus));
         }
         else

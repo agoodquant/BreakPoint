@@ -43,17 +43,29 @@ void AHarbourGameMode::OpeningCamera(FVector& Eye,FVector& Target,float& Fov)
     Fov=39.f;
     if (Tennis.InFinal())
     {
-        // Shoot from a position a sideline camera can hold. A small
-        // truck across the shoulders preserves the direction of gaze.
-        Eye=Face+FVector((Who?389.:417.)*Dir,Dir*(Who ? 202.-21.*T : -189.+19.*T),-31.+3.*T);
-        Target=Face+FVector(-13.*Dir,6.*Dir,-26.);
-        Fov=25.55f-.68f*float(T);
+        // Both cameras are on the same side of play. Keep the pan axis
+        // still as the head dips to the ball and the knees take the load.
+        const FVector Mark(P.Z*100.,P.X*100.,0.);
+        if (Who==0)
+        {
+            Eye=Mark+FVector(614.,295.-22.*T,285.);
+            Target=Mark+FVector(28.,-5.,120.);
+            Fov=18.85f-.27f*float(T);
+        }
+        else
+        {
+            Eye=Mark+FVector(-524.+24.*T,898.+13.*T,324.);
+            Target=Mark+FVector(-42.,-8.,119.);
+            Fov=12.43f-.34f*float(T);
+        }
     }
     if (PortraitLight)
     {
         const FVector Lamp=Face+FVector(157.*Dir,-83.*Dir,70.);
         PortraitLight->SetWorldLocationAndRotation(Lamp,(Face-Lamp).Rotation());
-        PortraitLight->SetIntensity(bNight ? 1.62f : 2.13f);
+        // Sunlit skin already has a key. Keep just enough fill to read
+        // the eyes under the cap and the far cheek of the receiver.
+        PortraitLight->SetIntensity(bNight ? 1.62f : Tennis.InFinal() ? (Who ? .95f : .82f) : 2.13f);
         PortraitLight->SetVisibility(true);
     }
 }

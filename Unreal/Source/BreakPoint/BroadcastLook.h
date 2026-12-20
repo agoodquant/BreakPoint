@@ -65,7 +65,8 @@ inline void Afternoon(FPostProcessSettings& FX,bool Close,bool Lobby)
     FX.FilmSlope=.846f;
     FX.FilmToe=.50f;
     FX.ColorGainMidtones=FVector4(1.,1.,1.,Close ? .978 : .95);
-    FX.ColorGammaShadows=FVector4(1.,1.,1.01,1.073);
+    // Retain the cooler sky fill on red clay in the stand's shadow.
+    FX.ColorGammaShadows=FVector4(1.006,1.035,1.039,1.073);
     if (!Close && !Lobby) FX.VignetteIntensity=.085f;
 }
 

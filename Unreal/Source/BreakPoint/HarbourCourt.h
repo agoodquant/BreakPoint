@@ -9,6 +9,7 @@
 #include "FloodlightShadows.h"
 
 class UProceduralMeshComponent;
+namespace Harbour {struct SolanaWarmup;}
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UInstancedStaticMeshComponent;
@@ -133,5 +134,5 @@ struct FHarbourView
     void SetSurface(UProceduralMeshComponent* Club,int32 Index);
     void DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,
         UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
-        const Harbour::PlayerFocus* Recorded,bool BehindCamera);
+        const Harbour::PlayerFocus* Recorded,bool BehindCamera,const Harbour::SolanaWarmup& Intro);
 };

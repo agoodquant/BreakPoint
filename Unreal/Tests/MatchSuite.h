@@ -32,6 +32,7 @@
 #include "../Source/BreakPoint/BaselineLens.h"
 #include "../Source/BreakPoint/NetGame.h"
 #include "../Source/BreakPoint/SolanaLens.h"
+#include "../Source/BreakPoint/SolanaWarmup.h"
 #include "CameraTrace.h"
 
 namespace HarbourChecks
@@ -350,6 +351,7 @@ void CheckBody(const Rig& rig)
     if (tested) std::printf("Fitted anatomy: %d full mesh poses, continuous grip\n",tested);
 }
 
+#include "RacketClearance.h"
 #include "ServeRhythmTest.h"
 #include "ServiceSetupTest.h"
 #include "ContinuityTest.h"
@@ -697,6 +699,7 @@ void CheckMotion()
     CheckLateBlock(rig);
     CheckDriveStep(rig);
     HandPathTest::Run(rig);
+    CheckCradle(rig);
     CheckServiceContact(rig);
     CheckServiceMargin();
     CheckKit<MatchKit>(rig);

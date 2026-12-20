@@ -3,6 +3,7 @@
 #include "HarbourFace.h"
 #include "PlayerLook.h"
 #include "Apparel.h"
+#include "SolanaWarmup.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Texture2D.h"
@@ -325,7 +326,7 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
 }
 
 void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
-                              const Harbour::PlayerFocus* Recorded,bool BehindCamera)
+                              const Harbour::PlayerFocus* Recorded,bool BehindCamera,const Harbour::SolanaWarmup& Intro)
 {
     // During a comparison the visiting slot shares the near baseline.
     const bool Far=Away && !Paired;
@@ -339,7 +340,8 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
     // The match, replay and player studies already carry a breathing
     // cycle in the recorded pose. A second wall-clock offset would pop
     // on the first frame of a stroke and drift during a paused replay.
-    if (Portrait || !Player.Trunk.Active())
+    if (Intro.Active) Intro.Prepare(Pose,Player);
+    else if (Portrait || !Player.Trunk.Active())
     {
         const float Look=FMath::Clamp((BallPosition.x-Player.X)*Side*(Far?-.077f:.077f),-.49f,.49f);
         Harbour::Settle(Pose,Player,Time+(Away?1.7f:0.f),Look);
@@ -371,6 +373,7 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
             Pose.bone[3]=Recorded->Orientation();
         }
         else Expression.Focus.Track(Player,Pose,BallPosition,Tracking,Far,Portrait && ClosePlayer==int32(Away),Time,Delta);
+        if (Intro.Active) Intro.Look(Expression.Focus,Pose);
         Harbour::PlayerFocus::SeatHead(Pose,Expression.Focus.Brace);
     }
     const bool Initial=Model->GetNumSections()==0;

@@ -2,8 +2,6 @@
 #include "DeliveryCheck.h"
 void CheckRacketClearance(const Rig& rig,StrokeStudio& lab)
 {
-    using FrameSize=RacketGeometry;
-    constexpr float width=FrameSize::HalfWidth,height=FrameSize::HalfLength;
     float margin=1.f;
     DeliveryCheck::Cycle serve;
     for (int i=0;i<=lab.End();++i)
@@ -15,41 +13,8 @@ void CheckRacketClearance(const Rig& rig,StrokeStudio& lab)
         if (lab.Shot().Wing==0) serve.Observe(pose,i-lab.Impact);
         pose.bone[3]=focus.Orientation();
         PlayerFocus::SeatHead(pose,focus.Brace);
-        const auto& racket=pose.bone[16];
         const Vec head=pose.joint[3]+pose.bone[3].up*.023f;
-        const Vec grip=pose.joint[15];
-        const Vec delta=head-grip;
-        // Test the oval perimeter and strings in racket coordinates.
-        // Chords every 11.25 degrees approximate the rim to within 1 mm.
-        const float x=delta.Dot(racket.right),y=delta.Dot(racket.up)-FrameSize::Centre;
-        float hoop=1.f;
-        if (x*x/(width*width)+y*y/(height*height)<=1.f)
-            hoop=std::abs(delta.Dot(racket.front));
-        else
-        {
-            const Vec centre=pose.StringCentre();
-            Vec a=centre+racket.right*width;
-            for (int k=1;k<=32;++k)
-            {
-                const float phase=k*Pi/16.f;
-                const Vec b=centre+racket.right*(width*std::cos(phase))+racket.up*(height*std::sin(phase));
-                const Vec edge=b-a;
-                const Vec nearest=a+edge*std::clamp((head-a).Dot(edge)/edge.Dot(edge),0.f,1.f);
-                hoop=std::min(hoop,(head-nearest).Length());
-                a=b;
-            }
-        }
-        // Both struts of the yoke carry up from the top of the handle.
-        for (int side : {-1,1})
-        {
-            const Vec a=grip+racket.up*.115f;
-            const Vec edge=racket.up*.217f+racket.right*(side*.093f);
-            const Vec nearPoint=a+edge*std::clamp((head-a).Dot(edge)/edge.Dot(edge),0.f,1.f);
-            margin=std::min(margin,(head-nearPoint).Length()-FrameSize::Rim);
-        }
-        const Vec handle=grip+racket.up*std::clamp(delta.Dot(racket.up),FrameSize::Butt,.135f);
-        margin=std::min({margin,hoop-FrameSize::Rim-.001f,(head-handle).Length()-FrameSize::Radius,
-                         (head-grip).Length()-.054f});
+        margin=std::min(margin,RacketClearance(pose,head));
     }
     if (lab.Shot().Wing==0) serve.CheckPath(lab);
     Check(margin>.129f,"racket, grip and hand clear the skull across the entire stroke");

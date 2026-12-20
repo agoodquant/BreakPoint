@@ -10,6 +10,7 @@
 #include "../Source/BreakPoint/CourtDetail.h"
 #include "../Source/BreakPoint/PlayerRecords.h"
 #include "../Source/BreakPoint/RacketFeedback.h"
+#include "../Source/BreakPoint/RacketCap.h"
 #include "../Source/BreakPoint/FeltLift.h"
 #include <map>
 #include <cstdio>

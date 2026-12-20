@@ -1,5 +1,6 @@
 #include "HarbourCourt.h"
 #include "PlayerLayers.h"
+#include "RacketCap.h"
 #include "HarbourFace.h"
 #include "PlayerLook.h"
 #include "Apparel.h"
@@ -94,6 +95,7 @@ bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint
 {
     TArray<uint8> Bytes;
     if (!ReadContent(TEXT("Player.bin"),Bytes) || !Athlete.Load({Bytes.GetData(),size_t(Bytes.Num())})) return false;
+    Harbour::RacketCap::Fit(Athlete);
     if (!Harbour::StringBed::Fit(Athlete))
         UE_LOG(LogTemp,Warning,TEXT("BREAKPOINT_STRINGS no replaceable string bed"));
     for (int32 Part=0;Part<int32(Athlete.parts.size());++Part)

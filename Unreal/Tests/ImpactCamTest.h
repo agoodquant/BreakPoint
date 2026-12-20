@@ -71,6 +71,27 @@ void CheckImpactClock(const Rig& rig)
     }
 }
 
+void CheckRacketCap(Athlete& model)
+{
+    const int base=int(model.parts[8].indices.size());
+    RacketCap::Fit(model);
+    const auto& cap=model.parts[8];
+    const Vec end=model.rig.bind[16]+Vec{0,RacketGeometry::Butt,0};
+    float area=0;
+    for (int i=base;i<int(cap.indices.size());i+=3)
+    {
+        const auto& a=cap.vertices[cap.indices[i]];
+        const Vec edge=cap.vertices[cap.indices[i+1]].point-a.point;
+        const Vec side=cap.vertices[cap.indices[i+2]].point-a.point;
+        const Vec cross=edge.Cross(side);
+        Check(a.primary==16 && a.point.y<=end.y && cross.Dot(a.normal)>0,"racket end faces outward");
+        area-=.5f*cross.y;
+    }
+    const float radius=RacketGeometry::Radius;
+    const float expected=.5f*RacketCap::Sides*radius*radius*std::sin(2*Pi/RacketCap::Sides);
+    Check(std::abs(area-expected)<.000001f,"closed grip covers the full end of the handle");
+}
+
 void CheckWeave(const Athlete& source)
 {
     Athlete model;
@@ -80,6 +101,7 @@ void CheckWeave(const Athlete& source)
     weave=source.parts[StringBed::Part];
     const int first=int(weave.vertices.size());
     Check(StringBed::Fit(model),"fit the woven racket");
+    CheckRacketCap(model);
     const Vec grip=model.rig.bind[16];
     int crossing=0;
     for (size_t i=0;i<weave.indices.size();i+=3)

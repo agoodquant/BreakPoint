@@ -191,6 +191,13 @@ UHarbourFacesCommandlet::UHarbourFacesCommandlet()
 int32 UHarbourFacesCommandlet::Main(const FString& Params)
 {
 #if WITH_EDITOR
+    if (FParse::Param(*Params,TEXT("FinalistActions")))
+    {
+        extern bool PrepareFinalistActions();
+        if (PrepareFinalistActions()) return 0;
+        UE_LOG(LogTemp,Error,TEXT("BP_ACT Could not prepare the finalist expressions."));
+        return 1;
+    }
     if (FParse::Param(*Params,TEXT("TennisGrooms")))
     {
         extern bool PrepareTennisGrooms();

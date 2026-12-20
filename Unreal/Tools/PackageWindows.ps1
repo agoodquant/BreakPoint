@@ -46,6 +46,11 @@ foreach ($Player in $Roster) {
     Copy-Item -LiteralPath "$Root\Saved\Players\$Player.style" -Destination "$Runtime\$Player.style"
     Copy-Item -LiteralPath "$Root\Saved\Players\$Player.skin" -Destination "$Runtime\$Player.skin"
 }
+foreach ($Player in @('Home','Tour07')) {
+    $File=Join-Path $Root "Saved\Players\$Player.act"
+    if (!(Test-Path -LiteralPath $File)) { throw "Missing $Player facial movements. Run Tools\PreparePlayers.ps1." }
+    Copy-Item -LiteralPath $File -Destination "$Runtime\$Player.act"
+}
 $Crowd=@(0..7 | ForEach-Object {'Seat{0:d2}' -f $_}) + @('Home','Visitor','Tour02','Tour03','Tour04','Tour05','Tour06','Tour08')
 foreach ($Profile in $Crowd) {
     $Geometry=Join-Path $Root "Saved\StandCast\$Profile.head"

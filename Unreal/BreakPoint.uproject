@@ -51,6 +51,11 @@
             "TargetAllowList": ["Editor"]
         },
         {
+            "Name": "RigLogic",
+            "Enabled": true,
+            "TargetAllowList": ["Editor"]
+        },
+        {
             "Name": "MetaHumanCharacter",
             "Enabled": true,
             "TargetAllowList": [

@@ -12,7 +12,7 @@ public class BreakPoint : ModuleRules
         if (target.bBuildEditor)
         {
             PrivateDependencyModuleNames.AddRange(new[] {
-                "UnrealEd", "EditorSubsystem", "MetaHumanCharacter", "MetaHumanCharacterEditor", "ImageCore", "HairStrandsCore"
+                "UnrealEd", "EditorSubsystem", "MetaHumanCharacter", "MetaHumanCharacterEditor", "ImageCore", "HairStrandsCore", "RigLogicModule"
             });
         }
     }

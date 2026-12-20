@@ -56,10 +56,11 @@ if ($Check -eq 'Match') {
         }
     }
 }
-$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=104;Viewer=312;Solana=12}[$Check]
+$Minimum=@{Match=19;Roster=14;Studio=99;Venues=18;Tour=19;Practice=64;Broadcast=104;Viewer=312;Solana=16}[$Check]
 if (@($Gallery).Count -lt $Minimum) { throw "Missing captures. Expected at least $Minimum." }
 if ($Check -eq 'Solana') {
     . (Join-Path $PSScriptRoot 'ViewerImage.ps1')
+    Assert-SolanaLight -Early (Join-Path $Result.DirectoryName 'Solana06.png') -Late (Join-Path $Result.DirectoryName 'Solana07.png')
     foreach ($Index in 4..8) {
         $Image=Join-Path $Result.DirectoryName ('Solana{0:d2}.png' -f $Index)
         Assert-CourtImage -Path $Image

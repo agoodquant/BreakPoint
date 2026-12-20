@@ -107,6 +107,10 @@ travels. Press **F7** to play a point on the near side, then watch how
 the match unfolds from your return. Leave with **Esc** twice during play
 to restore your previous lineup, court, format, lighting and camera.
 
+In the introductions, Vale checks the ball before looking across the
+net. Rios rolls the grip and settles onto his forefeet. Press **Enter**
+to skip straight to the first serve.
+
 Watch the wide shots. The outside shoe skids into the stop, bears
 weight as the hips reverse, then rolls free for the first recovery
 step. Vale can drive a high backhand and slice under a skid. Rios
@@ -371,8 +375,10 @@ directory. The test runs have their own profiles.
   Compare with `-Quality Performance -Smoothing FXAA -Limit 45`.
   Use `-SolanaFinal` on its own to time the featured set's first
   point. For a framing check, run `VerifyWindows.ps1` with `-Check Solana`
-  at the same width and height. It measures both baselines on screen
-  and saves the same exchange in the opening and late afternoon light.
+  at the same width and height. It records three moments in each
+  introduction, measures both baselines and checks that the roof
+  shadow crosses the service box during the afternoon. The two light
+  samples use the same point in the rally.
   `-Limit 0` runs uncapped. Use `-Clip 32`, `36` or `39` for hard, clay
   or grass. Add `-NextPoint` to measure two consecutive points with the
   score change, replay, walk and next serve. Use `-TransitionOnly` instead

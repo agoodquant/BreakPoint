@@ -32,6 +32,43 @@ function Assert-ViewerImage {
     }
 }
 
+function Get-SolanaLight {
+    param([string]$Path)
+    # The rail reveals extra seats above 16:9 and extra court at the
+    # sides. Locate the same three clay strips on every display.
+    $Image=[Drawing.Bitmap]::new($Path)
+    try {
+        $Width=[Math]::Min([double]$Image.Width,$Image.Height*16.0/9)
+        $Height=$Width*9/16
+        foreach ($Strip in .37,.609,.709) {
+            $Samples=foreach ($Y in .49,.525,.56,.658,.682,.72) {
+                foreach ($I in -4..4) {
+                    $U=[int](.5*$Image.Width+($Strip-.5+.003*$I)*$Width)
+                    $V=[int]($Image.Height-(1-$Y)*$Height)
+                    $P=$Image.GetPixel($U,$V)
+                    (54*$P.R+183*$P.G+19*$P.B)/256.0
+                }
+            }
+            # A median excludes the tape, a moving ball and court lines.
+            ($Samples | Sort-Object)[[int]($Samples.Count/2)]
+        }
+    } finally {
+        $Image.Dispose()
+    }
+}
+
+function Assert-SolanaLight {
+    param([string]$Early,[string]$Late)
+    $A=Get-SolanaLight $Early
+    $B=Get-SolanaLight $Late
+    # The middle strip should pass into shade while the left and right
+    # strips stay on their respective sides of the shadow.
+    if ($A[1]-$A[0] -lt 20 -or $B[2]-$B[1] -lt 12 -or
+        $A[1]-$B[1] -lt 20 -or $A[1]-$B[1] -lt $A[0]-$B[0]+10) {
+        throw "The roof shadow did not cross the service box. Check $Early and $Late."
+    }
+}
+
 function Assert-CourtImage {
     param([string]$Path)
     # A moving baseline camera can pass through a light fitting for just

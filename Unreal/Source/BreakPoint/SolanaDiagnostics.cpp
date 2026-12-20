@@ -60,7 +60,7 @@ void AHarbourGameMode::RunSolanaTest()
         case 2:
         case 3:
             Good=Advance([&]{return Tennis.Intro>Harbour::Session::VenueSeconds+
-                            Harbour::Session::PlayerSeconds*(Stage-2)+.63f;});
+                            Harbour::Session::PlayerSeconds*(Stage-2)+.141f;});
             break;
         case 4:
             Good=Advance([&]{return !Tennis.Introducing();}) && Tennis.MainFeed() && Game.AutoNear &&
@@ -99,8 +99,21 @@ void AHarbourGameMode::RunSolanaTest()
             return;
         }
     }
-    Tennis.ReplaySeek=Frame==0;
+    const bool Details=Stage==2 || Stage==3;
+    if (Details && (Frame==4 || Frame==8))
+    {
+        const float Cue=Frame==4 ? .63f : 1.16f;
+        Good=Good && Advance([&]{return Tennis.Intro>Harbour::Session::VenueSeconds+
+                                  Harbour::Session::PlayerSeconds*(Stage-2)+Cue;});
+    }
+    Tennis.ReplaySeek=Frame==0 || (Details && (Frame==4 || Frame==8));
     Present(1.f/60);
+    if (Details && (Frame==2 || Frame==6))
+    {
+        const int32 Number=12+(Stage-2)*2+(Frame==6);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/
+            FString::Printf(TEXT("Solana%02d.png"),Number),true,false);
+    }
     if (Frame==Hold-3)
     {
         if (Stage==4)

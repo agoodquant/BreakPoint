@@ -63,8 +63,21 @@ jobs:
             -GameVersion $env:GAME_VERSION -Compiler "$env:RUNNER_TEMP\Inno\ISCC.exe" `
             -Destination "$env:RUNNER_TEMP\Build"
 
-      - name: Test install, shortcuts, repair and uninstall
-        run: ./Unreal/Tools/Installer/Test-Setup.ps1 -Build "$env:RUNNER_TEMP\Build" -GameVersion $env:GAME_VERSION
+      - name: Install and verify game files and the Start menu
+        timeout-minutes: 7
+        run: ./Unreal/Tools/Installer/Test-Setup.ps1 -Build "$env:RUNNER_TEMP\Build" -GameVersion $env:GAME_VERSION -Phase Install
+
+      - name: Launch the installed game and play a test rally
+        timeout-minutes: 4
+        run: ./Unreal/Tools/Installer/Test-Setup.ps1 -Build "$env:RUNNER_TEMP\Build" -GameVersion $env:GAME_VERSION -Phase Match
+
+      - name: Repair the game and check both shortcuts
+        timeout-minutes: 7
+        run: ./Unreal/Tools/Installer/Test-Setup.ps1 -Build "$env:RUNNER_TEMP\Build" -GameVersion $env:GAME_VERSION -Phase Repair
+
+      - name: Uninstall and check that player files survive
+        timeout-minutes: 7
+        run: ./Unreal/Tools/Installer/Test-Setup.ps1 -Build "$env:RUNNER_TEMP\Build" -GameVersion $env:GAME_VERSION -Phase Uninstall
 
       - name: Attach verified installer and checksums to the draft
         env:

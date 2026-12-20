@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Build,
-    [Parameter(Mandatory)][string]$GameVersion
+    [Parameter(Mandatory)][string]$GameVersion,
+    [ValidateSet('All', 'Install', 'Match', 'Repair', 'Uninstall')][string]$Phase = 'All'
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Package.ps1"
@@ -16,9 +17,6 @@ $app = Join-Path $env:RUNNER_TEMP 'Test install\Break Point'
 $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\BreakPointHarbourClub_is1'
 $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Break Point.lnk'
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Break Point.lnk'
-foreach ($path in $app, $registry, $startMenu, $desktop) {
-    if (Test-Path -LiteralPath $path) { throw "Test destination already exists at $path" }
-}
 $shell = New-Object -ComObject WScript.Shell
 
 function Invoke-Installer([string]$Exe, [string]$Label, [string[]]$Options) {
@@ -58,6 +56,7 @@ function Test-Shortcut([string]$Path) {
 # NullRHI skips drawing and replay image capture. The local GPU tests cover both.
 function Test-InstalledMatch {
     $profile = (New-Item -ItemType Directory -Path (Join-Path $Build 'Match profile')).FullName
+    Test-Shortcut $startMenu
     $link = $shell.CreateShortcut($startMenu)
     $flags = @('-BreakPointVerify', '-nullrhi', '-nosound', '-unattended', '-nosplash',
         '-NoAnalytics', '-NoSteam', '-NoScreenMessages', '-BPFrameCap=60', '-BPQuality=0',
@@ -94,35 +93,56 @@ function Test-InstalledGame {
 }
 
 $install = @('/SP-', "/DIR=""$app""")
-Invoke-Installer $setup 'First-install' $install
-Test-InstalledGame
-Test-InstalledMatch
-if (Test-Path -LiteralPath $desktop) { throw 'Unexpected default desktop shortcut.' }
 $sentinel = Join-Path $app 'Player notes.txt'
-$marker = [guid]::NewGuid().ToString()
-[IO.File]::WriteAllText($sentinel, $marker)
+$expectedNotes = Join-Path $Build 'Expected notes.txt'
 
-# Change the shortcut choice and repair a damaged copy of PLAY.txt.
-[IO.File]::WriteAllText((Join-Path $app 'PLAY.txt'), 'Damaged file')
-Invoke-Installer $setup 'Repair' ($install + '/TASKS=desktopicon')
-Test-InstalledGame
-Test-Shortcut $desktop
-if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Repair changed an unrelated file.' }
-Write-Host 'Reinstall repaired the controls guide and created the requested desktop shortcut.'
+if ($Phase -in 'All', 'Install') {
+    foreach ($path in $app, $registry, $startMenu, $desktop) {
+        if (Test-Path -LiteralPath $path) { throw "Test destination already exists at $path" }
+    }
+    Invoke-Installer $setup 'First-install' $install
+    Test-InstalledGame
+    if (Test-Path -LiteralPath $desktop) { throw 'Unexpected default desktop shortcut.' }
+}
 
-$uninstaller = @(Get-ChildItem -LiteralPath $app -File -Filter 'unins*.exe')
-if ($uninstaller.Count -ne 1) { throw 'Expected one uninstaller.' }
-Invoke-Installer $uninstaller[0].FullName 'Uninstall' @()
-# The temporary uninstaller can finish removing its own files just after
-# the launcher exits. Never skip the final file and registration checks.
-$cleanup = [Diagnostics.Stopwatch]::StartNew()
-while ((Test-Path -LiteralPath $uninstaller[0].FullName) -and $cleanup.Elapsed.TotalSeconds -lt 15) {
-    Start-Sleep -Milliseconds 200
+if ($Phase -in 'All', 'Match') {
+    Test-InstalledMatch
 }
-foreach ($path in $registry, $startMenu, $desktop) {
-    if (Test-Path -LiteralPath $path) { throw "Uninstaller left $path" }
+
+if ($Phase -in 'All', 'Repair') {
+    # The next step runs in a separate shell on the same disposable VM.
+    # Keep an independent copy outside the installation to check removal.
+    Test-Shortcut $startMenu
+    $marker = [guid]::NewGuid().ToString()
+    [IO.File]::WriteAllText($expectedNotes, $marker)
+    [IO.File]::WriteAllText($sentinel, $marker)
+
+    # Change the shortcut choice and repair a damaged copy of PLAY.txt.
+    [IO.File]::WriteAllText((Join-Path $app 'PLAY.txt'), 'Damaged file')
+    Invoke-Installer $setup 'Repair' ($install + '/TASKS=desktopicon')
+    Test-InstalledGame
+    Test-Shortcut $desktop
+    if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Repair changed an unrelated file.' }
+    Write-Host 'Reinstall repaired the controls guide and created the requested desktop shortcut.'
 }
-$left = @(Get-ChildItem -LiteralPath $app -File -Recurse -Force)
-if ($left.Count -ne 1 -or $left[0].FullName -ne $sentinel -or
-    [IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Uninstall did not preserve only the unrelated file.' }
-Write-Host 'Removed the installed game, both shortcuts and registration. Player notes survived.'
+
+if ($Phase -in 'All', 'Uninstall') {
+    $marker = [IO.File]::ReadAllText($expectedNotes)
+    if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Missing notes before uninstall.' }
+    $uninstaller = @(Get-ChildItem -LiteralPath $app -File -Filter 'unins*.exe')
+    if ($uninstaller.Count -ne 1) { throw 'Expected one uninstaller.' }
+    Invoke-Installer $uninstaller[0].FullName 'Uninstall' @()
+    # The temporary uninstaller can finish removing its own files just after
+    # the launcher exits. Never skip the final file and registration checks.
+    $cleanup = [Diagnostics.Stopwatch]::StartNew()
+    while ((Test-Path -LiteralPath $uninstaller[0].FullName) -and $cleanup.Elapsed.TotalSeconds -lt 15) {
+        Start-Sleep -Milliseconds 200
+    }
+    foreach ($path in $registry, $startMenu, $desktop) {
+        if (Test-Path -LiteralPath $path) { throw "Uninstaller left $path" }
+    }
+    $left = @(Get-ChildItem -LiteralPath $app -File -Recurse -Force)
+    if ($left.Count -ne 1 -or $left[0].FullName -ne $sentinel -or
+        [IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Uninstall did not preserve only the unrelated file.' }
+    Write-Host 'Removed the installed game, both shortcuts and registration. Player notes survived.'
+}

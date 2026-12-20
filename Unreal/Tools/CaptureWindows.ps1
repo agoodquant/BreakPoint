@@ -16,12 +16,17 @@ param(
     [switch]$Routine,
     [switch]$NextPoint,
     [switch]$ImpactReplay,
+    [switch]$ReplayOnly,
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
     [ValidateSet('Performance','Balanced','Native')][string]$Quality='Native',
     [ValidateRange(0,120)][int]$FrameCap=0
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
+if ($ReplayOnly) {
+    if ($NextPoint) {throw 'Choose either the replay or the next point.'}
+    $SolanaFinal=$ImpactReplay=$true
+}
 if ($First -gt $Last) {throw 'Clip order is reversed.'}
 if ($SolanaFinal -and ($First -ne 1 -or $Last -ne 1 -or $Tracking -or $Routine)) {
     throw 'Use -SolanaFinal with -First 1 -Last 1. The live final chooses the main camera and first serve routine.'
@@ -53,6 +58,7 @@ if ($CourtOnly) { $Flags+='-BPCourtOnly' }
 if ($Routine) { $Flags+='-BPRoutine' }
 if ($NextPoint) { $Flags+='-BPNextPoint' }
 if ($ImpactReplay) { $Flags+='-BPImpactReplay' }
+if ($ReplayOnly) { $Flags+='-BPReplayOnly' }
 if ($Smoothing -eq 'FXAA') { $Flags+='-BPSmooth=0' }
 if ($FrameCap) { $Flags+="-BPFrameCap=$FrameCap" }
 $Other=if ($FrameFormat -eq 'png') { 'bmp' } else { 'png' }
@@ -90,7 +96,7 @@ foreach ($Id in $First..$Last) {
     }
     $Audio=Get-Item -LiteralPath "$Directory\Match.wav"
     if ($Audio.Length -ne 44+4*44100*$Count/$Rate) {throw "Audio length mismatch for clip $Id"}
-    if (($Id -lt 16 -and $Id -ne 9) -or ($Id -ge 32 -and $Id -le 44)) {
+    if (!$ReplayOnly -and (($Id -lt 16 -and $Id -ne 9) -or ($Id -ge 32 -and $Id -le 44))) {
         $Impacts=@(Import-Csv -LiteralPath "$Directory\Contacts.csv")
         if (!$Impacts.Count) {throw "No racket contacts in clip $Id"}
         $LastTick=-1

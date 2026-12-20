@@ -91,7 +91,7 @@ struct MatchMix
         if (play.Highlight.Active() || events.ReplayHit || events.ReplayBounce)
         {
             const auto& clip=play.Highlight;
-            if (clip.Active()) replay(clip.Strike(play.History),clip.Subject,clip.Feature(),clip.Rate());
+            if (clip.Active()) replay(clip.Strike(play.History),clip.Subject,clip.Feature() || clip.AtPlayer(),clip.Rate());
             else if (events.ReplayFrame>=0 && events.ReplayFrame<play.History.Count())
             {
                 const auto& frame=play.History.Recorded(events.ReplayFrame);

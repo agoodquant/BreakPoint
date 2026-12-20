@@ -48,15 +48,15 @@ void AHarbourGameMode::OpeningCamera(FVector& Eye,FVector& Target,float& Fov)
         const FVector Mark(P.Z*100.,P.X*100.,0.);
         if (Who==0)
         {
-            Eye=Mark+FVector(614.,295.-22.*T,285.);
-            Target=Mark+FVector(28.,-5.,120.);
-            Fov=18.85f-.27f*float(T);
+            Eye=Mark+FVector(558.,192.-33.*T,122.+13.*T);
+            Target=FMath::Lerp(Face,Mark+FVector(0.,0.,169.),.47)+FVector(8.,-5.,-15.+1.7*T);
+            Fov=15.02f-1.73f*float(T);
         }
         else
         {
-            Eye=Mark+FVector(-524.+24.*T,898.+13.*T,324.);
-            Target=Mark+FVector(-42.,-8.,119.);
-            Fov=12.43f-.34f*float(T);
+            Eye=Mark+FVector(-506.-17.*T,428.-57.*T,144.);
+            Target=FMath::Lerp(Face,Mark+FVector(0.,0.,152.),.37)+FVector(-12.,5.,-9.);
+            Fov=11.37f-1.01f*float(T);
         }
     }
     if (PortraitLight)

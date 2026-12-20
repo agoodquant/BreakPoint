@@ -556,6 +556,9 @@ void FMatchCanvas::Replay()
     const bool LineCall=Tape.LineView();
     if (Play.Highlight.Active())
     {
+        const auto& ActionFrame=Play.Highlight.Strike(Tape);
+        const float Speed=ActionFrame.Response.Strings.Hitter>=0 ?
+            3.6f*ActionFrame.Response.Strings.Outgoing.Length() : G.LastSpeed;
         if (Play.QuietFinal() && !LineCall)
         {
             // The automatic replay stays clean until the pointer moves.
@@ -568,7 +571,7 @@ void FMatchCanvas::Replay()
             {
                 Rect(35,H-64,225,34,Deep);
                 Type(Family(Play.Highlight.Subject),48,H-58,13,White);
-                Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(G.LastSpeed)),154,H-58,13,Gold);
+                Type(FString::Printf(TEXT("%d km/h"),FMath::RoundToInt(Speed)),154,H-58,13,Gold);
             }
             return;
         }
@@ -578,17 +581,20 @@ void FMatchCanvas::Replay()
         Emblem(54,49,14,Navy);
         Type(TEXT("REPLAY"),96,43,14,Navy,false,true);
         Rect(188,34,153,44,Navy);
-        Type(LineCall ? TEXT("LINE REVIEW") : Play.Highlight.Feature() ? TEXT("IMPACT CAM") :
+        Type(LineCall ? TEXT("LINE REVIEW") : Play.Highlight.AtPlayer() ? TEXT("CLOSE-UP") :
+            Play.Highlight.Feature() ? TEXT("IMPACT CAM") :
             TEXT("SLOW MOTION"),264,46,11,White,true);
         const int Side=Play.Highlight.Subject;
         const auto& Bio=G.Players[Side].Description();
         const FString Name=UTF8_TO_TCHAR(Bio.Name);
-        const FString Text=FString::Printf(TEXT("%s     /     %d km/h"),StrokeCaption(G),FMath::RoundToInt(G.LastSpeed));
+        const FString Text=FString::Printf(TEXT("%s     /     %d km/h"),
+            Play.Highlight.AtPlayer() ? TEXT("SETUP SHOT") : StrokeCaption(G),FMath::RoundToInt(Speed));
         Rect(39,Y+14,4,74,Side?Teal:Mint);
         Type(Text,62,Y+15,12,Side?Teal:Mint);
         Type(Name.ToUpper(),61,Y+40,25,White,false,true);
         JoinPoint();
         Button(Action::ImpactCam,Play.Highlight.Feature() ? TEXT("G   Take control") : TEXT("G   Impact Cam"),11);
+        Button(Action::PlayerCam,TEXT("Q    Close-up"),12);
         Button(Action::Replay,TEXT("R    Inspect"),12);
         Button(Action::Accept,TEXT("Space    Skip"),12,true);
         if (LineCall) LineDecision();
@@ -598,7 +604,9 @@ void FMatchCanvas::Replay()
     Button(Action::Replay,TEXT("R   Back to match"),11);
     Button(Action::ImpactCam,TEXT("G   Impact Cam"),10);
     Button(Action::Pause,Hold ? TEXT("P    Resume") : TEXT("P    Freeze"),12,Hold);
-    Button(Action::Camera,LineCall ? TEXT("C   Leave line") : Play.Courtside ? TEXT("C   Full court") : TEXT("C   Courtside"),11);
+    Button(Action::PlayerCam,Play.AtPlayer() ? TEXT("Q    Pull back") : TEXT("Q    Close-up"),11,Play.AtPlayer());
+    Button(Action::Camera,LineCall ? TEXT("C   Leave line") :
+        Play.Courtside && !Play.AtPlayer() ? TEXT("C   Full court") : TEXT("C   Courtside"),11);
     Button(Action::ResetView,TEXT("Home   Reset"),11);
     Button(Action::NextHit,TEXT("N    Next hit"),12);
     Button(Action::Bounce,TEXT("B    Bounce"),12,LineCall);
@@ -625,6 +633,8 @@ void FMatchCanvas::Replay()
     Type(FString::Printf(TEXT("REPLAY     /     %.2f s    OF    %.2f s"),Tape.Position(),Tape.Duration()),36,H-119,13,White);
     if (Play.Analysis.Active())
         Type(TEXT("N   Next hit      /      Arrows   Step      /      T   Hide paths"),W*.5f,H-117,11,White,true,false,true);
+    else if (Play.AtPlayer())
+        Type(TEXT("Drag to orbit      /      Scroll to zoom"),W*.5f,H-117,11,White,true,false,true);
     else if (Play.Courtside || LineCall)
         Type(TEXT("Drag to orbit      /      Scroll to zoom      /      Arrows step through frames"),W*.5f,H-117,11,White,true,false,true);
     Rect(W-260,H-110,5,12,White);

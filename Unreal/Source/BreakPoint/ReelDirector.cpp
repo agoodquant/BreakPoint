@@ -33,7 +33,7 @@ struct FHarbourReel
     TArray<FrameCost> FrameCosts;
     double PreviousTime=0,Duration=0;
     double LastCapture=0;
-    bool HeardStroke=false;
+    bool HeardStroke=false,ReplayOnly=false;
     FString Contacts=TEXT("tick,hit,side,player,wing,stroke,kmh,rpm,height_cm,net_cm,prep_ms,goal_ms,blocked,rise,volley,smash\n");
 
     void NoteStrike(int32 Tick,const Harbour::Rally& Game)
@@ -214,8 +214,8 @@ struct FHarbourReel
             }
             return FFileHelper::SaveStringToFile(CSV,*(Folder/TEXT("FrameTimes.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
         }
-        if (Window.Player!=INDEX_NONE && !HeardStroke) return false;
-        if (!IsStudy() && !Shot().Line && !FFileHelper::SaveStringToFile(Contacts,
+        if ((ReplayOnly || Window.Player!=INDEX_NONE) && !HeardStroke) return false;
+        if (!ReplayOnly && !IsStudy() && !Shot().Line && !FFileHelper::SaveStringToFile(Contacts,
             *(Folder/TEXT("Contacts.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
         const int32 Count=(Frame+Stride-1)/Stride;
         const auto Wave=Sound.Wave(Count*Stride*2);
@@ -264,6 +264,12 @@ void AHarbourGameMode::StartReel()
     R.Through=FMath::Clamp(Through,Id,Last);
     R.Solana=FParse::Param(FCommandLine::Get(),TEXT("BPSolanaFinal"));
     if (R.Solana && (Id!=1 || R.Through!=Id || FParse::Param(FCommandLine::Get(),TEXT("BPRoutine"))))
+    {
+        FinishDiagnostics(false,TEXT("FILM"));
+        return;
+    }
+    R.ReplayOnly=FParse::Param(FCommandLine::Get(),TEXT("BPReplayOnly"));
+    if (R.ReplayOnly && (!R.Solana || !R.ImpactReplay || R.NextPoint || R.Timing))
     {
         FinishDiagnostics(false,TEXT("FILM"));
         return;
@@ -328,7 +334,8 @@ void AHarbourGameMode::StartReel()
         // the incoming flight, pose and sound match at the cut.
         if (Routine) Tennis.Game.SettleServe();
         while (R.SimTick<R.Window.FirstTick || (Shot.Line && R.After<66) ||
-               (R.TransitionOnly && R.After<0))
+               (R.TransitionOnly && R.After<0) ||
+               (R.ReplayOnly && R.After<60))
         {
             Harbour::Controls Keys;
             const auto Event=R.Advance(Tennis,Keys);
@@ -336,6 +343,9 @@ void AHarbourGameMode::StartReel()
             else if (R.After>=0) ++R.After;
             if (R.SimTick>=R.MaxTicks()) { FinishDiagnostics(false,TEXT("FILM")); return; }
         }
+        // Render from the reaction. The point and its 120 Hz tape are
+        // identical to the full broadcast. Audio starts on picture one.
+        if (R.ReplayOnly) R.SimTick=0;
         if (Shot.Line)
         {
             auto& Memory=Tennis.History;
@@ -428,6 +438,7 @@ void AHarbourGameMode::RunReel()
         if (!R.Timing)
         {
             R.Sound.Tick(Tick,Tennis,Keys,Events);
+            if (R.ReplayOnly && Events.ReplayHit) R.HeardStroke=true;
             if (Events.Contact) R.NoteStrike(Tick,Tennis.Game);
         }
     }

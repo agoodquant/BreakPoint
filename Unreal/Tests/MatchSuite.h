@@ -28,6 +28,7 @@
 #include "../Source/BreakPoint/FinishControls.h"
 #include "../Source/BreakPoint/MatchPilot.h"
 #include "../Source/BreakPoint/CourtsideLens.h"
+#include "../Source/BreakPoint/CloseUpLens.h"
 #include "../Source/BreakPoint/ReactionLens.h"
 #include "../Source/BreakPoint/BaselineLens.h"
 #include "../Source/BreakPoint/NetGame.h"
@@ -401,6 +402,7 @@ void CheckToss(const Rig& rig)
 #include "SolanaLensTest.h"
 #include "SolanaFinalTest.h"
 #include "ExpressionTest.h"
+#include "CloseUpTest.h"
 #include "ReactionLensTest.h"
 #include "TrackingTest.h"
 
@@ -687,6 +689,7 @@ void CheckMotion()
     CheckSolanaLens();
     CheckSolanaFinal(rig);
     CheckExpressions(rig);
+    CheckPlayerLens(rig);
     CheckReactionLens();
     TrackingAudit{}.Run(rig);
     CheckCourtsideLens();

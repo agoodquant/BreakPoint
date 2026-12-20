@@ -1,0 +1,160 @@
+#pragma once
+#include "CourtsideLens.h"
+#include "Review.h"
+#include "PlayerFocus.h"
+
+namespace Harbour
+{
+// A long lens on a stationary support. Choose a sightline once, using the
+// recorded sweep of both arms and the hoop, then keep that side of play.
+// All positions are in metres. No camera state is integrated on a seek.
+class CloseUpLens
+{
+    struct Sample
+    {
+        PlayerFocus Gaze;
+        Vec Face,Aim;
+    };
+    std::vector<Sample> Frames;
+    Vec Axis{},Station{};
+    int Contact=-1,Subject=-1,Start{};
+    static constexpr float Throw=5.86f;
+
+    static Vec Direction(const Player& p,int end,Vec d)
+    {
+        const float c=std::cos(p.WalkYaw),s=std::sin(p.WalkYaw);
+        const float sign=end?-1.f:1.f;
+        return {sign*(c*d.x*p.Hand+s*d.z),d.y,sign*(c*d.z-s*d.x*p.Hand)};
+    }
+    // Minimise obstruction at the eyes and mouth, not just at the
+    // centre of the skull. Ignore a segment behind the sight plane.
+    static float Cover(Vec a,Vec b,Vec axis,float radius)
+    {
+        const float from=a.Dot(axis),to=b.Dot(axis);
+        if (std::max(from,to)<-.02f) return 0;
+        const Vec u=a-axis*from;
+        const Vec v=b-axis*to-u;
+        const float t=std::clamp(-u.Dot(v)/std::max(1.e-6f,v.Dot(v)),0.f,1.f);
+        const float gap=(u+v*t).Length();
+        return Ease(-.03f,.043f,from+(to-from)*t)*(1-Ease(radius,radius+.118f,gap));
+    }
+
+    static float Cost(const Player& p,const Pose& pose,int who,Vec axis)
+    {
+        const auto& head=pose.bone[3];
+        const auto front=Direction(p,who,head.front);
+        const Vec eye=pose.joint[3]+head.front*.096f;
+        const auto d=[&](Vec q){return Direction(p,who,q-eye);};
+        const Vec mouth=Direction(p,who,head.up*.06f);
+        const auto block=[&](Vec a,Vec b,float r)
+        {
+            return Cover(a,b,axis,r)+.75f*Cover(a+mouth,b+mouth,axis,r);
+        };
+        const float facing=front.Dot(axis);
+        float score=6.1f*std::max(0.f,.68f-facing)+std::abs(.923f-facing);
+        for (int i:{10,13})
+        {
+            const auto& j=pose.joint;
+            score+=.63f*block(d(j[i]),d(j[i+1]),.089f);
+            score+=block(d(j[i+1]),d(j[i+2]),.057f);
+        }
+        const Vec centre=d(pose.StringCentre());
+        score+=1.17f*block(d(pose.joint[15]),centre,.046f)+1.47f*block(centre,centre,.138f);
+        return score;
+    }
+
+    float Cursor(float tick) const
+    {
+        return std::clamp(tick-Start,0.f,float(Frames.size()-1));
+    }
+public:
+    bool Active() const {return Contact>=0;}
+    void Clear() {Contact=Subject=-1;}
+    bool Changed(int tick,int who) const {return tick!=Contact || who!=Subject;}
+    void Prepare(const ReviewBuffer& tape,int tick,int who,const Rig& rig)
+    {
+        Contact=tick;
+        Subject=who;
+        // Use the two cuts halfway to the neighbouring contacts. Give
+        // the gaze time to settle before the first visible frame.
+        Start=0;
+        int end=tape.Count()-1;
+        for (int i=tick-1;i>=0;--i)
+            if (tape.Recorded(i).Note.Hitter>=0) {Start=(i+tick)/2;break;}
+        for (int i=tick+1;i<tape.Count();++i)
+            if (tape.Recorded(i).Note.Hitter>=0) {end=(i+tick+1)/2;break;}
+        Frames.clear();
+        Frames.reserve(end-Start+1);
+        constexpr int count=17;
+        float scores[count]{};
+        Vec axes[count];
+        const auto& strike=tape.Recorded(tick).Players[who];
+        const float height=strike.Motion==0 || strike.Overhead ? .04f : -.067f;
+        for (int j=0;j<count;++j)
+        {
+            const float yaw=(j-8)*.134f;
+            axes[j]=Direction(strike,who,{std::sin(yaw),height,std::cos(yaw)}).Unit();
+            scores[j]=.49f*std::abs(std::abs(yaw)-.438f);
+        }
+
+        PlayerFocus gaze;
+        for (int i=std::max(0,Start-47);i<=end;++i)
+        {
+            const auto& frame=tape.Recorded(i);
+            const auto& p=frame.Players[who];
+            const auto& ball=frame.Ball;
+            Pose pose;
+            pose.Sample(rig,p);
+            gaze.Track(p,pose,{ball.X,ball.Y,ball.Z},frame.Visible,who==1,false,i/120.f,1.f/120.f);
+            if (i<Start) continue;
+            PlayerFocus::SeatHead(pose,gaze.Brace);
+            const Vec face=pose.joint[3]+pose.bone[3].front*.076f;
+            const Vec world=Vec{p.X,0,p.Z}+Direction(p,who,face)*p.Scale();
+            Frames.push_back({gaze,world,{}});
+            if (i>=tick-24 && i<=tick+31 && (i-tick)%3==0)
+            {
+                const float weight=1.f-.46f*Ease(12,33,float(std::abs(tick-i)));
+                for (int j=0;j<count;++j) scores[j]+=weight*Cost(p,pose,who,axes[j]);
+            }
+        }
+        Axis=axes[std::min_element(scores,scores+count)-scores];
+        const auto mark=Frames[tick-Start].Face;
+        Station=mark+Axis*Throw;
+        Station.y=std::max(1.28f,Station.y);
+        // A symmetrical filter in court time lets a nod, a step and the
+        // instant of impact move inside the frame without a chasing pan.
+        for (int i=0;i<int(Frames.size());++i)
+        {
+            Vec sum{};
+            for (int k=-9;k<=9;++k)
+                sum=sum+Frames[std::clamp(i+k,0,int(Frames.size()-1))].Face*float(10-std::abs(k));
+            Vec offset=sum*.01f-Frames[i].Face;
+            Frames[i].Aim=Frames[i].Face+offset*std::min(1.f,.033f/std::max(.001f,offset.Length()));
+        }
+    }
+
+    PlayerFocus Performance(float tick) const
+    {
+        const float at=Cursor(tick);
+        const int i=int(at);
+        return PlayerFocus::Blend(Frames[i].Gaze,Frames[std::min(i+1,int(Frames.size()-1))].Gaze,at-i);
+    }
+    CourtsideLens Compose(float tick,float scale,bool automatic) const
+    {
+        const float at=Cursor(tick);
+        const int i=int(at);
+        Vec target=Mix(Frames[i].Aim,Frames[std::min(i+1,int(Frames.size()-1))].Aim,at-i);
+        const float time=(tick-Contact)/120.f;
+        const float settle=Ease(-.236f,.287f,time);
+        const float pad=automatic ? 0.f : .047f;
+        const float span=(.282f-.037f*settle+pad)*scale;
+        target.y-=(.071f+.3f*pad)*scale;
+        const auto delta=Station-target;
+        // On very wide runs, let the camera travel part of the way.
+        const Vec ray=Mix(Axis,(delta+Vec{0,.093f,0}).Unit(),.68f).Unit();
+        const float length=std::clamp(delta.Length(),Throw-.77f,Throw+.77f);
+        const float fov=360.f/Pi*std::atan((16.f/9.f)*span/length);
+        return {target+ray*length,target,fov};
+    }
+};
+}

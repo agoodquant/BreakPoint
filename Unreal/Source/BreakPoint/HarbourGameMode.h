@@ -8,6 +8,7 @@
 #include "CourtsideLens.h"
 #include "SolanaLens.h"
 #include "ReactionLens.h"
+#include "CloseUpLens.h"
 #include "HarbourGameMode.generated.h"
 
 class AMatchCamera;
@@ -137,6 +138,7 @@ private:
     bool bClayCamera=false;
     Harbour::CourtsideRig CloseRig;
     Harbour::ReactionLens ReactionRig;
+    Harbour::CloseUpLens CloseUpRig;
     bool bWasReaction=false;
     int32 TestFrame=INDEX_NONE;
     int32 ReplayContacts=0;

@@ -119,6 +119,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
         else
         {
             K.Row=0;
+            K.PlayerCam=Tap(EKeys::Q) || Tap(EKeys::Gamepad_LeftThumbstick);
             K.Trace=Tap(EKeys::T) || Tap(EKeys::Gamepad_RightThumbstick);
         }
     }
@@ -655,9 +656,16 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         FeaturedPlayer!=INDEX_NONE ? FeaturedPlayer :
         Tennis.CameraPlayer();
     const bool Reaction=Subject!=INDEX_NONE && Tennis.ReactionSide()==Subject;
+    const bool TightReaction=Reaction && Tennis.InFinal() && Heads[Subject];
+    const int32 CloseContact=Tennis.AtPlayer() ? Tennis.PlayerContact() : INDEX_NONE;
+    const bool CloseUp=CloseContact>=0 && Subject>=0 && Heads[Subject];
+    const bool NewAngle=CloseUp ? CloseUpRig.Changed(CloseContact,Subject) : CloseUpRig.Active();
+    if (!CloseUp) CloseUpRig.Clear();
+    else if (NewAngle) CloseUpRig.Prepare(Tennis.History,CloseContact,Subject,View->Athlete.rig);
+    const float TapeTick=Tennis.History.Position()*120.f;
     const bool Baseline=!Lobby && Subject==INDEX_NONE && !Tennis.Introducing() && !Tennis.History.LineView();
     const bool FromStand=Baseline && Tennis.Camera==0 && Tennis.Game.Surface==1;
-    const bool Cut=FromStand!=bClayCamera || IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject ||
+    const bool Cut=NewAngle || FromStand!=bClayCamera || IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject ||
                    Lobby!=bShowWasLobby || Tennis.ReplaySeek || Reaction!=bWasReaction;
     bWasReaction=Reaction;
     LastIntro=IntroShot;
@@ -753,7 +761,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction)
     {
         const double Begin=FPlatformTime::Seconds();
-        const auto Performance=Tennis.Studio.Performance();
+        const auto Performance=CloseUp ? CloseUpRig.Performance(TapeTick) : Tennis.Studio.Performance();
         const auto OtherEyes=Tennis.Partner.Performance();
         for (int32 I=0;I<2;++I)
         {
@@ -765,12 +773,12 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             const FVector Chest(P.Z*100.,P.X*100.,125.);
             const bool Behind=Courtside && I!=Subject && FVector::DotProduct(Chest-Eye,Direction)<-600.;
             View->DrawPlayer(Bodies[I],Heads[I],P,I==1,RacquetPaint,Skin,Fabric,KitMaterial,
-                             Studio && I==Subject ? &Performance : Paired ? &OtherEyes : nullptr,Behind,Warmup[I]);
+                             (Studio || CloseUp) && I==Subject ? &Performance : Paired ? &OtherEyes : nullptr,Behind,Warmup[I]);
         }
         if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
     };
     // Portraits and the studio need the head location to place the camera.
-    if (!Courtside) DrawPlayers(FVector::ZeroVector,FVector::ZeroVector);
+    if (!Courtside || TightReaction) DrawPlayers(FVector::ZeroVector,FVector::ZeroVector);
     const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
     PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
     auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot,Harbour::Vec Shift)
@@ -854,11 +862,23 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         const FVector CourtOrigin=Paired ? Pivot : FVector(P.Z*100.,P.X*100.,0.);
         const float High=bFeaturedSmash ? 1.f : P.HighPose*(1-Harbour::Ease(.6f,1.f,P.MotionTime));
         const bool Reset=Cut || DeltaSeconds<=0;
-        const auto Shot=Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
+        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),Tennis.Highlight.AtPlayer()) :
+            Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
             CloseRig.Update(P,Subject,Serving,High,MotionDelta,Reset);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
         Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
         Fov=Shot.Fov;
+        if (TightReaction)
+        {
+            // Stay on the free shoulder during the first breath after
+            // the point. Pan with the walk, leaving the chin free to dip.
+            const auto Face=Heads[Subject]->GetComponentLocation();
+            const FVector Pan=FVector(End,-.49*P.Hand*End,0.).RotateAngleAxis(
+                FMath::RadiansToDegrees(P.WalkYaw*P.Hand),FVector::UpVector).GetSafeNormal2D();
+            Focus=FMath::Lerp(Face,Focus,.125)+FVector(5.*End,0.,-2.4);
+            Origin=Focus+Pan*528.+FVector(0.,0.,-5.);
+            Fov=10.17f*P.Scale();
+        }
         if (StudioFrame!=INDEX_NONE && Heads[Subject] && FParse::Param(FCommandLine::Get(),TEXT("ProfileCamera")))
         {
             Focus=Heads[Subject]->GetComponentLocation()+FVector(0.,0.,-7.);
@@ -911,7 +931,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
                 Focus.Z-=7.-2.*CloseRig.ServiceFrame();
             }
             Origin=Focus+Orbit.Vector()*(Origin-Focus).Size();
-            Fov=FMath::Clamp(Fov/Optic.Zoom,11.f,75.f);
+            Fov=FMath::Clamp(Fov/Optic.Zoom,CloseUp ? 5.9f : 11.f,75.f);
         }
         if (Studio || Tennis.History.Active() || Tennis.Viewing.Active())
         {
@@ -920,7 +940,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
                 return Harbour::Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
             };
             const FVector Ray=Origin-Focus;
-            const float Keep=Harbour::CourtsideLens::ClearFraction(Metres(Focus),Metres(Ray),Studio || WinnerCam);
+            const float Keep=Harbour::CourtsideLens::ClearFraction(Metres(Focus),Metres(Ray),Studio || WinnerCam || CloseUp);
             Origin=Focus+Ray*Keep;
             Fov=Harbour::CourtsideLens::Reframe(Fov,Keep);
         }
@@ -950,7 +970,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const float PanRate=(Tennis.History.Active() || Studio) ? 18.f : Subject==INDEX_NONE ? 4.2f : 10.f;
     FVector Eye=(DeltaSeconds>0 && !Cut && !Baseline && !Follow) ?
         FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
-    if (Courtside) DrawPlayers(Eye,(Focus-Eye).GetSafeNormal());
+    if (Courtside && !TightReaction) DrawPlayers(Eye,(Focus-Eye).GetSafeNormal());
     if (!Lobby)
     {
         auto ContactBall=B;
@@ -1059,6 +1079,15 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
                 else FX.DepthOfFieldFstop=FMath::Max(1.31f,FX.DepthOfFieldFstop*.78f);
             }
         }
+    }
+    if (CloseUp || TightReaction || (Tennis.Introducing() && Tennis.InFinal() && Subject>=0 && Heads[Subject]))
+    {
+        // Focus on the corneal plane rather than the centre of the
+        // composition. On a tilted return these differ by several cm.
+        const FVector AtEyes=Heads[Subject]->GetComponentLocation()+Heads[Subject]->GetForwardVector()*8.9;
+        FX.DepthOfFieldFocalDistance=float(FVector::DotProduct(AtEyes-Eye,(Focus-Eye).GetSafeNormal()));
+        FX.DepthOfFieldSensorWidth=43.f;
+        FX.DepthOfFieldFstop=CloseUp ? 4.84f : 3.97f;
     }
     if (!Studio && Tennis.History.LineView())
     {

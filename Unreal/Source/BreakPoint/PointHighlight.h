@@ -9,9 +9,11 @@ namespace Harbour
 // point. Sampling this short sequence never replaces the rest of the rally.
 class PointHighlight
 {
-    enum class Shot { None, Ready, Strike, Landing };
+    enum class Shot { None, Ready, Reply, Strike, Landing };
     Shot shot=Shot::None;
     int impact=-1,landing=-1,previousPoint=-10;
+    int reply=-1;
+    static constexpr int ReplyLead=24,ReplyTail=31;
     float position{},hold{};
     ImpactClock director;
     double screen{};
@@ -21,14 +23,17 @@ class PointHighlight
 public:
     int Subject{};
     bool Pending() const {return shot==Shot::Ready;}
-    bool Active() const {return shot==Shot::Strike || shot==Shot::Landing;}
+    bool AtPlayer() const {return shot==Shot::Reply;}
+    bool Active() const {return AtPlayer() || shot==Shot::Strike || shot==Shot::Landing;}
     bool Feature() const {return director.Enabled && shot==Shot::Strike;}
     const ImpactClock& Director() const {return director;}
-    const Moment& Strike(const ReviewBuffer& tape) const {return tape.Recorded(impact);}
-    float Seconds() const {return (position-impact)/120.f;}
+    int ContactTick() const {return AtPlayer() ? reply : impact;}
+    const Moment& Strike(const ReviewBuffer& tape) const {return tape.Recorded(ContactTick());}
+    float Seconds() const {return (position-ContactTick())/120.f;}
     bool AtStrings() const {return Feature() && director.Cut(Seconds())==0;}
     float Rate() const
     {
+        if (AtPlayer()) return .344f;
         if (Feature()) return director.Rate(Seconds());
         const float gap=std::abs(position-impact);
         return .16f+.43f*Ease(3.f,29.f,gap);
@@ -75,7 +80,40 @@ public:
         if (impact<16) {Dismiss();return false;}
         landing=tape.CloseLanding(impact,.048f);
         previousPoint=g.Points[0]+g.Points[1];
-        position=float(std::max(0,impact-Lead));
+        // On long Solana exchanges, show the effort behind the shot that
+        // set up the finish. Use its own recorded strike and sound. Only
+        // cut forward in time, leaving the entire winning stroke intact.
+        reply=-1;
+        if (g.ClayFinal && g.AutoNear && !g.Fault && g.Hits>=4 && landing<0)
+        {
+            for (int i=impact-1;i>=ReplyLead;--i)
+            {
+                if (tape.Recorded(i).Note.Hitter<0) continue;
+                // A fast volley can follow in less than the sum of
+                // the two ideal windows. Share the gap without going
+                // backwards or removing the release of the racket.
+                if (i+61<=impact) reply=i;
+                break;
+            }
+        }
+        if (reply>=0)
+        {
+            shot=Shot::Reply;
+            Subject=tape.Recorded(reply).Note.Hitter;
+            position=float(reply-ReplyLead);
+            tape.Direct(position,false);
+            return true;
+        }
+        StartStrike(tape);
+        return true;
+    }
+private:
+    void StartStrike(ReviewBuffer& tape)
+    {
+        shot=Shot::Strike;
+        const auto& frame=tape.Recorded(impact);
+        if (frame.Note.Hitter>=0) Subject=frame.Note.Hitter;
+        position=float(std::max(reply<0 ? 0 : reply+ReplyTail,impact-Lead));
         if (director.Enabled)
         {
             const auto& event=Strike(tape).Response.Strings;
@@ -83,10 +121,9 @@ public:
             if (director.Enabled) Subject=event.Hitter;
             screen=director.Screen(Seconds());
         }
-        shot=Shot::Strike;
         tape.Direct(position,false);
-        return true;
     }
+public:
     // Transfer to the existing tools at this exact instant. Lens changes,
     // speed preferences and future manual scrubbing remain independent.
     void Inspect(ReviewBuffer& tape)
@@ -110,6 +147,26 @@ public:
         {
             hold+=left;
             if (hold>=Freeze) {End(tape);cue.Cut=true;}
+            return cue;
+        }
+        if (AtPlayer())
+        {
+            const float prior=position;
+            position+=left*120.f*Rate();
+            const auto& p=Strike(tape).Players[Subject];
+            if (prior<reply-9 && position>=reply-9 && !p.Volley && p.Swing!=Stroke::Drop)
+                cue.Sweep=true;
+            if (prior<reply && position>=reply)
+            {
+                position=float(reply);
+                cue.Impact=true;
+            }
+            if (position>=reply+ReplyTail)
+            {
+                StartStrike(tape);
+                cue.Cut=true;
+            }
+            else tape.Direct(position,false);
             return cue;
         }
         const float last=position;

@@ -11,7 +11,7 @@ enum class MenuAction
     Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward,
     ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter,
     NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot,
-    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Solana, Preset30, ImpactCam, Count
+    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Solana, Preset30, ImpactCam, PlayerCam, Count
 };
 
 struct MenuRect
@@ -63,6 +63,7 @@ struct MenuTarget
         case MenuAction::Solana: keys.Solana=true; break;
         case MenuAction::Trace: keys.Trace=true; break;
         case MenuAction::ImpactCam: keys.ImpactCam=true; break;
+        case MenuAction::PlayerCam: keys.PlayerCam=true; break;
         case MenuAction::Compare: keys.SwitchPlayer=true; break;
         case MenuAction::CompareShot: keys.CompareShot=true; break;
         case MenuAction::Panels: keys.Panels=true; break;
@@ -292,6 +293,8 @@ public:
             // Leave the centre of the court clear for the landing foot.
             if (play.MotionRig) put(Action::ImpactCam,{W-195,32,157,49});
             if (play.TV.CanSwitch(play.Game)) put(Action::Broadcast,{W-(play.MotionRig?415.f:250.f),32,212,49});
+            if (play.HasCourtside && !play.History.LineView())
+                put(Action::PlayerCam,{W-620,H-95,186,49});
             put(Action::Replay,{W-427,H-95,187,49});
             put(Action::Accept,{W-232,H-95,194,49});
             return;
@@ -310,6 +313,8 @@ public:
                     if (!play.History.LineView()) put(Action::Trace,{640,32,107,49});
                     put(Action::ImpactCam,{755,32,133,49});
                 }
+                if (!play.History.LineView() && play.History.NearestStroke()>=0)
+                    put(Action::PlayerCam,{W-426,H-130,149,42});
                 put(Action::Pause,{W-543,32,153,49});
                 if (play.History.HasContact()) put(Action::NextHit,{W-382,32,165,49});
                 if (play.History.HasCall()) put(Action::Bounce,{W-209,32,173,49});

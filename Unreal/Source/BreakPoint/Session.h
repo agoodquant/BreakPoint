@@ -46,7 +46,7 @@ struct Controls : ShotButtons
     int Row{},Adjust{};
     bool Lighting{},Fullscreen{},Quit{},Stats{},Restart{};
     bool Accept{},Pause{},Review{},NextHit{},Camera{},Back{},Help{},Sound{},Track{};
-    bool PlaybackRate{},NextBounce{},ResetLens{};
+    bool PlaybackRate{},NextBounce{},ResetLens{},PlayerCam{};
     float Scrub=-1.f,Orbit{},Tilt{},Zoom{};
     int FrameStep{};
     bool Configure{},Defaults{},Preset30{},Draw{},ResumeCup{},ShotMap{};
@@ -127,6 +127,7 @@ class Session
         shoes[0]=shoes[1]={};
         lastSweep[0]=lastSweep[1]=0;
         History.Clear();
+        PlayerCam=false;
         Analysis.Close();
         Highlight={};
         Paused=false;
@@ -304,12 +305,27 @@ public:
         if (Walking() && Game.Clock>=2.1f) return -1;
         return Game.Fault ? 1-Game.LastWinner : Game.LastWinner;
     }
+    bool PlayerCam=false;
+    bool AtPlayer() const
+    {
+        return History.Active() && !History.LineView() && !Studio.Active() &&
+            (Highlight.Active() ? Highlight.AtPlayer() : PlayerCam);
+    }
+    int PlayerContact() const
+    {
+        return Highlight.Active() ? Highlight.ContactTick() : History.NearestStroke();
+    }
     int CameraPlayer() const
     {
         if (Inspection.Active()) return Studio.Subject;
         if (Viewing.Active()) return Viewing.Subject();
         if (History.LineView()) return -1;
         if (Highlight.Active()) return Highlight.Subject;
+        if (AtPlayer())
+        {
+            const int contact=PlayerContact();
+            if (contact>=0) return History.Recorded(contact).Note.Hitter;
+        }
         if (History.Active() && Analysis.Active() && Courtside) return Analysis.Hitter;
         if (const int side=ReactionSide();side>=0) return side;
         return Courtside ? History.CameraPlayer() : -1;
@@ -473,7 +489,7 @@ public:
             if (Inspection.Active()) return InspectStroke(keys,delta,end,read);
             std::vector<int> hits;
             for (int i=0;i<=end;++i) if (read(i).Note.Hitter>=0) hits.push_back(i);
-            const int tick=Highlight.Active() ? History.FinalContact() : History.NearestStroke();
+            const int tick=PlayerContact();
             ReplaySeek=Inspection.Open(Studio,MotionRig,std::move(hits),tick,end,read);
             return cues;
         }
@@ -560,8 +576,9 @@ public:
                 ReplaySeek=true;
                 return cues;
             }
-            if (keys.Review)
+            if (keys.Review || (keys.PlayerCam && HasCourtside && !History.LineView()))
             {
+                PlayerCam=keys.PlayerCam || Highlight.AtPlayer();
                 Highlight.Inspect(History);
                 Courtside=true;
                 ReplaySeek=true;
@@ -584,7 +601,8 @@ public:
         {
             if (HasCourtside && History.Active())
             {
-                if (!History.LineView()) Courtside=!Courtside;
+                if (PlayerCam) PlayerCam=false;
+                else if (!History.LineView()) Courtside=!Courtside;
                 History.ResetView();
                 ReplaySeek=true;
             }
@@ -614,6 +632,15 @@ public:
         {
             if (HasCourtside)
             {
+                if (keys.PlayerCam && !History.LineView() && History.NearestStroke()>=0)
+                {
+                    PlayerCam=!PlayerCam;
+                    Analysis.Close();
+                    Courtside=true;
+                    History.ResetView();
+                    ReplaySeek=true;
+                    return cues;
+                }
                 if (keys.ResetLens) { History.ResetView(); ReplaySeek=true; }
                 if (keys.PlaybackRate) History.ChangeRate();
                 if (Courtside || History.LineView())
@@ -626,6 +653,7 @@ public:
             }
             else if (HasCourtside && keys.Trace)
             {
+                PlayerCam=false;
                 if (Analysis.Active()) Analysis.Close();
                 else if (Analysis.Open(History,MotionRig)) Courtside=true;
                 ReplaySeek=true;
@@ -644,6 +672,7 @@ public:
                 cues.ReplayFrame=History.Play(delta);
                 cues.ReplayHit=!Muted && cues.ReplayFrame>=0;
             }
+            if (!History.Active() || History.LineView()) PlayerCam=false;
             if (Analysis.Active())
             {
                 if (!History.Active() || History.LineView()) Analysis.Close();
@@ -674,6 +703,7 @@ public:
         else if (keys.Review && History.Available())
         {
             Highlight.Dismiss();
+            PlayerCam=false;
             History.Toggle();
             ReplaySeek=true;
             return cues;

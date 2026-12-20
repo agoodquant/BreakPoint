@@ -1,5 +1,6 @@
 """Import the locally prepared player maps into Unreal. No external services."""
 from pathlib import Path
+from runpy import run_path
 import unreal as ue
 
 folder = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_saved_dir())) / 'Players'
@@ -37,7 +38,7 @@ def link(src, dest_node, slot, channel=''):
 
 
 def skin_normal(node, detail, face, uv, use, act):
-    repeat = 4.49 if face else 12.6
+    repeat = 5.47 if face else 13.9
     tile = node(ue.MaterialExpressionTextureCoordinate, -1670, 1350, u_tiling=repeat, v_tiling=repeat)
     micro = node(ue.MaterialExpressionTextureSample, -1350, 1350, texture=grain,
                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
@@ -49,11 +50,11 @@ def skin_normal(node, detail, face, uv, use, act):
         link(uv, pores, 'Coord')
         link(act, pores, 'Act')
         link(act, pores, 'Raised', 'A')
-        link(micro, use, 'Micro')
     else:
         pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Fine arm and leg texture',
                      inputs=rig_inputs(('Detail', 'Micro')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
-                     code='return normalize(float3(Detail.xy*1.26+Micro.xy*.39, max(.31,Detail.z)));')
+                     code='return normalize(float3(Detail.xy*1.22+Micro.xy*.347, max(.31,Detail.z)));')
+    link(micro, use, 'Micro')
     link(detail, pores, 'Detail')
     link(micro, pores, 'Micro')
     return pores
@@ -83,7 +84,7 @@ def make_dental():
     opening = put(ue.MaterialExpressionScalarParameter, -1130, -35, parameter_name='Opening', default_value=.13)
     light = put(ue.MaterialExpressionCustom, -633, -278, description='Reflected light inside the mouth',
                 inputs=rig_inputs(('Pigment', 'Gap')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
-                code='return Pigment.rgb*float3(1.,.893,.765)*(.034+.239*saturate(Gap));')
+                code='return Pigment.rgb*float3(.983,1.024,1.189)*(.043+.292*saturate(Gap));')
     link(pigment, light, 'Pigment')
     link(opening, light, 'Gap')
     prop = ue.MaterialProperty
@@ -167,19 +168,20 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
     product = node(ue.MaterialExpressionMultiply, -370, -160)
     edit.connect_material_expressions(base, '', product, 'A')
     edit.connect_material_expressions(tint, '', product, 'B')
-    uv = act = glaze = None
+    act = None
+    uv = node(ue.MaterialExpressionTextureCoordinate,-840,-1440)
+    load = node(ue.MaterialExpressionScalarParameter,-840,-1060,
+                parameter_name='Exertion',default_value=.18)
+    edge = node(ue.MaterialExpressionFresnel,-1070,-2080)
     if donor:
         fibers = node(ue.MaterialExpressionVectorParameter,-840,-1660,
                       parameter_name='Fiber',default_value=ue.LinearColor(.023,.016,.013,1))
-        uv = node(ue.MaterialExpressionTextureCoordinate,-840,-1440)
         mask = node(ue.MaterialExpressionVertexColor,-840,-1230)
-        load = node(ue.MaterialExpressionScalarParameter,-840,-1060,
-                    parameter_name='Exertion',default_value=.18)
         visibility = node(ue.MaterialExpressionTextureCoordinate, -1270, -1680, coordinate_index=1)
         act = node(ue.MaterialExpressionVectorParameter, -1230, 1850, parameter_name='Expression',
                    default_value=ue.LinearColor(0., 0., 0., 0.))
         ports = []
-        for label in ('Complexion','Dye','Weights','Coord','Roots','Effort','Visibility','Micro'):
+        for label in ('Complexion','Dye','Weights','Coord','Roots','Effort','Visibility','Micro','Glance'):
             pin = ue.CustomInput()
             pin.set_editor_property('input_name',label)
             ports.append(pin)
@@ -187,18 +189,24 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0.):
                      description='Complexion, follicle density, perspiration',
                      inputs=ports, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('Complexion'))
         for target, src in (('Complexion',product),('Dye',fibers),('Weights',mask),('Coord',uv),
-                            ('Roots',mask),('Effort',load),('Visibility',visibility)):
+                            ('Roots',mask),('Effort',load),('Visibility',visibility),('Glance',edge)):
             channel='A' if target=='Roots' else ''
             if not edit.connect_material_expressions(src, channel, glaze, target):
                 raise RuntimeError('Missing ' + target)
-        product=node(ue.MaterialExpressionComponentMask,-245,-1160,r=True,g=True,b=True,a=False)
-        finish=node(ue.MaterialExpressionComponentMask,-245,-1010,r=False,g=False,b=False,a=True)
-        for split in (product,finish):
-            if not edit.connect_material_expressions(glaze,'',split,'Input'):
-                raise RuntimeError('Unable to split complexion channels')
-        assign(finish,prop.MP_ROUGHNESS)
     else:
-        assign(node(ue.MaterialExpressionConstant, -340, 0, r=roughness), prop.MP_ROUGHNESS)
+        glaze = node(ue.MaterialExpressionCustom, -536, -1170, description='Limb skin and heat',
+                     inputs=rig_inputs(('Base', 'Coord', 'Micro', 'Activity', 'Dry', 'Glance')),
+                     output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('BodySurface'))
+        link(product, glaze, 'Base')
+        link(uv, glaze, 'Coord')
+        link(load, glaze, 'Activity')
+        link(edge, glaze, 'Glance')
+        link(node(ue.MaterialExpressionConstant, -1040, -650, r=roughness), glaze, 'Dry')
+    product = node(ue.MaterialExpressionComponentMask, -245, -1160, r=True, g=True, b=True, a=False)
+    finish = node(ue.MaterialExpressionComponentMask, -245, -1010, r=False, g=False, b=False, a=True)
+    for split in (product, finish):
+        link(glaze, split, 'Input')
+    assign(finish, prop.MP_ROUGHNESS)
     assign(product, prop.MP_BASE_COLOR)
     # A restrained warm transmission component softens the transition at the
     # edge of a shadow, particularly across the nose and jaw under floodlights.
@@ -250,7 +258,8 @@ def make_body():
     base=copy_skin('CourtSkin','T_Skin_V1_Body_BC',comp.TC_DEFAULT,True)
     normal=copy_skin('CourtNormal','SurfaceDetail/T_Chr0005_Body_N',comp.TC_NORMALMAP,False)
     cavity=copy_skin('CourtCavity','SurfaceDetail/T_Chr0005_Body_Ca',comp.TC_MASKS,False)
-    make_material('M_Athlete',base,normal,cavity,.51)
+    make_material('M_Athlete',base,normal,cavity,.503)
+    run_path(str(shaders.parent / 'mesh_velocity.py'))['write_deformation'](dest + '/M_Athlete')
     ue.log('BP_BODY_MATERIAL '+base.get_name())
 
 

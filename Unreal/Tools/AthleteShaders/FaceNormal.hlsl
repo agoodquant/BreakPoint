@@ -6,9 +6,9 @@ float px=max(fwidth(Coord.x),fwidth(Coord.y));
 float small=1.-smoothstep(.0024,.0081,px);
 float tiny=1.-smoothstep(.001,.0048,px);
 float mask=smoothstep(.16,.264,uv.y)*(1.-smoothstep(.71,.86,uv.y));
-float pores=(.34+.22*mask)*tiny;
+float pores=(.251+.17*mask)*tiny;
 float lip=1.-smoothstep(.52,1.24,length((uv-float2(0.,.581))*float2(10.,24.)));
-float2 bump=Detail.xy*lerp(1.06,1.335,mask)+Micro.xy*pores*(1.-.77*lip);
+float2 bump=Detail.xy*lerp(1.035,1.239,mask)+Micro.xy*pores*(1.-.77*lip);
 // Two vertical furrows between the brows and a broken, shallow arch.
 float v=uv.y-.305;
 float bow=uv.x-(.0145-.132*v+.0012*sin(111.*v+side));
@@ -20,7 +20,7 @@ bump.x-=side*(.069+.39*Act.x)*bridge*brow*small;
 bump.y-=.132*(.069+.39*Act.x)*bridge*brow*small;
 float w=(uv.y-.251-.414*uv.x*uv.x+.0016*sin(58.*uv.x))/.0041;
 float across=1.-smoothstep(.048,.172,uv.x);
-bump.y-=(.056+.28*Raised)*w*exp(-w*w)*across*small;
+bump.y-=(.067+.332*Raised)*w*exp(-w*w)*across*small;
 // The cheek carries the corner of the mouth. The nasolabial fold and
 // the two short creases behind the eye catch the light during the drive.
 float y=saturate((uv.y-.486)/.132);

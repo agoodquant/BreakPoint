@@ -135,6 +135,82 @@ int CameraAudit()
     std::printf("%d complete points, longest %d shots: %s\n",points,longest,pass?"PASS":"FAILED");
     return pass?0:1;
 }
+
+// Use the same shortcut and the same rig as the playable final. These
+// counts cover the live match, including late-game fatigue. Replays and
+// introductions use their own cameras and do not belong to the main shot.
+int FinalAudit(const Rig& rig)
+{
+    Session show;
+    show.Openings=true;
+    show.MotionRig=&rig;
+    show.HasCourtside=true;
+    show.AutoReplays=true;
+    show.Options.Values[Preferences::Highlights]=3;
+    Controls open;
+    open.Solana=true;
+    show.Update(open,0);
+    const auto& game=show.Game;
+    if (!show.InFinal() || !game.ClayFinal) return 1;
+
+    SolanaLens lens;
+    bool cut=true;
+    int points=0,contacts=0,strokes=0,crowded=0;
+    int samples=0,lostFeet=0,lostBall=0,replay=0,sun=0;
+    constexpr int limit=90*60*MatchClock::Rate;
+    for (int tick=0;tick<limit && game.State!=Phase::Finished;++tick)
+    {
+        const auto event=show.Update({},Session::Step);
+        if (event.Point) ++points;
+        if (event.Contact)
+        {
+            ++contacts;
+            const int who=1-game.Receiver;
+            const Player& p=game.Players[who];
+            if (p.Motion>0 && !p.Overhead)
+            {
+                ++strokes;
+                const float across=(game.ball.X-p.X)*(who?-1:1)*p.Hand;
+                if ((p.Motion==1?across:-across)<.31f) ++crowded;
+            }
+        }
+        if (game.Afternoon.Ticks<sun || game.Afternoon.Ticks>sun+1)
+        {
+            std::printf("Afternoon clock jumped at step %d\n",tick);
+            return 1;
+        }
+        sun=game.Afternoon.Ticks;
+        if (show.History.Active()) ++replay;
+        if (show.Introducing() || !show.MainFeed())
+        {
+            cut=true;
+            continue;
+        }
+        const auto& p=game.Players[0];
+        const auto& b=game.ball;
+        const Vec ball{b.X,b.Y,b.Z};
+        const HarbourTest::CourtProjection frame(lens.Update(p,ball,Session::Step,cut));
+        cut=false;
+        if (game.State!=Phase::InPlay) continue;
+        ++samples;
+        const Vec spot=frame(ball);
+        if (b.Z>=p.Z-.3f && std::abs(b.X)<=5.49f &&
+            (spot.x<.005f || spot.x>.995f || spot.y<.009f || spot.y>.991f)) ++lostBall;
+        for (const auto& runner:game.Players)
+        for (int shoe:{0,1})
+        {
+            const Vec foot=frame(Footfall::Point(runner,shoe));
+            if (foot.z<=SolanaLens::NearPlane || foot.x<.025f || foot.x>.975f ||
+                foot.y<.02f || foot.y>.98f) ++lostFeet;
+        }
+    }
+    const bool pass=game.State==Phase::Finished && points>=24 && replay && sun && samples &&
+                    !lostFeet && !lostBall && strokes && crowded*10<strokes;
+    std::printf("Solana Final: %d points, %d contacts, %d/%d crowded strokes\n"
+                "At 120 Hz: %d live, %d replay, %d feet lost, %d balls lost: %s\n",
+                points,contacts,crowded,strokes,samples,replay,lostFeet,lostBall,pass?"PASS":"FAILED");
+    return pass?0:1;
+}
 }
 
 int main(int argc,char** args)
@@ -143,6 +219,7 @@ int main(int argc,char** args)
     Rig rig{};
     std::ifstream data("Unreal/Content/Match/Player.bin",std::ios::binary);
     if(!data.seekg(4).read(reinterpret_cast<char*>(&rig),sizeof(rig))) return 2;
+    if (argc==2 && std::string_view(args[1])=="-final") return FinalAudit(rig);
     bool valid=true;
     int count=0;
     const int log=argc>1 ? std::atoi(args[1]) : -1;

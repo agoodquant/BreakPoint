@@ -364,6 +364,10 @@ directory. The test runs have their own profiles.
   A turn, bounce or lob that makes the camera jerk raises this number.
   It also counts frames that lose the near feet or the ball. Balls past
   the doubles sidelines have a separate count.
+- `Tests/Movement.cmd -final` plays the full Solana set with the Windows
+  Shipping math flags, the athlete rig and automatic impact replays.
+  Every 120 Hz step checks daylight continuity. During live play it
+  tracks both pairs of shoes, the ball and room to swing at contact.
 - `Tests/Spacing.cmd` checks input
   spacing. `Tests/Scout.cmd -profiles 2` compares tactics in seeded tiebreaks.
   `Tests/Scout.cmd -drills` evaluates keyboard timing across athletes and levels.

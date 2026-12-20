@@ -8,7 +8,10 @@ float tiny=1.-smoothstep(.001,.0048,px);
 float mask=smoothstep(.16,.264,uv.y)*(1.-smoothstep(.71,.86,uv.y));
 float pores=(.251+.17*mask)*tiny;
 float lip=1.-smoothstep(.52,1.24,length((uv-float2(0.,.581))*float2(10.,24.)));
-float2 bump=Detail.xy*lerp(1.035,1.239,mask)+Micro.xy*pores*(1.-.77*lip);
+// The neck covers more skin per texel than the centre of the face.
+float throat=smoothstep(.638,.784,uv.y);
+float2 bump=Detail.xy*lerp(1.035,1.239,mask)*(1.-.285*throat);
+bump+=Micro.xy*pores*(1.-.77*lip-.57*throat);
 // Two vertical furrows between the brows and a broken, shallow arch.
 float v=uv.y-.305;
 float bow=uv.x-(.0145-.132*v+.0012*sin(111.*v+side));

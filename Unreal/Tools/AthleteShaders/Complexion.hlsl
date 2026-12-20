@@ -9,8 +9,13 @@ float noise=(frac((key.x+key.y)*key.z)-.5)*detail;
 float2 f=frac(cell*.207);
 f=f*f*(3.-2.*f);
 float2 b=floor(cell*.207);
-float4 h=frac((b.x+float4(0.,1.,0.,1.))*.1031+(b.y+float4(0.,0.,1.,1.))*.9731);
-h=frac((h+31.71)*h*(h+.13));
+// Decorrelate neighbouring pore patches in both atlas directions.
+// A single projected hash leaves diagonal repeats on the jaw and neck.
+float4 a0=frac((b.x+float4(0.,1.,0.,1.))*.1031);
+float4 a1=frac((b.y+float4(0.,0.,1.,1.))*.11369);
+float4 a2=frac((b.x+b.y+float4(0.,1.,1.,2.))*.13787);
+float4 jitter=a0*(a1+17.1)+a1*(a2+17.1)+a2*(a0+17.1);
+float4 h=frac((a0+a1+2.*jitter)*(a2+jitter));
 float fleck=lerp(lerp(h.x,h.y,f.x),lerp(h.z,h.w,f.x),f.y)-.5;
 
 // Gradual coverage around the temples and sideburns replaces an opaque cap.
@@ -61,7 +66,8 @@ float occlusion=lerp(1.,.47,seal)*lerp(1.,.26,interior);
 skin*=transmission*occlusion;
 skin*=1.+float3(.044,-.045,-.063)*max(cheek,.38*nose)*Effort;
 skin*=1.+float3(.01,-.055,-.036)*lips;
-skin*=1.+.14*Micro.y+.043*noise;
+float throat=smoothstep(.621,.75,uv.y);
+skin*=1.+lerp(.059,.018,throat)*Micro.y+.041*noise;
 // A fine scattering rim catches the light on the hair of the cheek
 // and ear. Suppress it under the visor, in deep folds and in the beard.
 float peach=saturate(Glance)*ambient*(1.-saturate(shade+lips+.79*nose));

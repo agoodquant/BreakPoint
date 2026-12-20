@@ -55,4 +55,19 @@ wet+=film*(.018+.123*strip)*smoothstep(.054,.17,upper);
 float glint=smoothstep(.156,.37,off)*(1.-smoothstep(.43,.682,off));
 wet+=glint*.065*(1.-smoothstep(.047,.147,abs(upper-.17)))*bevel;
 spark*=smoothstep(.015,.149,upper)*smoothstep(.01,.082,lower);
+// The open strip between the roof and the stand reflects in the wet
+// cornea. Keep it in world space. Narrow the reflection as the upper
+// lid lowers and integrate the strip when it covers less than a pixel.
+float3 ray=reflect(-V,N);
+float arc=atan2(ray.y,ray.x)*1.90986;
+float bay=abs(frac(arc+.18)-.5);
+float soft=clamp(.45*fwidth(ray.z),.012,.29);
+float canopy=1.-smoothstep(.013,.059+soft,abs(ray.z-.177));
+float opening=1.-smoothstep(.204,.304+soft,bay);
+float rimLight=canopy*(.018+.143*opening)*(.058/(.058+soft));
+float vault=.039*smoothstep(.186,.482,ray.z)*(1.-smoothstep(.571,.914,ray.z));
+float clear=smoothstep(.011,.096,upper)*smoothstep(.015,.092,lower);
+float pane=(rimLight+vault)*clear*coverage*bevel;
+wet+=.105*film*opening*smoothstep(.041,.179,upper)*coverage;
+body+=float3(.756,.87,1.)*pane;
 return body+wet+float3(.769,.834,.904)*(tear+spark*coverage*(.60+.412*detail)*smoothstep(.68,.92,dot(N,H)));

@@ -9,6 +9,7 @@
 #include "../Source/BreakPoint/MouthLight.h"
 #include "../Source/BreakPoint/FaceLight.h"
 #include "../Source/BreakPoint/ArmSurface.h"
+#include "../Source/BreakPoint/CourtGroom.h"
 #include "../Source/BreakPoint/SkinMoisture.h"
 #include "../Source/BreakPoint/PlayerLayers.h"
 #include "../Source/BreakPoint/CourtDetail.h"
@@ -326,6 +327,7 @@ void CheckGaze(const Rig& rig)
 
 #include "DriveTest.h"
 #include "ArmSurfaceTest.h"
+#include "GroomTest.h"
 
 void CheckBody(const Rig& rig)
 {
@@ -793,6 +795,7 @@ void CheckMotion()
     CheckSolanaLens();
     CheckSolanaFinal(rig);
     CheckExpressions(rig);
+    CheckCourtGroom();
     CheckPlayerLens(rig);
     CheckShoulderPerformance(rig);
     CheckReactionLens();

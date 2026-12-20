@@ -298,6 +298,7 @@ void AHarbourGameMode::BeginPlay()
     {
         auto* Model=Attach<UProceduralMeshComponent>(this);
         Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Model->SetLightingChannels(true,true,false);
         Bodies.Add(Model);
         Heads.Add(nullptr);
         Equip(I,Tennis.Game.Players[I].Identity);
@@ -443,6 +444,7 @@ void AHarbourGameMode::Equip(int32 I,int32 Identity)
     if (Harbour::Profile(Identity).Hair==Harbour::Haircut::Cap)
         HarbourFace::AddCap(Head,Fabric ? Fabric.Get() : Paint.Get(),Expression.SkinSection,Identity);
     Expression.FinishSkin(Head);
+    Head->SetLightingChannels(true,true,false);
     Head->RegisterComponent();
     Heads[I]=Head;
 }
@@ -484,14 +486,13 @@ void AHarbourGameMode::LightArena()
         Sun->SetWorldRotation(bNight ? FRotator(-52.,-116.,0.) : FRotator(-55.,29.,0.));
         Sun->SetIntensity(bNight ? 1.71f : 4.61f);
     }
-    Sun->SetLightSourceAngle(bNight ? 2.3f : bClaySun ? 3.34f : .74f);
     Sun->SetLightColor(bNight ? FLinearColor(.56f,.71f,1.f) :
                        bClaySun ? FLinearColor(1.f,.91f,.775f) : FLinearColor(1.f,.91f,.8f));
-    Sun->SetShadowAmount(bClaySun ? .76f : 1.f);
     Sun->SetCascadeDistributionExponent(bClaySun ? 1.36f : 2.16f);
     Sky->SetLowerHemisphereColor(bNight ? FLinearColor(.047f,.073f,.097f) :
                                  bClaySun ? FLinearColor(.37f,.29f,.25f) : FLinearColor(.265f,.284f,.317f));
-    Sky->SetIntensity(bNight ? 1.54f : bClaySun ? 2.38f : 1.64f);
+    KeyLight=EKeyLight::Reset;
+    ExposeCourt(EKeyLight::Court);
     for (USpotLightComponent* Beam : Floods) Beam->SetVisibility(bNight);
     Sky->RecaptureSky();
 }
@@ -736,10 +737,13 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     View->NearKit=Track;
     View->CompactKit=Quality==0 && !Lobby && !Studio && !WinnerCam;
     View->ClosePlayer=View->Portrait ? Featured : Subject;
+    const bool SideLight=bClaySun && !Lobby && !Paired && Subject!=INDEX_NONE && Heads[Subject] &&
+        PortraitLight && Harbour::StrokeExpression::Fitted(M.Players[Subject].Identity);
+    ExposeCourt(SideLight ? (Quality>0 ? EKeyLight::ClayShadows : EKeyLight::ClayFill) :
+                Paired ? EKeyLight::Pair : EKeyLight::Court);
     if (PortraitLight)
     {
         PortraitLight->SetVisibility(View->Portrait || Subject!=INDEX_NONE);
-        if (Cut) PortraitLight->SetOuterConeAngle(Paired ? 51.f : 26.f);
         if (View->Portrait) PortraitLight->SetIntensity(bNight ? 1.63f : 1.36f);
     }
     View->SetSurface(Arena,Tennis.Game.Surface);
@@ -980,7 +984,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             Origin=Focus+Ray*Keep;
             Fov=Harbour::CourtsideLens::Reframe(Fov,Keep);
         }
-        if (PortraitLight)
+        if (PortraitLight && !SideLight)
         {
             // Simulate court bounce on the backlit baseline without lifting
             // the black level of the stadium or affecting the match camera.
@@ -1007,6 +1011,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     FVector Eye=(DeltaSeconds>0 && !Cut && !Baseline && !Follow) ?
         FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
     if (FrameFirst) DrawPlayers(Eye,(Focus-Eye).GetSafeNormal(),ScreenAngle(Fov));
+    if (SideLight) BounceLight(Subject);
     if (!Lobby)
     {
         auto ContactBall=B;
@@ -1063,7 +1068,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     FPostProcessSettings& FX=Lens->PostProcessSettings;
     const bool Close=Subject!=INDEX_NONE || View->Portrait;
     BroadcastLook::Develop(FX,bNight,Close,Lobby);
-    if (bClaySun) BroadcastLook::Afternoon(FX,Close,Lobby);
+    if (bClaySun) BroadcastLook::Afternoon(FX,Close,Lobby,SideLight);
     FX.bOverride_DepthOfFieldFstop=true;
     FX.bOverride_DepthOfFieldFocalDistance=true;
     FX.DepthOfFieldFstop=2.4f;

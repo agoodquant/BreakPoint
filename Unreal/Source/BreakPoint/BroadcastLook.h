@@ -59,14 +59,14 @@ inline void Develop(FPostProcessSettings& FX,bool Night,bool Close,bool Lobby)
 
 // Afternoon at Solana. Hold a common white point across the sun and
 // the roof shadow. A short toe protects texture in the shaded clay.
-inline void Afternoon(FPostProcessSettings& FX,bool Close,bool Lobby)
+inline void Afternoon(FPostProcessSettings& FX,bool Close,bool Lobby,bool SideLight=false)
 {
     FX.ColorSaturation=FVector4(.99,1.,1.,.955);
-    FX.FilmSlope=.846f;
+    FX.FilmSlope=SideLight ? .862f : .846f;
     FX.FilmToe=.50f;
     FX.ColorGainMidtones=FVector4(1.,1.,1.,Close ? .978 : .95);
     // Retain the cooler sky fill on red clay in the stand's shadow.
-    FX.ColorGammaShadows=FVector4(1.006,1.035,1.039,1.073);
+    FX.ColorGammaShadows=SideLight ? FVector4(.999,1.022,1.036,1.058) : FVector4(1.006,1.035,1.039,1.073);
     if (!Close && !Lobby) FX.VignetteIntensity=.085f;
 }
 

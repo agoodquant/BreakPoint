@@ -1,4 +1,6 @@
 #include "PlayerLook.h"
+#include "CourtGroom.h"
+#include "StrokeBreath.h"
 #include "HarbourFace.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
@@ -7,6 +9,11 @@
 
 namespace
 {
+float Hairline(const FVector& P,bool Coils)
+{
+    return Harbour::CourtGroom::Taper(float(P.X),float(FMath::Abs(P.Y)),float(P.Z),Coils);
+}
+
 // Scalp ribbons follow the head rigidly. Keep the eyebrows separate
 // so an expression can move them without re-uploading the whole groom.
 struct FLocks
@@ -15,10 +22,33 @@ struct FLocks
     TArray<int32> Faces;
     TArray<FColor> Colors;
 
-    int32 Vertex(const FVector& P,const FVector& Normal,FLinearColor Ink)
+    TArray<FVector2D> RibbonUV;
+    TArray<FProcMeshTangent> Tangents;
+    bool Trimmed=false;
+    bool FibreLight=false;
+
+    int32 Vertex(const FVector& P,const FVector& Normal,FLinearColor Ink,
+                 const FVector& Along,float Side,float T)
     {
         int32 Index=Vertices.Add(P);
-        Normals.Add(Normal.GetSafeNormal());
+        const FVector N=Normal.GetSafeNormal();
+        Normals.Add(N);
+        if (FibreLight)
+        {
+            // Linear 8-bit colour leaves very few levels in near-black
+            // hair. Store the square root and decode it in the shader.
+            Ink.R=FMath::Sqrt(Ink.R);
+            Ink.G=FMath::Sqrt(Ink.G);
+            Ink.B=FMath::Sqrt(Ink.B);
+            RibbonUV.Emplace(Side,T);
+            FVector Axis=FVector::VectorPlaneProject(Along,N).GetSafeNormal();
+            if (Axis.IsNearlyZero())
+            {
+                const FVector Reference=FMath::Abs(N.Z)<.93 ? FVector::UpVector : FVector::ForwardVector;
+                Axis=FVector::CrossProduct(N,Reference).GetSafeNormal();
+            }
+            Tangents.Emplace(Axis,false);
+        }
         Colors.Add(Ink.ToFColor(false));
         return Index;
     }
@@ -26,7 +56,7 @@ struct FLocks
     void Draw(UProceduralMeshComponent* Head,UMaterialInterface* Brush)
     {
         const int32 Id=Head->GetNumSections();
-        Head->CreateMeshSection(Id,Vertices,Faces,Normals,TArray<FVector2D>(),Colors,TArray<FProcMeshTangent>(),false);
+        Head->CreateMeshSection(Id,Vertices,Faces,Normals,RibbonUV,Colors,Tangents,false);
         Head->SetMaterial(Id,Brush);
     }
 
@@ -40,6 +70,13 @@ struct FLocks
         Segments=FMath::Min(Segments,Knots-1);
         float Radius=Kind==0 ? (Small ? .138f : Coils?.068f:.052f) :
                      Kind==1 ? .0081f : .0094f;
+        if (Trimmed && Kind==0)
+        {
+            float Arc=0;
+            for (int K=1;K<Knots;++K) Arc+=float(FVector::Dist(P[K-1],P[K]));
+            Segments=FMath::Min(Harbour::CourtGroom::Steps(Arc,Length,Small),Knots-1);
+            Radius=Harbour::CourtGroom::Radius(Hairline(P[0],Coils),Coils,Small);
+        }
         Radius*=Random.FRandRange(.72f,1.28f);
         FVector Initial=FVector::CrossProduct(Normal,P[1]-P[0]).GetSafeNormal();
         if (Initial.IsNearlyZero()) Initial=FVector::CrossProduct(Normal,FVector::RightVector).GetSafeNormal();
@@ -60,8 +97,14 @@ struct FLocks
             float Width=Radius*(1.f-.971f*U*U);
             const float Light=Kind==0 ? .47f+.57f*U+.24f*FMath::Sin(UE_PI*U) : 1.09f+.32f*U;
             FLinearColor Ink=Dye*(Gain*Light);
-            int32 A=Vertex(P[K]-Across*Width,Normal-Right*.23,Ink);
-            Vertex(P[K]+Across*Width,Normal+Right*.24,Ink*1.115f);
+            FVector Centre=Normal;
+            if (FibreLight)
+            {
+                const FVector Rise=FVector::VectorPlaneProject(Normal,Along).GetSafeNormal();
+                Centre=Normal*.57+Rise*.43;
+            }
+            int32 A=Vertex(P[K]-Across*Width,Centre-Right*.23,Ink,Along,-1.f,U);
+            Vertex(P[K]+Across*Width,Centre+Right*.24,Ink*1.115f,Along,1.f,U);
             if (A==Base) continue;
             if (FVector::DotProduct(FVector::CrossProduct(Across,Along),Normal)>0)
                 Faces.Append({A-2,A,A-1,A-1,A,A+1});
@@ -98,7 +141,12 @@ int32 PlayerLook::Strands(UProceduralMeshComponent* Head,int32 Skin,int32 Identi
     TArray<uint8> Coverage;
     Coverage.SetNumUninitialized(Count);
     File.Serialize(Coverage.GetData(),Count);
+    const bool Fitted=Harbour::StrokeBreath::Fitted(Identity);
+    auto* Fibre=Fitted && Groups==2 ? LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/HarbourPlayers/M_CourtHair.M_CourtHair"),nullptr,LOAD_NoWarn) : nullptr;
     FLocks Full,Low,Brows;
+    Full.Trimmed=Low.Trimmed=Fitted;
+    Full.FibreLight=Fibre!=nullptr;
     const auto Dye=PlayerLook::Color(Profile.HairColor);
     const bool Coils=Profile.Hair==Harbour::Haircut::Curl;
     FRandomStream Random(516+Identity),Small(61+Identity);
@@ -120,9 +168,14 @@ int32 PlayerLook::Strands(UProceduralMeshComponent* Head,int32 Skin,int32 Identi
     if (File.IsError() || File.Tell()!=Bytes.Num()) return INDEX_NONE;
     // Use the skin's own triangles for the roots, so all four density
     // channels follow the same surface through blinks, movement and LOD.
-    for (int32 I=0;I<Count;++I) Surface->ProcVertexBuffer[I].Color.A=Coverage[I];
+    for (int32 I=0;I<Count;++I)
+    {
+        auto& V=Surface->ProcVertexBuffer[I];
+        V.Color.A=Fitted ? uint8(FMath::RoundToInt(255.f*Harbour::CourtGroom::Density(
+            Coverage[I]/255.f,Hairline(V.Position,Coils)))) : Coverage[I];
+    }
     const int32 Part=Head->GetNumSections();
-    Full.Draw(Head,Brush);
+    Full.Draw(Head,Fibre ? Fibre : Brush);
     Low.Draw(Head,Brush);
     Brows.Draw(Head,Brush);
     Head->SetMeshSectionVisible(Part+1,false);

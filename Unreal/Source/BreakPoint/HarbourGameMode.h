@@ -72,6 +72,10 @@ private:
     int32 ClayLightSecond=INDEX_NONE;
     void LightClay(const Harbour::SolanaSun& Light);
     void LightArena();
+    enum class EKeyLight : uint8 { Reset, Court, Pair, ClayFill, ClayShadows };
+    EKeyLight KeyLight=EKeyLight::Reset;
+    void ExposeCourt(EKeyLight Mode);
+    void BounceLight(int32 Subject);
     void SyncFinalLighting(bool WasFinal);
     UPROPERTY() TObjectPtr<UStaticMesh> Sphere;
     UPROPERTY() TObjectPtr<AMatchCamera> TV;

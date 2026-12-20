@@ -46,7 +46,7 @@ foreach ($Player in $Roster) {
     Copy-Item -LiteralPath "$Root\Saved\Players\$Player.style" -Destination "$Runtime\$Player.style"
     Copy-Item -LiteralPath "$Root\Saved\Players\$Player.skin" -Destination "$Runtime\$Player.skin"
 }
-foreach ($Material in @('M_Finals','M_FinalistBody','Home_Press','Home_Lift','Tour07_Press','Tour07_Lift')) {
+foreach ($Material in @('M_Finals','M_FinalistBody','M_CourtHair','Home_Press','Home_Lift','Tour07_Press','Tour07_Lift')) {
     if (!(Test-Path -LiteralPath "$Root\Content\HarbourPlayers\$Material.uasset")) {
         throw "Missing $Material. Run Tools\PreparePlayers.ps1 to fit the finalist skin."
     }

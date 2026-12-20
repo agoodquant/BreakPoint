@@ -478,24 +478,62 @@ def make_eyes():
         raise RuntimeError('Cannot save eye material')
 
 
-def make_strands():
-    path = dest + '/M_Hair'
+def make_strands(fitted=False):
+    name = 'M_CourtHair' if fitted else 'M_Hair'
+    path = dest + '/' + name
     if assets.does_asset_exist(path):
         mat = assets.load_asset(path)
         edit.delete_all_material_expressions(mat)
     else:
-        mat = tools.create_asset('M_Hair', dest, ue.Material, ue.MaterialFactoryNew())
+        mat = tools.create_asset(name, dest, ue.Material, ue.MaterialFactoryNew())
     mat.set_editor_property('two_sided', True)
-    vertex = edit.create_material_expression(mat, ue.MaterialExpressionVertexColor, -450, 0)
-    edit.connect_material_property(vertex, '', ue.MaterialProperty.MP_BASE_COLOR)
-    for index, (port, value) in enumerate(((ue.MaterialProperty.MP_ROUGHNESS, .565),
-                                           (ue.MaterialProperty.MP_SPECULAR, .202))):
-        knob = edit.create_material_expression(mat, ue.MaterialExpressionConstant, -410, 290+125*index)
-        knob.set_editor_property('r', value)
-        edit.connect_material_property(knob, '', port)
+
+    def node(cls, x, y, **attrs):
+        expr = edit.create_material_expression(mat, cls, x, y)
+        for k, v in attrs.items():
+            expr.set_editor_property(k, v)
+        return expr
+
+    def wire(source, dest_node, pin):
+        if not edit.connect_material_expressions(source, '', dest_node, pin):
+            raise RuntimeError(name + ' missing input ' + pin)
+
+    color = node(ue.MaterialExpressionVertexColor, -1300, -80)
+    if fitted:
+        direction = node(ue.MaterialExpressionConstant3Vector, -1775, 522,
+                         constant=ue.LinearColor(1., 0., 0., 0.))
+        axis = node(ue.MaterialExpressionTransform, -1300, 524,
+                    transform_source_type=ue.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT,
+                    transform_type=ue.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        wire(direction, axis, 'Input')
+        feeds = {
+            'Coord': node(ue.MaterialExpressionTextureCoordinate, -1300, -270),
+            'Pigment': color,
+            'NormalWS': node(ue.MaterialExpressionPixelNormalWS, -1300, 111),
+            'Observer': node(ue.MaterialExpressionCameraVectorWS, -1300, 316),
+            'Axis': axis,
+        }
+        light = node(ue.MaterialExpressionCustom, -765, -60, description='Lengthwise sheen',
+                     inputs=rig_inputs(feeds), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4,
+                     code=programme('HairSheen'))
+        for pin, source in feeds.items():
+            wire(source, light, pin)
+        color = node(ue.MaterialExpressionComponentMask, -335, -86, r=True, g=True, b=True, a=False)
+        rough = node(ue.MaterialExpressionComponentMask, -335, 125, r=False, g=False, b=False, a=True)
+        wire(light, color, 'Input')
+        wire(light, rough, 'Input')
+    else:
+        rough = node(ue.MaterialExpressionConstant, -335, 125, r=.565)
+    spec = node(ue.MaterialExpressionConstant, -335, 330, r=.121 if fitted else .202)
+    for port, source in ((ue.MaterialProperty.MP_BASE_COLOR, color),
+                         (ue.MaterialProperty.MP_ROUGHNESS, rough),
+                         (ue.MaterialProperty.MP_SPECULAR, spec)):
+        if not edit.connect_material_property(source, '', port):
+            raise RuntimeError(name + ' cannot set ' + str(port))
     if not assets.save_loaded_asset(mat, False):
-        raise RuntimeError('Cannot save groom material')
+        raise RuntimeError('Cannot save ' + name)
 
 
 make_eyes()
 make_strands()
+make_strands(fitted=True)

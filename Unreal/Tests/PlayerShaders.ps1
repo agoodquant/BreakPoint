@@ -41,6 +41,7 @@ $Signatures=[ordered]@{
     Cornea='3 EyeUV Pigment Aperture NormalWS Observer Sclera IrisMap Rim'
     Enamel='3 Pigment Gap Exposure'
     FaceNormal='3 Detail Micro Coord Act Raised Beads Motion'
+    HairSheen='4 Coord Pigment NormalWS Observer Axis'
     IrisDepth='2 Coord Axis Ray'
     SkinMotion='4 Coord Press PressHeat Lift LiftHeat Act Raised Pull Blow'
     Sweat='3 Coord Effort LeftDrop LeftTrail RightDrop RightTrail'

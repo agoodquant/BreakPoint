@@ -9,6 +9,24 @@
 
 namespace
 {
+bool MatchesGroom(UProceduralMeshComponent* Head,const FHarbourExpression& Face)
+{
+    if (Face.HairSection==INDEX_NONE) return false;
+    const auto* Section=Head->GetProcMeshSection(Face.HairSection);
+    const auto* Brush=Head->GetMaterial(Face.HairSection);
+    if (!Section || !Brush || Brush->GetName()!=TEXT("M_CourtHair") ||
+        Section->ProcVertexBuffer.Num()<10000) return false;
+    // Sample both sides of the ribbon, including the final knot.
+    const auto& V=Section->ProcVertexBuffer;
+    for (int32 I=0;I<V.Num();I+=263)
+    {
+        const FVector& Axis=V[I].Tangent.TangentX;
+        if (!Axis.IsNormalized() || FMath::Abs(FVector::DotProduct(Axis,V[I].Normal))>.001 ||
+            FMath::Abs(V[I].UV0.X)!=1. || V[I].UV0.Y<0. || V[I].UV0.Y>1.) return false;
+    }
+    return V.Last().UV0.Y==1.;
+}
+
 bool MatchesSkin(UProceduralMeshComponent* Head,const FHarbourExpression& Face,const FString& Slot)
 {
     using Key=Harbour::FaceAction;
@@ -136,6 +154,13 @@ void AHarbourGameMode::RunFinalistTest()
                 FinishDiagnostics(false,TEXT("FINALISTS"));
                 return;
             }
+        }
+        const bool ClayKey=KeyLight==EKeyLight::ClayShadows || KeyLight==EKeyLight::ClayFill;
+        if (!ClayKey || !MatchesGroom(Heads[Who],Expression))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS lighting or hair detail mismatch at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
         }
         const auto& Athlete=View->Bodies[Who];
         if (Athlete.Detail==Harbour::KitDetail::CloseUp &&

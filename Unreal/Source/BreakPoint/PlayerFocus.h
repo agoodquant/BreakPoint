@@ -1,5 +1,6 @@
 #pragma once
 #include "StrokeExpression.h"
+#include "ContactGaze.h"
 
 namespace Harbour
 {
@@ -30,10 +31,9 @@ struct PlayerFocus
         return head.up*.057f+head.front*.018f;
     }
 
-    static void SeatHead(Pose& pose,float brace=0)
+    static Vec EyeOrigin(const Pose& pose,const Frame& head,float brace)
     {
         const auto& chest=pose.bone[1];
-        const auto& head=pose.bone[3];
         const Vec base=pose.joint[1]+chest.up*.331f+chest.front*.026f;
         const Vec pivot=Socket(head);
         const Vec animated=pose.joint[3]-pivot-base;
@@ -58,7 +58,12 @@ struct PlayerFocus
         const float seat=Ease(.049f,.084f,neck.y)*(1-up);
         const float lower=std::min(.0198f*seat,std::max(0.f,neck.y-.0501f));
         neck=neck+forward*(.0097f*seat)-Vec{0,lower,0};
-        pose.joint[3]=base+neck+pivot+(forward*.011f-Vec{0,.011f,0})*(brace*(1-up));
+        return base+neck+pivot+(forward*.011f-Vec{0,.011f,0})*(brace*(1-up));
+    }
+
+    static void SeatHead(Pose& pose,float brace=0)
+    {
+        pose.joint[3]=EyeOrigin(pose,pose.bone[3],brace);
     }
 
     // Use the original time on the stroke timeline even after a seek,
@@ -108,7 +113,14 @@ struct PlayerFocus
         // The ball is already several metres away while the shoulders
         // finish rotating. Keep the gaze near the strike for a short
         // dwell, then pick up the flight again without a head snap.
-        if (player.Motion>0 && !portrait && visible && !player.Feeding)
+        float fixation=0;
+        if (fitted && !portrait && visible && player.Motion>=0)
+        {
+            const auto aim=ContactGaze::Aim(player,pose.joint[3],delta,SwingArc::Seconds(player));
+            fixation=aim.Fixation;
+            delta=aim.Target;
+        }
+        else if (player.Motion>0 && !portrait && visible && !player.Feeding)
         {
             const float strikeTime=SwingArc::Seconds(player);
             const float hold=Ease(-.047f,.011f,strikeTime)*(1-Ease(.071f,.207f,strikeTime));
@@ -160,21 +172,21 @@ struct PlayerFocus
         const float drive=player.Motion>=0?1-Ease(.07f,.48f,std::abs(player.MotionTime)):0;
         const float coil=std::atan2(pose.bone[1].front.x,pose.bone[1].front.z);
         const float headX=portrait ? yaw*.68f :
-            std::clamp(.13f*coil+.69f*yaw,coil-1.24f,coil+1.24f);
+            std::clamp(.13f*coil+(.69f+.071f*fixation)*yaw,coil-1.24f,coil+1.24f);
         const float swing=player.Motion>=0 ? SwingArc::Seconds(player) : 1.f;
         const float load=Ease(-.454f,-.18f,swing)*(1-Ease(.062f,.275f,swing));
         const float low=1-Ease(1.17f,1.97f,player.HitHeight);
         const float chin=!portrait && player.Motion>0 && !player.Feeding ?
             load*(1-player.HighPose)*(.33f+.67f*low) : 0.f;
         const float headY=portrait ? .034f+pitch*.38f+.028f*std::sin(clock*1.33f) :
-            pitch*.69f+chin*(.106f-.045f*Ease(.31f,.67f,pitch));
+            pitch*(.69f+.06f*fixation*Ease(.32f,.71f,-pitch))+chin*(.106f-.045f*Ease(.31f,.67f,pitch));
         const float step=std::clamp(dt,0.f,.12f);
         auto move=[&](float from,float to,float rate)
         {
             return Initialized ? from+(to-from)*(1-std::exp(-rate*step)) : to;
         };
-        Yaw=move(Yaw,headX,portrait?3.8f:12.f);
-        Pitch=move(Pitch,headY,portrait?3.2f:12.f);
+        Yaw=move(Yaw,headX,portrait?3.8f:12.f+4.f*fixation);
+        Pitch=move(Pitch,headY,portrait?3.2f:12.f+2.f*fixation);
         Brace=move(Brace,chin,14.f);
         // Bank slightly on wide balls. Opposite rotation in the sockets
         // keeps the gaze directed at the ball as the head inclines.
@@ -183,8 +195,21 @@ struct PlayerFocus
             std::clamp(.286f*pose.bone[1].right.y+.037f*coil*(1-drive)-.059f*yaw,-.149f,.149f);
         Roll=move(Roll,bank,portrait?3.3f:9.1f);
         const float dx=yaw-Yaw,dy=pitch-Pitch;
-        EyesX=move(EyesX,std::clamp(dx-Roll*dy,-.36f,.36f),33.f);
-        EyesY=move(EyesY,std::clamp(dy+Roll*dx,-.31f,.31f),33.f);
+        const float pursuit=33.f+12.f*fixation;
+        float horizontal=dx-Roll*dy,vertical=dy+Roll*dx;
+        const auto head=Orientation();
+        if (fitted && !portrait && visible && delta.z>-.25f)
+        {
+            // Measure both angles in the tilted socket frame. Subtracting
+            // yaw and pitch is only accurate when looking near the horizon.
+            const Vec ray=delta+pose.joint[3]-EyeOrigin(pose,head,Brace);
+            const float side=head.right.Dot(ray),ahead=head.front.Dot(ray);
+            const float follow=1-after.Rest;
+            horizontal+=follow*(std::atan2(side,ahead)-horizontal);
+            vertical+=follow*(std::atan2(-head.up.Dot(ray),std::hypot(side,ahead))-vertical);
+        }
+        EyesX=move(EyesX,std::clamp(horizontal,-.36f,.36f),pursuit);
+        EyesY=move(EyesY,std::clamp(vertical,fitted?-.387f:-.31f,.31f),pursuit);
         const float tracking=fitted && !portrait && visible ? std::max(drive,.9f*player.ReturnLoad) : drive;
         Blink=BlinkAt(clock)*(1-std::clamp(tracking,0.f,1.f));
         if (fitted && !portrait)
@@ -210,7 +235,8 @@ struct PlayerFocus
         Vergence=move(Vergence,close,20.f);
         const float tension=portrait?.079f+.027f*habit+.032f*std::sin(1.42f*clock):
             .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win+.047f*player.Effort+.052f*Brace;
-        Squint=move(Squint,tension,10.f);
+        Squint=move(Squint,fitted && !portrait ? ContactGaze::Narrow(tension,fixation,EyesY) : tension,
+                    10.f+12.f*fixation);
         LidFollow=move(LidFollow,std::clamp(-EyesY,-.28f,.17f),19.f);
         const float inhale=.5f+.5f*std::sin(clock*2.31f+.17f*std::sin(.78f*clock));
         const float effort=portrait ? 0.f : player.Effort;
@@ -226,7 +252,7 @@ struct PlayerFocus
         Perspiration=std::clamp(.14f+player.Fatigue*1.64f,.14f,1.f);
         if (fitted && !portrait)
             Perspiration=std::clamp(.188f+player.Fatigue*1.32f+.42f*effort,.188f,1.f);
-        pose.bone[3]=Orientation();
+        pose.bone[3]=head;
         Actions.Sample(player,pose,after,phase,portrait,Composure);
         CheekLag=fitted && !portrait ? player.Tissue.CheekLag(Actions[FaceAction::Clench]) : Vec{};
         Initialized=true;

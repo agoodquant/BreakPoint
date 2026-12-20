@@ -85,6 +85,26 @@ void CheckNeckExtension()
     }
 }
 
+// Reconstruct the central viewing direction in court space. Aiming
+// tests must account for the moving cervical joint, both baselines,
+// and the left-hander's mirrored coordinate frame.
+float SightError(const Rig& rig,const Player& p,int side,Vec ball,const PlayerFocus& look)
+{
+    Pose pose;
+    pose.Sample(rig,p);
+    pose.bone[3]=look.Orientation();
+    PlayerFocus::SeatHead(pose,look.Brace);
+    const auto world=[&](Vec d)
+    {
+        const float sign=side?-1.f:1.f;
+        const float c=std::cos(p.WalkYaw),s=std::sin(p.WalkYaw);
+        return Vec{sign*(c*d.x*p.Hand+s*d.z),d.y,sign*(c*d.z-s*d.x*p.Hand)};
+    };
+    const Vec origin=Vec{p.X,0,p.Z}+world(pose.joint[3])*p.Scale();
+    const Vec axis=world(pose.bone[3].Apply(Frame::Torso(look.EyesX,look.EyesY).front));
+    return std::acos(std::clamp(axis.Dot((ball-origin).Unit()),-1.f,1.f))*180.f/Pi;
+}
+
 void CheckPlayerLens(const Rig& rig)
 {
     CheckNeckExtension();
@@ -182,6 +202,7 @@ void CheckPlayerLens(const Rig& rig)
 
     CloseUpLens lens;
     int moments=0;
+    std::vector<float> atContact,afterContact;
     for (int k=0;k<tape.Count();++k)
     {
         const int side=tape.Recorded(k).Note.Hitter;
@@ -189,6 +210,21 @@ void CheckPlayerLens(const Rig& rig)
         Check(tape.SeekFrame(k) && match.CameraPlayer()==side,"a seek chooses the recorded player");
         const float size=tape.Recorded(k).Players[side].Scale();
         lens.Prepare(tape,k,side,rig);
+        for (int tick:{k,k+21})
+        {
+            if (tick>=tape.Count()) continue;
+            const auto gaze=lens.Performance(float(tick));
+            const auto& strike=tape.Recorded(tick);
+            const auto& b=strike.Ball;
+            const float error=SightError(rig,strike.Players[side],side,{b.X,b.Y,b.Z},gaze);
+            if (tick==k)
+            {
+                Check(gaze.Blink<.015f && gaze.Squint<.216f && error<11.5f,
+                      "both eyes track contact through the grip and cheek brace");
+                atContact.push_back(error);
+            }
+            else afterContact.push_back(error);
+        }
         const auto key=lens.Performance(k+.25f);
         const auto shot=lens.Compose(k+.25f,size,false);
         Check(lens.Active() && !lens.Changed(k,side) && key.Initialized,"pre-roll the eyes for each close-up");
@@ -274,5 +310,15 @@ void CheckPlayerLens(const Rig& rig)
         desk.Update(tight,0);
         Check(desk.Comparing() && !desk.Studio.PlayerCam,"paired pictures keep the shared camera");
     }
+    const auto middle=[](std::vector<float>& values)
+    {
+        Check(!values.empty(),"measured player sight lines");
+        std::sort(values.begin(),values.end());
+        return values[values.size()/2];
+    };
+    const float hit=middle(atContact),flight=middle(afterContact);
+    Check(hit<5.f && flight<5.f,"fixation and release track the ball on the opening point");
+    std::printf("Gaze over %zu contacts: %.2f deg on the ball and %.2f deg after 175 ms\n",
+                atContact.size(),hit,flight);
     std::printf("Player replay passed at %d times on the recorded point\n",moments);
 }

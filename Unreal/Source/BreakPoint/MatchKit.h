@@ -231,6 +231,10 @@ template<KitDetail Detail> struct PlayerKit
         shift=shift+spine.up*std::max(0.f,-.008f-sink);
         const Vec collar=neckBase+shift+spine.up*(.0041f*load.Expansion+.0028f*load.Brace);
         Collar=collar;
+        // Approximate the part of the sky occluded by the chin. A lowered
+        // head shadows the collar on the side the player is looking at.
+        const bool fittedNeck=StrokeBreath::Fitted(id);
+        const Vec jaw=pose.joint[3]+pose.bone[3].front*.067f-pose.bone[3].up*.084f;
         // Interpolate a moving coordinate frame for each horizontal
         // section. Blending the fully rotated vertices collapses the waist
         // when hips and shoulders point in different directions.
@@ -329,6 +333,12 @@ template<KitDetail Detail> struct PlayerKit
                     else if (k==8) color=base*.48f;
                     else if (k==12) color=base*.316f;
                     else color=Mix(insert,edge,k==10 ? .84f : .22f)*occlusion;
+                    if (fittedNeck)
+                    {
+                        const float close=1-Ease(.04f,.178f,(p-jaw).Length());
+                        const float shade=.29f*close+.17f*Ease(.48f,1.f,t)+.141f*rim;
+                        color=color*(1-shade);
+                    }
                 }
                 const float v=5.f*(h+.031f)+std::max(0,j-Shoulder)*.071f;
                 Vertices[Torso(i,j)]={p,{},color,6.f*i/Around,v};

@@ -1,4 +1,5 @@
 #include "HarbourFace.h"
+#include "HarbourNeck.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -146,6 +147,8 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
             Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow,Follow,Soft,Falloff});
     }
     Collar.Bind(Head,SkinSection,NeckWeights,true);
+    if (Rig.Ready() && Collar.Section!=INDEX_NONE)
+        Neckline=MakeShared<FHarbourNeck>(*Head->GetProcMeshSection(Collar.Section),Collar.Indices,NeckWeights);
 }
 
 void FHarbourExpression::FinishSkin(UProceduralMeshComponent* Head)
@@ -200,11 +203,16 @@ void FHarbourExpression::FSkinPatch::Bind(UProceduralMeshComponent* Head,int32 B
     Head->SetMaterial(Section,Head->GetMaterial(Base));
 }
 
+void FHarbourExpression::FSkinPatch::Gather(TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals)
+{
+    for (int32 I=0;I<Points.Num();++I) Points[I]=Skin[Indices[I]];
+    for (int32 I=0;I<Directions.Num();++I) Directions[I]=Normals[Indices[I]];
+}
+
 void FHarbourExpression::FSkinPatch::Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals)
 {
     if (Section==INDEX_NONE) return;
-    for (int32 I=0;I<Points.Num();++I) Points[I]=Skin[Indices[I]];
-    for (int32 I=0;I<Directions.Num();++I) Directions[I]=Normals[Indices[I]];
+    Gather(Skin,Normals);
     Head->UpdateMeshSection(Section,Points,Directions,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
 }
 
@@ -354,6 +362,12 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     }
     if (FaceUpdate) EyesAt(Head,Blink,Evening);
     if (Close) Lids.Update(Head,Skin,Focus.Blink+Focus.Squint*(1.-Focus.Blink));
-    Collar.Update(Head,Skin,Normals);
+    if (Neckline && FaceUpdate)
+    {
+        Collar.Gather(Skin,Normals);
+        Neckline->Present(Head,Collar.Section,Collar.Points,Collar.Directions,Relative,Base,
+                          Close ? Focus.Actions : Harbour::StrokeExpression{});
+    }
+    else Collar.Update(Head,Skin,Normals);
     if (FaceUpdate) Features.Update(Head,Skin,Normals);
 }

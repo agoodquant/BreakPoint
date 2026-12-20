@@ -5,6 +5,7 @@
 #include "../Source/BreakPoint/SoundBank.h"
 #include "../Source/BreakPoint/MatchKit.h"
 #include "../Source/BreakPoint/PlayerFocus.h"
+#include "../Source/BreakPoint/NeckExtension.h"
 #include "../Source/BreakPoint/MouthLight.h"
 #include "../Source/BreakPoint/PlayerLayers.h"
 #include "../Source/BreakPoint/CourtDetail.h"

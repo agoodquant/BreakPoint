@@ -215,8 +215,10 @@ For a single player, press **Q** or click **Close-up**. Vale and Rios
 have individually fitted facial movements, with separate timing for the
 jaw, lips and cheeks. Look for the chest lifting during preparation, the
 grip closing at impact and the shoulders settling on the follow-through.
-On a serve, follow the reflections in Vale’s eyes as he looks up. On a
-backhand, watch the shadow of Rios’s arm cross the front of his shirt.
+On a serve, watch the reflections in Vale’s eyes as he follows the toss.
+As he extends, look at the muscles between the jaw and the collar. Then
+watch how they relax as he lowers his chin. On a backhand, follow the
+shadow of Rios’s arm across the front of his shirt.
 Use **F5** to clear the panels and **N** to hold contact.
 Scroll up five clicks to frame the eyes and mouth. The **+** and **−**
 keys zoom in and out. **Home** restores the original angle and zoom.

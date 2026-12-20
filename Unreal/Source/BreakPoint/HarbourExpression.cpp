@@ -1,5 +1,6 @@
 #include "HarbourFace.h"
 #include "HarbourNeck.h"
+#include "NeckExtension.h"
 #include "PlayerWork.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -146,7 +147,8 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         const FVector Falloff=Local*Scale*(-4.*Pad);
         if (Neck>0 || !Blink.IsNearlyZero() || !Effort.IsNearlyZero() || Corner>0 || Nose>0 || Brow>0 ||
             (Rig.Ready() && (Rig.Face.Moving[Index] || Follow>0 || Soft>0)))
-            Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow,Follow,Soft,Falloff});
+            Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,
+                          Harbour::NeckExtension::Travel(P.X,Neck),Upper,Brow,Follow,Soft,Falloff});
     }
     // Wide shots only deform the neck. Keep indices into the same bind
     // pose so a camera cut can still restore every face vertex at once.
@@ -319,6 +321,7 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     const auto& Chest=Pose.bone[1];
     const FQuat Torso=FRotationMatrix::MakeFromXZ(CourtSpace(Chest.front),CourtSpace(Chest.up)).ToQuat();
     const FQuat Relative=Facing.Inverse()*Torso;
+    const double Tension=Rig.Ready() ? Harbour::NeckExtension::Tension(Chest,Frame) : 0.;
     const FVector Base=Facing.UnrotateVector(CourtSpace(NeckAnchor)-Center);
     const FVector Lag=Facing.UnrotateVector(CourtSpace(Focus.CheekLag));
     const double Shut=Blink+(Close?Focus.Squint:0.)*(1.-Blink);
@@ -366,13 +369,18 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             const FVector Anchor=Base+Relative.RotateVector(Spine-Pivot);
             const auto Turn=FQuat::FastLerp(FQuat::Identity,Relative,V.Neck).GetNormalized();
             P=FMath::Lerp(Spine,Anchor,V.Neck)+Turn.RotateVector(P-Spine);
-            // The front of the neck slips inside the V-neck before it
-            // reaches the chest panel. Ease it inward below the binding.
+            // Slip beneath the binding, then resolve the exposed skin
+            // along the chest radius. Keep the height and twist intact.
             const FVector Local=Relative.UnrotateVector(P-Base);
             const double Under=FMath::SmoothStep(1.8,5.35,-Local.Z);
             const double Front=FMath::SmoothStep(2.25,5.64,Local.X);
-            if (Under*Front>0)
-                P-=Relative.RotateVector(FVector(2.27*Under*Front*V.Neck,0.,0.));
+            FVector Slip(2.27*Under*Front*V.Neck,0.,0.);
+            if (Tension>0. && V.ThroatTravel>0.)
+            {
+                const FVector Radial(Local.X-Slip.X,Local.Y,0.);
+                Slip+=Radial*Harbour::NeckExtension::RadialFraction(Radial.Size(),Tension*V.ThroatTravel);
+            }
+            if (!Slip.IsZero()) P-=Relative.RotateVector(Slip);
             Normals[V.Index]=Turn.RotateVector(Normal);
         }
         Skin[V.Index]=P;

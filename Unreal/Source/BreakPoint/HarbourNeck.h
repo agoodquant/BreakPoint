@@ -9,11 +9,11 @@ class FHarbourNeck
 {
     struct FSite
     {
-        FVector Raise,Gradient,RestTangent;
+        FVector Compressed,Raise,Gradient,Peak,Falloff,RestTangent;
         FVector2D Visibility;
-        double Blend,Gain,Valley;
+        double Blend,Gain,Recess,Side;
         int32 Weld;
-        bool Right,Flip;
+        bool Flip;
     };
     TArray<FSite> Sites;
     TArray<FVector> Areas;

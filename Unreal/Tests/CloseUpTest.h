@@ -50,8 +50,44 @@ void CheckPlayerClearance(const Rig& rig,const Player& p,const PlayerFocus& gaze
           "the high grip stays outside the shirt during a change of wing");
 }
 
+void CheckNeckExtension()
+{
+    const Frame reaching=Frame::Torso(0,-.81f);
+    Check(NeckExtension::Tension(reaching,reaching)==0. &&
+          NeckExtension::Tension(Frame{},Frame::Torso(0,.53f))==0.,
+          "a whole-body lean and a lowered chin leave the throat at rest");
+    Check(NeckExtension::Travel(4.,0.)==0. && NeckExtension::Travel(2.,1.)==0. &&
+          NeckExtension::Travel(-5.,.5)==0.,"preserve the mandible, nape and collar");
+
+    // In the low serve view these samples run from the jaw towards
+    // the shirt. An unconstrained joint blend swells midway down.
+    struct Ring {double Front,Weight,Radius;};
+    const Ring profile[]={{4.56,.04,8.31},{4.07,.16,8.46},{3.62,.31,8.51},
+                          {3.35,.41,8.45},{3.02,.54,8.16},{2.62,.71,7.56},{2.33,.88,6.71}};
+    const double reach=NeckExtension::Tension(Frame{},reaching);
+    double last=9.;
+    for (const auto& ring:profile)
+    {
+        const double travel=reach*NeckExtension::Travel(ring.Front,ring.Weight);
+        const double radius=ring.Radius*(1.-NeckExtension::RadialFraction(ring.Radius,travel));
+        Check(radius>5.68 && radius<last,"smooth taper from raised chin down to the opening");
+        last=radius;
+    }
+    // With maximum draw, adjacent rings still keep their radial order.
+    double prior=-1.;
+    for (int i=0;i<=160;++i)
+    {
+        const double radius=i*.0625;
+        const double moved=radius*(1.-NeckExtension::RadialFraction(radius,NeckExtension::Travel(4.,.5)));
+        Check(moved>prior && moved<=radius && moved>=std::min(radius,5.68),
+              "skin never inverts or retreats inside the opening");
+        prior=moved;
+    }
+}
+
 void CheckPlayerLens(const Rig& rig)
 {
+    CheckNeckExtension();
     Session match;
     match.MotionRig=&rig;
     match.HasCourtside=match.AutoReplays=true;

@@ -25,7 +25,7 @@ struct FHarbourExpression
         int32 Index;
         FVector Rest,Blink,Effort,Normal;
         FVector Breath,Smile,Disappointment;
-        double Neck,Lid,Brow,Follow,Soft;
+        double Neck,ThroatTravel,Lid,Brow,Follow,Soft;
         FVector Falloff;
     };
     Harbour::PlayerFocus Focus;

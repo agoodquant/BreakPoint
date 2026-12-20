@@ -119,7 +119,18 @@ if ($Phase -in 'All', 'Repair') {
 
     # Change the shortcut choice and repair a damaged copy of PLAY.txt.
     [IO.File]::WriteAllText((Join-Path $app 'PLAY.txt'), 'Damaged file')
-    Invoke-Installer $setup 'Repair' ($install + '/TASKS=desktopicon')
+    # A silent reinstall may ask Windows to close applications using
+    # existing files. Keep the runner and its shell out of that path.
+    # The test game must release its files on its own.
+    $players = Get-Process -Name 'BreakPoint', 'BreakPoint-Win64-Shipping' -ErrorAction SilentlyContinue
+    foreach ($player in $players) {
+        if ($player.Path -and $player.Path.StartsWith("$app\", [StringComparison]::OrdinalIgnoreCase) -and
+            !$player.WaitForExit(30000)) {
+            throw 'The installed test game is still running before repair.'
+        }
+    }
+    $repair = $install + @('/TASKS=desktopicon', '/NOCLOSEAPPLICATIONS', '/NORESTARTAPPLICATIONS')
+    Invoke-Installer $setup 'Repair' $repair
     Test-InstalledGame
     Test-Shortcut $desktop
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Repair changed an unrelated file.' }

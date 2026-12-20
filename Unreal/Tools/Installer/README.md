@@ -58,7 +58,9 @@ The GitHub-hosted job builds Setup from that game on a fresh Windows VM.
    into a directory with spaces. It compares all game files, launches a
    headless rally through the installed launcher, repairs a damaged file,
    checks the optional desktop shortcut and uninstalls while preserving an
-   unrelated file. It uploads Setup and checksums to the draft and compares
+   unrelated file. During silent repair, the test waits for the game to
+   exit and [prevents Setup from closing or restarting other programs](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm).
+   It uploads Setup and checksums to the draft and compares
    GitHub's digests. It never publishes automatically.
 
 4. Check the assets and publish the tested draft from **Releases**. Setup

@@ -1,0 +1,89 @@
+#include "HarbourGameMode.h"
+#include "HarbourCourt.h"
+#include "MatchCamera.h"
+#include "BroadcastLook.h"
+#include "ProceduralMeshComponent.h"
+#include "UnrealClient.h"
+
+// A fixed set of actual moments under the lighting of the first clay point.
+// The inspection lens stays relative to the skull so a change to a camera
+// operator cannot disguise a face, lid or shoulder regression.
+void AHarbourGameMode::RunFinalistTest()
+{
+    using namespace Harbour;
+    constexpr int32 Hold=6;
+    const int32 Stage=FinalistFrame/Hold,Frame=FinalistFrame%Hold;
+    struct FMark { int32 Player,Hits,Steps; float Azimuth; bool Sleeve=false; };
+    // Negative indices sample the two introductions, toss and walk.
+    constexpr FMark Marks[]={
+        {0,-1,133,-20},{1,-1,31,8},{1,-1,143,24},{0,-2,0,28},
+        {0,1,0,-37},{0,1,12,-17},{0,1,16,21,true},{1,1,14,16},
+        {1,2,0,32},{1,2,10,-20},{1,2,14,-23,true},{1,2,8,13},
+        {0,3,0,-18},{0,3,11,25},{0,3,6,23,true},{0,3,10,-14},
+        {1,4,11,23},{1,4,6,52,true},
+        {0,-3,91,18},{1,-3,0,-33},{0,-3,66,-24},{1,-3,0,14}
+    };
+    if (Stage==UE_ARRAY_COUNT(Marks))
+    {
+        FinishDiagnostics(true,TEXT("FINALISTS"));
+        return;
+    }
+    const auto& Mark=Marks[Stage];
+    const int32 Who=Mark.Player;
+    auto& Match=Tennis.Game;
+    if (Frame==0)
+    {
+        if (Stage==0)
+        {
+            Tennis.Openings=true;
+            Tennis.AutoReplays=false;
+            Tennis.Options.Values[Preferences::Introductions]=1;
+            Controls Keys;
+            Keys.Solana=true;
+            Tennis.Update(Keys,0);
+            SyncFinalLighting(false);
+        }
+        const auto AtCue=[&]
+        {
+            if (Mark.Hits==-1)
+                return Tennis.IntroShot()==Who+1;
+            if (Tennis.Introducing()) return false;
+            if (Mark.Hits==-2) return Match.State==Phase::Toss && Match.Clock>=.39f;
+            if (Mark.Hits==-3) return Match.State==Phase::Point;
+            return Match.Hits==Mark.Hits;
+        };
+        for (int32 I=0;I<7200 && !AtCue();++I) Tennis.Update({},Harbour::Session::Step);
+        if (!AtCue() || !Tennis.InFinal())
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS cue %d missed, hits %d"),Stage,Match.Hits);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
+        for (int32 I=0;I<Mark.Steps;++I) Tennis.Update({},Harbour::Session::Step);
+        FeaturedPlayer=Who;
+        View->Time=.37f*Stage;
+    }
+    Tennis.ReplaySeek=Frame==0;
+    Present(0);
+    if (!Heads[Who] || !View->Expressions[Who].Focus.Initialized ||
+        Match.Players[Who].Identity!=(Who ? 7 : 0))
+    {
+        FinishDiagnostics(false,TEXT("FINALISTS"));
+        return;
+    }
+    const FVector Skull=Heads[Who]->GetComponentLocation();
+    const FQuat Orientation=Heads[Who]->GetComponentQuat();
+    const FVector Look=Orientation.RotateVector(FRotator(-5.,Mark.Azimuth,0.).Vector());
+    const FVector Aim=Skull+Orientation.RotateVector(FVector(6.,0.,-3.4))-
+        FVector(0.,0.,Mark.Sleeve ? 21. : 0.);
+    const FVector Eye=Aim+Look*308.;
+    const float Fov=Mark.Sleeve ? 30.4f : 12.8f;
+    auto* Lens=TV->GetCameraComponent();
+    Lens->SetFieldOfView(Fov);
+    BroadcastLook::SubjectLens(Lens->PostProcessSettings,Fov,308.,0.,true);
+    TV->SetActorLocationAndRotation(Eye,(Aim-Eye).Rotation());
+    if (Frame==Hold-2)
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/
+            FString::Printf(TEXT("Finalists%02d.png"),Stage),false,false);
+    ++FinalistFrame;
+}

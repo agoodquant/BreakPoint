@@ -503,6 +503,7 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
     if (PracticeFrame!=INDEX_NONE) { RunPracticeTest(); return; }
     if (BroadcastFrame!=INDEX_NONE) { RunBroadcastTest(); return; }
     if (SolanaFrame!=INDEX_NONE) { RunSolanaTest(); return; }
+    if (FinalistFrame!=INDEX_NONE) { RunFinalistTest(); return; }
     if (TourFrame!=INDEX_NONE) { RunTourTest(); return; }
     if (VenueFrame!=INDEX_NONE) { RunVenueTest(); return; }
     if (StudioFrame!=INDEX_NONE) { RunStudio(); return; }

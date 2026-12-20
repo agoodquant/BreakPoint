@@ -65,14 +65,14 @@ bool ReadContent(const TCHAR* Name,TArray<uint8>& Bytes)
 
 void FClubGeometry::Build(UProceduralMeshComponent* Mesh,int32 Part,UMaterialInterface* Paint,FLinearColor Tint)
 {
-    Mesh->CreateMeshSection(Part,Points,Faces,Normals,UV,{},{},ArmCoordinates,Colors,Tangents,false);
+    Mesh->CreateMeshSection(Part,Points,Faces,Normals,UV,{},{},SurfaceUV,Colors,Tangents,false);
     Dye(Mesh,Part,Paint,Tint);
 }
 
 // The body and strings are posed on the CPU. Unreal already accounts for
 // component movement, so send only the change inside each mesh. The material
 // uses these coordinates exclusively in the previous-frame vertex pass.
-void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool WriteVelocity)
+void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool WriteVelocity,bool WriteSurface)
 {
     static const bool Deform=!FParse::Param(FCommandLine::Get(),TEXT("BPNoDeformation"));
     const FProcMeshSection* Previous=Mesh->GetProcMeshSection(Part);
@@ -90,8 +90,10 @@ void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool 
             PriorXY[I]=FVector2D(Shift.X,Shift.Y);
             PriorZ[I]=FVector2D(Shift.Z,0.);
         }
-        Mesh->UpdateMeshSection(Part,Points,Normals,{},PriorXY,PriorZ,{},Colors,Tangents);
+        const TArray<FVector2D> Empty;
+        Mesh->UpdateMeshSection(Part,Points,Normals,{},PriorXY,PriorZ,WriteSurface ? SurfaceUV : Empty,Colors,Tangents);
     }
+    else if (WriteSurface) Mesh->UpdateMeshSection(Part,Points,Normals,{},{},{},SurfaceUV,Colors,Tangents);
     else Mesh->UpdateMeshSection(Part,Points,Normals,{},Colors,Tangents);
 }
 
@@ -208,12 +210,21 @@ template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMesh
                });
     const int32 Index=int32(Athlete.parts.size());
     const int32 N=int32(Jersey.Vertices.size());
+    const int32 FoldCount=int32(Jersey.Tension.size());
+    const uint8 Moisture=uint8(FMath::RoundToInt(255.f*(.18f+.82f*Damp)));
     if (Initial)
     {
         Garment.Points.SetNumUninitialized(N);
         Garment.Normals.SetNumUninitialized(N);
         Garment.UV.SetNumUninitialized(N);
         Garment.Colors.SetNumUninitialized(N);
+        Garment.SurfaceUV.Reset();
+        if (FoldCount)
+        {
+            Garment.SurfaceUV.SetNumZeroed(N);
+            if (auto* Knit=LoadObject<UMaterialInterface>(nullptr,
+                TEXT("/Game/Harbour/M_CourtKit.M_CourtKit"),nullptr,LOAD_NoWarn)) Material=Knit;
+        }
         Garment.Faces.Reset();
         Garment.Faces.Append(Jersey.Triangles.data(),int32(Jersey.Triangles.size()));
     }
@@ -224,6 +235,12 @@ template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMesh
         Garment.Normals[I]=Court(V.Normal);
         if (Initial) Garment.UV[I]=FVector2D(V.U,V.V);
         Garment.Colors[I]=Colour(V.Color).ToFColor(false);
+        if (I<FoldCount)
+        {
+            const auto& Weave=Jersey.Tension[I];
+            Garment.SurfaceUV[I]=FVector2D(Weave.Gather,Weave.Fold);
+            Garment.Colors[I].A=Moisture;
+        }
     }
     if (Initial)
     {
@@ -234,7 +251,7 @@ template<class KitType> void FHarbourView::Dress(KitType& Jersey,UProceduralMesh
             MID->SetVectorParameterValue(TEXT("Thread"),PlayerLook::Color(Harbour::Profile(Identity).Trim));
         }
     }
-    else Garment.UpdatePlayer(Model,Index,WriteVelocity);
+    else Garment.UpdatePlayer(Model,Index,WriteVelocity,FoldCount>0);
 }
 
 void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInterface* Material,
@@ -283,7 +300,7 @@ void FHarbourView::FBodyBinding::BindArms(const Harbour::BodyMesh& Source)
     // The arm atlas is static for the life of the section. UV1 and UV2
     // stay available for the previous positions of the moving player.
     const int32 Count=int32(Source.Vertices.size());
-    Geometry.ArmCoordinates.Init(FVector2D::ZeroVector,Count);
+    Geometry.SurfaceUV.Init(FVector2D::ZeroVector,Count);
     Geometry.Colors.Init(FColor(128,0,0,255),Count);
     ArmSites.Reserve(Count);
     for (int32 I=0;I<Count;++I)
@@ -292,7 +309,7 @@ void FHarbourView::FBodyBinding::BindArms(const Harbour::BodyMesh& Source)
         if (V.Segment<10) continue;
         const auto Site=Harbour::ArmSurface::Site::Bind(I,V);
         ArmSites.Add(Site);
-        Geometry.ArmCoordinates[I]=FVector2D(Site.Along,Site.Across);
+        Geometry.SurfaceUV[I]=FVector2D(Site.Along,Site.Across);
     }
 }
 

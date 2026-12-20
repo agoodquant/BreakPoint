@@ -4,6 +4,7 @@
 #include "ShirtDrape.h"
 #include "ShirtOcclusion.h"
 #include "ShoulderDrape.h"
+#include "ShirtTension.h"
 #include "SleeveFit.h"
 #include "SleeveSeam.h"
 #include <array>
@@ -38,6 +39,7 @@ template<KitDetail Detail> struct PlayerKit
     struct Vertex { Vec Position,Normal,Color; float U,V; };
     Vec Collar;
     std::vector<Vertex> Vertices;
+    std::vector<ShirtTension> Tension;
     std::vector<int> Triangles;
     SleeveSeam Seams;
 
@@ -246,6 +248,7 @@ template<KitDetail Detail> struct PlayerKit
         // Approximate the part of the sky occluded by the chin. A lowered
         // head shadows the collar on the side the player is looking at.
         const bool fittedNeck=StrokeBreath::Fitted(id);
+        if constexpr (Close) Tension.resize(fittedNeck ? ShirtCount : 0);
         const Vec jaw=pose.joint[3]+pose.bone[3].front*.067f-pose.bone[3].up*.084f;
         // Interpolate a moving coordinate frame for each horizontal
         // section. Blending the fully rotated vertices collapses the waist
@@ -288,6 +291,7 @@ template<KitDetail Detail> struct PlayerKit
             const float tighten=load.Shoulder[int(x>0)]*d;
             const Vec lag=Mix(motion.Offset(ClothMotion::LeftHem),motion.Offset(ClothMotion::RightHem),.5f+.5f*x);
             const float slack=lag.y+.52f*lag.Dot(hips.front)*z+.43f*lag.Dot(hips.right)*x;
+            const auto tensionLine=ShirtTension::Chest(shoulderPanel,x,z,twist,slack);
             for (int j=0;j<Rows;++j)
             {
                 const int band=std::min(j,Shoulder);
@@ -341,7 +345,8 @@ template<KitDetail Detail> struct PlayerKit
                     p=Mix(shoulder,target,t)+spine.Apply(cloth.Yoke(x,z,pull,t));
                     // Let the trapezius fill out on the loaded side
                     // without moving the sleeve or collar seams.
-                    p=p+spine.up*((.012f*tighten*(1-.48f*z)+shoulderPanel.Yoke(x,z))*4.f*t*(1-t));
+                    if (fittedNeck) p=p+spine.Apply(ShirtTension::Yoke(shoulderPanel,x,z,t));
+                    else p=p+spine.up*((.012f*tighten*(1-.48f*z)+shoulderPanel.Yoke(x,z))*4.f*t*(1-t));
                     const float occlusion=1-.16f*t-.087f*(1-d);
                     if (k<8) color=Mix(color,base*occlusion,t);
                     else if (k==8) color=base*.48f;
@@ -356,6 +361,7 @@ template<KitDetail Detail> struct PlayerKit
                 }
                 const float v=5.f*(h+.031f)+std::max(0,j-Shoulder)*.071f;
                 Vertices[Torso(i,j)]={p,{},color,6.f*i/Around,v};
+                if constexpr (Close) if (fittedNeck) Tension[Torso(i,j)]=tensionLine;
             }
         });
         // The two legs share inseam vertices. Keep them in a single
@@ -410,6 +416,8 @@ template<KitDetail Detail> struct PlayerKit
                     color=color*((1.f-.27f*std::max(0.f,-co)*(1-t)+ridge*17.f)*fold.Shade);
                     if (i==Loop/4 || i==Loop*3/4) color=color*.89f;
                     Vertices[Sleeve(side,j,i)]={p,{},color,12.f+u,t*1.4f};
+                    if constexpr (Close) if (fittedNeck)
+                        Tension[Sleeve(side,j,i)]=ShirtTension::Sleeve(strip);
                 }
             }
         });

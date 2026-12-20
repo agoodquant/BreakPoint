@@ -21,8 +21,10 @@ struct FClubGeometry
 {
     TArray<FVector> Points,Normals;
     TArray<FProcMeshTangent> Tangents;
-    TArray<FVector2D> UV,PriorXY,PriorZ,ArmCoordinates;
-    void UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool WriteVelocity);
+    // UV3 stores fixed anatomical coordinates on skin and the current
+    // fold positions on the close shirt. Only the latter needs rewriting.
+    TArray<FVector2D> UV,PriorXY,PriorZ,SurfaceUV;
+    void UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool WriteVelocity,bool WriteSurface=false);
     TArray<int32> Faces;
     TArray<FColor> Colors;
     void BuildNet(UProceduralMeshComponent* Club,int32 Part,UMaterialInterface* Cord);

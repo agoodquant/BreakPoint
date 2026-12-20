@@ -423,7 +423,7 @@ def make_eyes():
         item.set_editor_property('input_name', name)
         pins.append(item)
     iris = node(ue.MaterialExpressionCustom, -820, 0, description='Cornea and iris',
-                inputs=pins, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('Cornea'))
+                inputs=pins, output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('Cornea'))
     sampler = ue.MaterialSamplerType
     comp = ue.TextureCompressionSettings
     atlas = node(ue.MaterialExpressionTextureCoordinate, -1960, 1010, coordinate_index=1)
@@ -465,11 +465,17 @@ def make_eyes():
     pin(radius, iris, 'Aperture')
     pin(normal, iris, 'NormalWS')
     pin(view, iris, 'Observer')
-    edit.connect_material_property(iris, '', ue.MaterialProperty.MP_BASE_COLOR)
-    # Soft reflection from the open court, visible even below a cap.
-    bounce = node(ue.MaterialExpressionMultiply, -309, -237, const_b=.065)
-    pin(iris, bounce, 'A')
-    edit.connect_material_property(bounce, '', ue.MaterialProperty.MP_EMISSIVE_COLOR)
+    color = node(ue.MaterialExpressionComponentMask, -333, -113, r=True, g=True, b=True, a=False)
+    pin(iris, color, 'Input')
+    # A shadow on the iris must not extinguish an opening reflected in the tear film.
+    bounce = node(ue.MaterialExpressionCustom, -452, -389, description='Open court reflections',
+                  inputs=rig_inputs(('Surface',)), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
+                  code='return Surface.rgb*.11+float3(.841,.943,1.)*Surface.a;')
+    pin(iris, bounce, 'Surface')
+    if not edit.connect_material_property(color, '', ue.MaterialProperty.MP_BASE_COLOR):
+        raise RuntimeError('Cannot set wet eye colour')
+    if not edit.connect_material_property(bounce, '', ue.MaterialProperty.MP_EMISSIVE_COLOR):
+        raise RuntimeError('Cannot set cornea reflections')
     edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 210, r=.313),
                                    '', ue.MaterialProperty.MP_ROUGHNESS)
     edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 300, r=.175),

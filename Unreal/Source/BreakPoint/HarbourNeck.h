@@ -23,7 +23,7 @@ class FHarbourNeck
 {
     struct FSite
     {
-        FVector Compressed,Raise,Gradient,Peak,Falloff,RestTangent;
+        FVector Compressed,CompressedSlope,Raise,Gradient,Peak,Falloff,RestTangent;
         FVector2D Visibility;
         double Blend,Gain,Recess,Side;
         int32 Weld;

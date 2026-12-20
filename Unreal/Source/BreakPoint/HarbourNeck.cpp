@@ -31,10 +31,13 @@ FHarbourNeck::FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32
         // In flexion the closely spaced rings under the chin have room
         // for a single soft ridge. Save the split profile for extension.
         const double Line=Angle-(1.76-.107*(Depth-5.5));
-        const double Broad=.152*FMath::Exp(-FMath::Square(Line/.232))-
-                           .064*FMath::Exp(-FMath::Square((Line-.312)/.205));
+        const double Band=.173*FMath::Exp(-FMath::Square(Line/.232));
+        const double Recessed=-.079*FMath::Exp(-FMath::Square((Line-.312)/.205));
+        const double Broad=Band+Recessed;
+        const double Compression=-2.*(Line*Band/(.232*.232)+(Line-.312)*Recessed/(.205*.205));
         const double Root=FMath::SmoothStep(0.,.195,W)*(1.-FMath::SmoothStep(15.27,18.16,Depth));
         const FVector Compressed=Out*(Root*Broad);
+        const FVector CompressedSlope=(Across/Radius-FVector::UpVector*.107)*(Root*Compression);
         constexpr double Tilt=.123;
         const double Arc=Angle-(1.70-Tilt*(Depth-5.5));
         const double Inner=Arc/.212,Outer=(Arc-.303)/.268,Hollow=(Arc-.589)/.271;
@@ -55,7 +58,7 @@ FHarbourNeck::FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32
         const double Side=FMath::SmoothStep(-2.38,2.38,P.Y);
         const double Recess=Valley+.76*FMath::Exp(-FMath::Square((Arc+.261)/.183))+
                             .26*FMath::Exp(-FMath::Square(U)-FMath::Square((Depth-15.09)/.938));
-        Sites.Add({Compressed,Raise,Gradient,Peak,Falloff,V.Tangent.TangentX,V.UV1,W,Gain,Recess,Side,Weld,
+        Sites.Add({Compressed,CompressedSlope,Raise,Gradient,Peak,Falloff,V.Tangent.TangentX,V.UV1,W,Gain,Recess,Side,Weld,
                    V.Tangent.bFlipTangentY});
     }
     Areas.SetNumZeroed(Welds.Num());
@@ -72,12 +75,19 @@ void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<F
     for (int32 I=0;I<Sites.Num();++I)
     {
         const auto& S=Sites[I];
-        const double Pull=.421+.85*FMath::Lerp(Left,Right,S.Side);
+        const double Brace=FMath::Lerp(Left,Right,S.Side);
+        const double Pull=.421+.85*Brace;
         const FQuat Turn=FQuat::FastLerp(FQuat::Identity,Torso,S.Blend).GetNormalized();
         auto& P=Points[I];
-        const FVector Soft=S.Compressed*(S.Side>.5 ? Right : Left);
-        P+=Turn.RotateVector(FMath::Lerp(Soft,S.Raise*Pull+S.Peak*Lift,Extension));
-        Normals[I]=(Normals[I]-Turn.RotateVector(S.Gradient*Pull+S.Falloff*Lift)*1.32).GetSafeNormal();
+        // Share the blend between the displacement and its derivative.
+        // A braced throat at contact has a different shape to the two
+        // stretched slips under a high toss.
+        const double Flex=.24+.98*Brace;
+        const double Throat=Lift*(.41+.59*Extension);
+        const FVector Form=FMath::Lerp(S.Compressed*Flex,S.Raise*Pull,Extension)+S.Peak*Throat;
+        const FVector Slope=FMath::Lerp(S.CompressedSlope*Flex,S.Gradient*Pull,Extension)+S.Falloff*Throat;
+        P+=Turn.RotateVector(Form);
+        Normals[I]=(Normals[I]-Turn.RotateVector(Slope)*1.22).GetSafeNormal();
         Tangents[I]=FProcMeshTangent(Turn.RotateVector(S.RestTangent),S.Flip);
 
         // Shade against the moving collar in chest space, and against

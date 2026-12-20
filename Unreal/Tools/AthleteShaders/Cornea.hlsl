@@ -28,7 +28,7 @@ float3 white=lerp(float3(.29,.26,.243),float3(.217,.109,.085),corner);
 white*=lerp(float3(.408,.352,.349),float3(1.04,1.01,1.03),saturate(Sclera.rgb*1.34));
 white*=.749-.234*smoothstep(.15,.456,r);
 body=lerp(body,white,smoothstep(.221-border,.251+border,r));
-float lash=.193+.807*smoothstep(-.021,.549,upper);
+float lash=.221+.779*smoothstep(-.021,.516,upper);
 float rim=.266+.734*smoothstep(-.022,.234,lower);
 float bevel=1.-.505*corner;
 body*=lash*rim*bevel;
@@ -41,19 +41,26 @@ float bay=abs(frac(arc+.18)-.5);
 float soft=clamp(.43*length(fwidth(ray)),.016,.48);
 float aperture=1.-smoothstep(.092,.223+soft,bay);
 float frame=1.-smoothstep(.024,.093+soft,abs(ray.z-.41));
-float gleam=frame*(.044+.865*aperture)*(.112/(.112+soft));
-float canopy=.052*smoothstep(.237,.532,ray.z)*(1.-smoothstep(.66,.956,ray.z));
+float daylight=.685+.315*cos(arc*.523599+1.16);
+float gleam=daylight*frame*(.032+.906*aperture)*(.129/(.129+soft));
+float canopy=.026*smoothstep(.221,.476,ray.z)*(1.-smoothstep(.65,.942,ray.z));
+// The light stands and the open courtside run lower than the roof.
+// Their narrower reflection is visible even in a slight squint.
+float sill=1.-smoothstep(.01,.041+soft,abs(ray.z-.147-.047*ray.y));
+float low=sill*(.003+.051*aperture*aperture)*(.068/(.068+soft));
 float coverage=1.-smoothstep(.069,.213,size);
 float clear=smoothstep(.01,.1,upper)*smoothstep(.01,.123,lower);
 float wet=clear*coverage*bevel;
 float fresnel=pow(1.-saturate(dot(N,V)),3.);
-body+=float3(.771,.894,1.)*(gleam+canopy+.027*fresnel)*wet;
+// Keep reflected radiance independent of the key on the iris. The
+// occlusion at the lid still cuts off reflections as the eye closes.
+float reflection=(gleam+canopy+low+.023*fresnel)*wet;
 
 // The shallow meniscus hugs the lower lid. Only a short section
 // reflects an opening at a given view angle.
 float margin=abs(lower-.042);
 float film=(1.-smoothstep(.006,.03+min(.024,.29*size),margin));
 float glint=smoothstep(.127,.39,off)*(1.-smoothstep(.5,.719,off));
-float tear=film*(.011+.064*aperture)*smoothstep(.054,.17,upper);
+float tear=film*(.016+.086*aperture)*smoothstep(.054,.17,upper);
 tear+=glint*.024*(1.-smoothstep(.047,.131,abs(upper-.14)));
-return body+float3(.84,.916,1.)*tear*bevel*coverage;
+return float4(body,reflection+tear*bevel*coverage);

@@ -5,10 +5,30 @@
 #include "ProceduralMeshComponent.h"
 #include "UnrealClient.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/Material.h"
 #include "Engine/Texture.h"
 
 namespace
 {
+bool MatchesShirt(UProceduralMeshComponent* Body,int32 Part,const FClubGeometry& Cloth)
+{
+    auto* Material=Body->GetMaterial(Part);
+    const auto* Section=Body->GetProcMeshSection(Part);
+    if (!Section || !Material || !Material->GetMaterial() ||
+        Material->GetMaterial()->GetName()!=TEXT("M_CourtKit") ||
+        Section->ProcVertexBuffer.Num()!=Cloth.SurfaceUV.Num() ||
+        Cloth.SurfaceUV.Num()!=Harbour::MatchKit::PanelCount) return false;
+    // Check GPU upload inputs again after the first pose. The dynamic
+    // folds must make the trip with and without temporal smoothing.
+    for (int32 I=0;I<Harbour::MatchKit::ShirtCount;I+=83)
+    {
+        const auto& V=Section->ProcVertexBuffer[I];
+        if (V.UV3.X<=0. || !V.UV3.Equals(Cloth.SurfaceUV[I],.00001) ||
+            V.Color.A!=Cloth.Colors[I].A) return false;
+    }
+    return true;
+}
+
 bool MatchesGroom(UProceduralMeshComponent* Head,const FHarbourExpression& Face)
 {
     if (Face.HairSection==INDEX_NONE) return false;
@@ -164,10 +184,17 @@ void AHarbourGameMode::RunFinalistTest()
         }
         const auto& Athlete=View->Bodies[Who];
         if (Athlete.Detail==Harbour::KitDetail::CloseUp &&
-            (Athlete.ArmSites.IsEmpty() || Athlete.Geometry.ArmCoordinates.Num()!=Athlete.Geometry.Points.Num() ||
+            (Athlete.ArmSites.IsEmpty() || Athlete.Geometry.SurfaceUV.Num()!=Athlete.Geometry.Points.Num() ||
              Athlete.Geometry.Colors.Num()!=Athlete.Geometry.Points.Num()))
         {
             UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS missing fitted arm at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
+        if (Athlete.Detail==Harbour::KitDetail::CloseUp &&
+            !MatchesShirt(Bodies[Who],int32(View->Athlete.parts.size()),Athlete.Clothing))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS missing shirt folds at %d"),Stage);
             FinishDiagnostics(false,TEXT("FINALISTS"));
             return;
         }

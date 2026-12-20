@@ -415,6 +415,11 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
                 const FVector Radial(Local.X-Slip.X,Local.Y,0.);
                 Slip+=Radial*Harbour::NeckExtension::RadialFraction(Radial.Size(),Tension*V.ThroatTravel);
             }
+            if (Rig.Ready())
+            {
+                const FVector ToAxis(Local.X-Slip.X,Local.Y-Slip.Y,0.);
+                Slip+=ToAxis*Harbour::NeckExtension::Taper(ToAxis.X,ToAxis.Y,Local.Z,V.Neck,Focus.Brace);
+            }
             if (!Slip.IsZero()) P-=Relative.RotateVector(Slip);
             Normals[V.Index]=Turn.RotateVector(Normal);
         }

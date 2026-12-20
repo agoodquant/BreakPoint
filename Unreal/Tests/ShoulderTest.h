@@ -31,9 +31,86 @@ void CheckSkinAtlas()
     }
 }
 
+void CheckNeckContour()
+{
+    for (double x:{-5.,-1.25,1.25,4.7})
+    {
+        const double y=std::sqrt(36.-x*x);
+        const double rim=-std::clamp(x*.556,-.36,3.4);
+        double previous=0;
+        for (int i=-30;i<240;++i)
+        {
+            const double h=rim+.05*i;
+            const auto rest=NeckExtension::Taper(x,y,h,.72,0.);
+            const auto firm=NeckExtension::Taper(x,y,h,.72,1.);
+            Check(rest>=firm && rest<.094 && std::abs(rest-previous)<.002,
+                  "continuous throat profile during a brace");
+            if (i<=6 || i>=190)
+                Check(rest<1.e-7,"contour fixed on the collar and upper jaw");
+            Check(NeckExtension::Taper(x,-y,h,.72,0.)==rest &&
+                  NeckExtension::Taper(x,y,h,0.,1.)==0.,"both flanks stop at the head joint");
+            previous=rest;
+        }
+    }
+}
+
+void CheckSleeveFolds(const Rig& rig)
+{
+    MatchKit shirt;
+    TrackingKit far;
+    for (int id:{0,7})
+    for (int action:{0,1,2})
+    {
+        auto player=Player::Select(id);
+        player.Motion=action;
+        player.Cloth.Warm=true;
+        player.Cloth.Clock=5.27f;
+        const auto poseAt=[&](int frame)
+        {
+            Pose pose;
+            const float t=frame*Session::Step;
+            player.MotionTime=t/(t<0 ? (action ? .56f : ServePath::Duration(player.Delivery)) : player.FollowTime());
+            player.SwingTime=t;
+            pose.Sample(rig,player);
+            return pose;
+        };
+        const auto dress=[&](int frame,float time)
+        {
+            auto pose=poseAt(frame);
+            shirt.Fit(pose,false,time,player.Effort,id,player.Cloth,.26f,MuscleLoad::From(pose,player));
+            Check(int(shirt.Tension.size())==MatchKit::ShirtCount,"close textile field covers both sleeves");
+        };
+        dress(-22,0);
+        const auto start=shirt.Tension;
+        float change=0;
+        for (int tick=-18;tick<=32;tick+=2)
+        {
+            dress(tick,.96f);
+            for (int i=0;i<MatchKit::ShirtCount;++i)
+            {
+                const auto v=shirt.Tension[i];
+                Check(v.Gather>0 && v.Gather<=1.f && std::abs(v.Fold)<1.1f,"stable sleeve fold coordinates");
+                if (i>=MatchKit::Sleeve(1,0,0))
+                    change=std::max(change,std::abs(start[i].Gather-v.Gather)+std::abs(start[i].Fold-v.Fold));
+            }
+        }
+        Check(change>.055f,"stroke moves the leading sleeve fold");
+        dress(-22,99.f);
+        for (int i=0;i<MatchKit::ShirtCount;++i)
+            Check(shirt.Tension[i].Gather==start[i].Gather && shirt.Tension[i].Fold==start[i].Fold,
+                  "revisiting a frame restores exactly the same cloth");
+        auto pose=poseAt(0);
+        far.Fit(pose,false,0,0,id);
+        shirt.Fit(pose,false,0,0,2);
+        Check(far.Tension.empty() && shirt.Tension.empty(),"no fit left on distance or roster change");
+    }
+}
+
 void CheckShoulderPerformance(const Rig& rig)
 {
     CheckSkinAtlas();
+    CheckNeckContour();
+    CheckSleeveFolds(rig);
     // Apply one sharp stop, replay half a tick, then let the cheek
     // settle. Masked displacement is physically small even at the stop.
     MuscleMotion tissue;

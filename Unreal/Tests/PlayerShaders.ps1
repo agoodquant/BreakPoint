@@ -24,8 +24,8 @@ $null=New-Item -ItemType Directory -Path $Cache -Force
 # Custom expressions receive UV pairs, RGB vectors, scalar masks and
 # occasionally a four-channel result from another expression.
 $Groups=@{
-    1='Aperture Edge Activity Dry Glance Gap Effort Roots Raised Blow PressHeat LiftHeat LeftTrail RightTrail'
-    2='Anatomy Coord EyeUV Visibility Exposure'
+    1='Aperture Edge Activity Dry Glance Gap Effort Roots Raised Blow PressHeat LiftHeat LeftTrail RightTrail Moisture'
+    2='Anatomy Coord EyeUV Visibility Exposure Strain'
     3='State Base Micro Detail Field Position Pigment NormalWS Observer Sclera IrisMap Rim Axis Ray Complexion Dye Weights Beads Press Lift Act Pull LeftDrop RightDrop'
     4='Motion'
 }
@@ -38,11 +38,13 @@ $Signatures=[ordered]@{
     ArmNormal='3 Detail Micro Coord Field Position'
     BodySurface='4 Base Coord Micro Activity Dry Glance Field'
     Complexion='4 Complexion Dye Weights Coord Roots Effort Visibility Micro Glance Beads Motion'
-    Cornea='3 EyeUV Pigment Aperture NormalWS Observer Sclera IrisMap Rim'
+    Cornea='4 EyeUV Pigment Aperture NormalWS Observer Sclera IrisMap Rim'
     Enamel='3 Pigment Gap Exposure'
     FaceNormal='3 Detail Micro Coord Act Raised Beads Motion'
     HairSheen='4 Coord Pigment NormalWS Observer Axis'
     IrisDepth='2 Coord Axis Ray'
+    KnitField='3 Coord Strain Moisture'
+    KnitNormal='3 Coord NormalWS Position Field'
     SkinMotion='4 Coord Press PressHeat Lift LiftHeat Act Raised Pull Blow'
     Sweat='3 Coord Effort LeftDrop LeftTrail RightDrop RightTrail'
     TourFolds='4 Coord Act Raised'

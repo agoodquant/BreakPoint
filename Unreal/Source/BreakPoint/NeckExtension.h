@@ -22,6 +22,20 @@ struct NeckExtension
         return 9.*neck*(1.-neck)*Ease(-3.5f,3.75f,float(front));
     }
 
+    // The collar holds the low ring open. Above it, the throat is
+    // narrowest below the angle of the jaw. Use the height above the
+    // sloping collar instead of head height, which changes on a toss.
+    static double Taper(double front,double side,double up,double neck,double brace)
+    {
+        const double h=up+std::clamp(.556*front,-.36,3.4);
+        if (h<=.3 || h>=9.47 || neck<=.02) return 0.;
+        const float rise=Ease(.30f,4.21f,float(h))*(1-Ease(4.22f,9.47f,float(h)));
+        const float nape=Ease(-.08f,3.8f,float(-front));
+        const float flank=Ease(1.77f,5.46f,float(std::abs(side)));
+        const float amount=(.03f+.009f*nape+.022f*flank)*rise*Ease(.02f,.54f,float(neck));
+        return amount*(1.-.31*std::clamp(brace,0.,1.));
+    }
+
     static double RadialFraction(double radius,double travel)
     {
         // Keep enough skin to fill the fitted collar. The largest

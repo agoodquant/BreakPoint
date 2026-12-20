@@ -57,8 +57,34 @@ class Material:
         ue.log('BP_EQUIPMENT '+self.name)
 
 
-def make_kit():
-    m=Material('M_ProKit',True)
+def shirt_relief(m,uv,vertex,cloth):
+    """Reconstruct woven detail from the same moving folds as the shirt mesh."""
+    shaders=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())) / 'Tools' / 'AthleteShaders'
+    strain=m.node(ue.MaterialExpressionTextureCoordinate,-1830,895,coordinate_index=3)
+    wet=m.node(ue.MaterialExpressionComponentMask,-1665,1110,r=True,g=False,b=False,a=False)
+    if not edit.connect_material_expressions(vertex,'A',wet,'Input'):
+        raise RuntimeError('Cannot read jersey moisture')
+    field=m.custom('Seams and tension in the cut cloth',dict(Coord=uv,Strain=strain,Moisture=wet),
+                   (shaders/'KnitField.hlsl').read_text(encoding='utf-8'),x=-1235,y=831)
+    m.mat.set_editor_property('tangent_space_normal',False)
+    vertex_normal=m.node(ue.MaterialExpressionVertexNormalWS,-1985,1510)
+    smooth=m.node(ue.MaterialExpressionVertexInterpolator,-1475,1502)
+    if not edit.connect_material_expressions(vertex_normal,'',smooth,''):
+        raise RuntimeError('Cannot interpolate the draped shirt normals')
+    position=m.node(ue.MaterialExpressionWorldPosition,-1235,1783)
+    normal=m.custom('Knit surface gradient in world space',
+                    dict(Coord=uv,NormalWS=smooth,Position=position,Field=field),
+                    (shaders/'KnitNormal.hlsl').read_text(encoding='utf-8'),x=-603,y=1137)
+    m.connect(normal,port.MP_NORMAL)
+    facing=m.node(ue.MaterialExpressionTwoSidedSign,-886,-849)
+    return m.custom('Occlusion under stitching and folded cuffs',
+                    dict(ColorIn=cloth,Field=field,Coord=uv,Facing=facing),
+                    'float inner=step(12.,Coord.x)*saturate(-Facing);'
+                    'return ColorIn*Field.y*(1.-.80*inner);',x=-275,y=-328)
+
+
+def make_kit(close=False):
+    m=Material('M_CourtKit' if close else 'M_ProKit',True)
     uv=m.node(ue.MaterialExpressionTextureCoordinate,-1564,-380)
     v=m.node(ue.MaterialExpressionVertexColor,-1564,-200)
     dye=m.swatch('Color',(1,1,1),-1564,90)
@@ -158,8 +184,10 @@ if(shorts)
 }
 return jersey;
 """)
+    if close:
+        cloth=shirt_relief(m,uv,v,cloth)
     m.connect(cloth,port.MP_BASE_COLOR)
-    m.finish(.787,.186)
+    m.finish(.713 if close else .787,.204 if close else .186)
 
 
 def make_ball():
@@ -273,9 +301,10 @@ write_deformation = run_path(str(Path(ue.Paths.convert_relative_path_to_full(
 
 
 make_kit()
+make_kit(close=True)
 make_ball()
 make_detail_ball()
 make_hardware()
-for material in ('/Game/Harbour/M_ProKit','/Game/Harbour/M_Carbon',
+for material in ('/Game/Harbour/M_ProKit','/Game/Harbour/M_CourtKit','/Game/Harbour/M_Carbon',
                  '/Game/Harbour/M_Knit','/Game/HarbourPlayers/M_Athlete'):
     write_deformation(material)

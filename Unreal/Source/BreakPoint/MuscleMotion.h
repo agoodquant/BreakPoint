@@ -10,6 +10,7 @@ namespace Harbour
 struct MuscleMotion
 {
     std::array<AttachedMass,8> Mass{};
+    AttachedMass Cheek{};
     bool Warm{};
 
     static constexpr int Slot(int bone) {return 2*((bone-4)/3)+(bone-4)%3;}
@@ -25,7 +26,18 @@ struct MuscleMotion
             Mass[Slot(leg)].Step(Mix(j[leg],j[leg+1],.66f),stride,64.f,0,.025f,!Warm);
             Mass[Slot(leg+1)].Step(Mix(j[leg+1],j[leg+2],.29f),stride,74.f,0,.021f,!Warm);
         }
+        // The skull changes direction before the superficial tissue
+        // over the masseter. Store its response on the same 120 Hz
+        // clock as the limb loads, including the root displacement.
+        Cheek.Step(j[3],stride,79.f+14.f*strain,0.f,.0063f,!Warm);
         Warm=true;
+    }
+
+    Vec CheekLag(float clench) const
+    {
+        // A freely moving mass is limited to 6.3 mm. Attached skin
+        // only takes a fraction of this and stiffens with the jaw.
+        return Warm ? Cheek.Offset*(.193f-.085f*clench) : Vec{};
     }
 
     Vec Offset(int bone,Vec axis,float load) const
@@ -43,6 +55,7 @@ struct MuscleMotion
         if (!a.Warm || !b.Warm) return a;
         MuscleMotion result;
         result.Warm=true;
+        result.Cheek=AttachedMass::Blend(a.Cheek,b.Cheek,u);
         for (size_t i=0;i<result.Mass.size();++i)
             result.Mass[i]=AttachedMass::Blend(a.Mass[i],b.Mass[i],u);
         return result;

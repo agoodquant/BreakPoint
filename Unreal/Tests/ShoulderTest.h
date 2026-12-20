@@ -34,6 +34,22 @@ void CheckSkinAtlas()
 void CheckShoulderPerformance(const Rig& rig)
 {
     CheckSkinAtlas();
+    // Apply one sharp stop, replay half a tick, then let the cheek
+    // settle. Masked displacement is physically small even at the stop.
+    MuscleMotion tissue;
+    Vec joints[18]{};
+    tissue.Advance(joints,{},0);
+    joints[3]={.08f,.016f,.007f};
+    tissue.Advance(joints,{},.44f);
+    const Vec soft=tissue.CheekLag(0);
+    Check(soft.x<0 && soft.Length()>.00012f && soft.Length()<.00122f &&
+          tissue.CheekLag(1).Length()<.64f*soft.Length(),"the cheek trails the skull and a clenched jaw resists");
+    const auto struck=tissue;
+    tissue.Advance(joints,{},.44f);
+    const auto between=MuscleMotion::Blend(struck,tissue,.5f);
+    Check((between.CheekLag(0)-Mix(soft,tissue.CheekLag(0),.5f)).Length()<1.e-7f,"sub-frame tissue sample");
+    for (int n=0;n<90;++n) tissue.Advance(joints,{},0);
+    Check(tissue.CheekLag(0).Length()<1.e-6f,"soft tissue settles at rest");
     int frames=0;
     float minLift=1.f,most=0.f;
     for (int id:{0,7})

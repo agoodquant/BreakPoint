@@ -133,9 +133,17 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         // Use the weight from the unwarped bind pose. Reclassifying skin
         // after it is stretched would grab the underside of a long chin.
         const double Neck=NeckWeights[Index];
+        // Elliptical cheek pad in centimetres. Stop at the orbital
+        // rim, the nose and the corners of the mouth. Store the
+        // derivative as well, so its highlight moves with the tissue.
+        const FVector Scale(.218,.468,.354);
+        const FVector Local=(P-FVector(7.16,Side*4.29,-3.616))*Scale;
+        const double Pad=Rig.Ready()?FMath::Max(0.,1.-Local.SizeSquared()):0.;
+        const double Soft=Pad*Pad;
+        const FVector Falloff=Local*Scale*(-4.*Pad);
         if (Neck>0 || !Blink.IsNearlyZero() || !Effort.IsNearlyZero() || Corner>0 || Nose>0 || Brow>0 ||
-            (Rig.Ready() && (Rig.Face.Moving[Index] || Follow>0)))
-            Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow,Follow});
+            (Rig.Ready() && (Rig.Face.Moving[Index] || Follow>0 || Soft>0)))
+            Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow,Follow,Soft,Falloff});
     }
     Collar.Bind(Head,SkinSection,NeckWeights,true);
 }
@@ -215,7 +223,7 @@ void FHarbourExpression::EyesAt(UProceduralMeshComponent* Head,float Blink,bool 
         const float Yaw=FMath::Clamp(Focus.EyesX-FMath::Atan(Eye.Offset*Focus.Vergence),-.367f,.367f);
         const FQuat EyeRotation=FRotator(FMath::RadiansToDegrees(Eye.RestPitch-Focus.EyesY),
                                          FMath::RadiansToDegrees(Yaw),0).Quaternion();
-        const float Closure=FMath::SmoothStep(.48f,.95f,Blink);
+        const float Closure=FMath::SmoothStep(.39f,.924f,Blink);
         const auto& Lid=Lids.Eyes[int32(Eye.Offset>0)];
         const bool Bound=Lid.Upper.Indices.Num()>=8 && Lid.Lower.Indices.Num()>=8;
         const auto Pack=[](double X){return uint8(FMath::Clamp(FMath::RoundToInt(128.+77.*X),0,255));};
@@ -224,7 +232,7 @@ void FHarbourExpression::EyesAt(UProceduralMeshComponent* Head,float Blink,bool 
             const FVector Iris=EyeRotation.UnrotateVector(Eye.Direction[I]);
             Eye.Coordinates[I]=FVector2D(.5+.5*Iris.Y,.5-.5*Iris.Z);
             auto& P=Eye.Points[I];
-            P.X=Eye.RestDepths[I]-.12*Closure;
+            P.X=Eye.RestDepths[I]-.184*Closure;
             if (Bound && Eye.Direction[I].X>-.13)
             {
                 const double Y=FMath::Abs(P.Y);
@@ -288,10 +296,11 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     const FQuat Torso=FRotationMatrix::MakeFromXZ(CourtSpace(Chest.front),CourtSpace(Chest.up)).ToQuat();
     const FQuat Relative=Facing.Inverse()*Torso;
     const FVector Base=Facing.UnrotateVector(CourtSpace(NeckAnchor)-Center);
+    const FVector Lag=Facing.UnrotateVector(CourtSpace(Focus.CheekLag));
+    const double Shut=Blink+(Close?Focus.Squint:0.)*(1.-Blink);
     for (const auto& V:Controls)
     {
         if (!FaceUpdate && V.Neck<=0) continue;
-        const double Shut=Blink+(Close?Focus.Squint:0.)*(1.-Blink);
         FVector P=V.Rest+V.Blink*Shut;
         FVector Normal=V.Normal;
         if (Rig.Ready())
@@ -300,7 +309,15 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             {
                 const double Weight=1.-.42*V.Neck;
                 P+=FVector(Rig.Face.Shift[V.Index])*Weight;
-                Normal=(Normal+FVector(Rig.Face.Slope[V.Index])*Weight).GetSafeNormal();
+                Normal+=FVector(Rig.Face.Slope[V.Index])*Weight;
+                if (V.Soft>0.)
+                {
+                    P+=Lag*V.Soft;
+                    // Inverse-transpose of I + Lag * gradient^T.
+                    Normal-=V.Falloff*(FVector::DotProduct(Normal,Lag)/
+                                      (1.+FVector::DotProduct(V.Falloff,Lag)));
+                }
+                Normal=Normal.GetSafeNormal();
                 // A looking-up eye carries both lids. Keep the lower one
                 // on the limbus instead of exposing a strip of white.
                 P.Z+=V.Follow*Focus.LidFollow*(1.-Shut);

@@ -12,6 +12,7 @@ struct PlayerFocus
     float Roll{},Brow{},Composure{},Brace{};
     bool Initialized=false;
     StrokeExpression Actions{};
+    Vec CheekLag{};
 
     Frame Orientation() const
     {
@@ -61,6 +62,7 @@ struct PlayerFocus
     {
         PlayerFocus view=a;
         view.Actions.Blend(b.Actions,t);
+        view.CheekLag=Mix(a.CheekLag,b.CheekLag,t);
         for (auto channel : {&PlayerFocus::Yaw,&PlayerFocus::Pitch,&PlayerFocus::EyesX,&PlayerFocus::EyesY,
              &PlayerFocus::Blink,&PlayerFocus::Exertion,&PlayerFocus::Perspiration,&PlayerFocus::Vergence,
              &PlayerFocus::Squint,&PlayerFocus::LidFollow,&PlayerFocus::Breath,&PlayerFocus::Reaction,
@@ -171,6 +173,17 @@ struct PlayerFocus
         EyesY=move(EyesY,std::clamp(dy+Roll*dx,-.31f,.31f),33.f);
         const float tracking=fitted && !portrait && visible ? std::max(drive,.9f*player.ReturnLoad) : drive;
         Blink=BlinkAt(clock)*(1-std::clamp(tracking,0.f,1.f));
+        if (fitted && !portrait)
+        {
+            // Suppress a reflex as the ball arrives. A long point
+            // releases that tension at the nod or the downward glance.
+            const float protect=load*(1-after.Rest);
+            Blink*=1-protect;
+            const float rest=after.Time-(player.Reaction<0 ? 1.204f : 1.626f);
+            const float release=Ease(0,.064f,rest)*(1-Ease(.082f,.192f,rest));
+            const float pause=Ease(.59f,.802f,std::abs(player.Reaction))*after.Rest;
+            Blink=std::max(Blink,pause*release);
+        }
         const bool watching=!portrait && visible && delta.z>-.1f;
         // Record inverse viewing distance in metres. Each eye uses its
         // own measured offset from the midline when aiming at the ball.
@@ -201,6 +214,7 @@ struct PlayerFocus
             Perspiration=std::clamp(.188f+player.Fatigue*1.32f+.42f*effort,.188f,1.f);
         pose.bone[3]=Orientation();
         Actions.Sample(player,pose,after,phase,portrait,Composure);
+        CheekLag=fitted && !portrait ? player.Tissue.CheekLag(Actions[FaceAction::Clench]) : Vec{};
         Initialized=true;
     }
 };

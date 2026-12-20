@@ -4,6 +4,7 @@
 #include "ShirtDrape.h"
 #include "ShoulderDrape.h"
 #include "SleeveFit.h"
+#include "SleeveSeam.h"
 #include <array>
 #include <vector>
 
@@ -37,6 +38,7 @@ template<KitDetail Detail> struct PlayerKit
     Vec Collar;
     std::vector<Vertex> Vertices;
     std::vector<int> Triangles;
+    SleeveSeam Seams;
 
     // The tracking view resolves the folds across the shoulder blades,
     // but a close-up shirt would have more vertices than visible pixels.
@@ -99,6 +101,7 @@ template<KitDetail Detail> struct PlayerKit
         for (int i=0;i<LegLoop;++i)
             Quad(ShortLeg(side,j,i),ShortLeg(side,j,i+1),
                  ShortLeg(side,j+1,i),ShortLeg(side,j+1,i+1),side>0);
+        Seams.Bind(*this);
     }
 
     // The inner edges of the two panels share one continuous inseam. The
@@ -374,6 +377,7 @@ template<KitDetail Detail> struct PlayerKit
                 }
             }
         }
+        if constexpr (Close || Track) Seams.Relax(Vertices,Close?4:2);
         FitShorts(pose,colors,motion,id);
         // Rebuild shared normals after deforming the garment. This avoids a
         // lighting seam down the sleeve when the shoulder rolls forwards.

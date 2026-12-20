@@ -702,7 +702,15 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const bool Track=Baseline && Tennis.Camera==Harbour::BaselineLens::Tracking;
     const int32 Quality=Tennis.Options[Harbour::Preferences::Quality];
     if (bClaySun!=(!bNight && Tennis.Game.Surface==1)) LightArena();
-    if (bClaySun) LightClay(M.Afternoon);
+    if (bClaySun)
+    {
+        LightClay(M.Afternoon);
+        // Balanced has three shadow cascades. Concentrate the first
+        // around the athlete on the long lens, then give the baseline
+        // camera its full view of the roof shadow again on the cut.
+        const bool Portrait=CloseUp || TightReaction || IntroShot>0 || FeaturedPlayer!=INDEX_NONE;
+        Sun->SetCascadeDistributionExponent(Quality==1 && Portrait ? 2.94f : 1.36f);
+    }
     // Contact-hardening shadows preserve a crisp shoe and soften the
     // roof edge. Keep the low-cost filter in Performance and outside
     // this afternoon session. Do not change the editor's preview worlds.

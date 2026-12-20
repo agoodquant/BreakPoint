@@ -1,5 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "ProceduralMeshComponent.h"
+#include "SurfaceDirection.h"
 #include "CourtDetail.h"
 #include "RacketFlex.h"
 #include "MatchKit.h"
@@ -17,6 +19,7 @@ class UInstancedStaticMeshComponent;
 struct FClubGeometry
 {
     TArray<FVector> Points,Normals;
+    TArray<FProcMeshTangent> Tangents;
     TArray<FVector2D> UV,PriorXY,PriorZ;
     void UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part);
     TArray<int32> Faces;
@@ -32,6 +35,7 @@ struct FHarbourView
     {
         Harbour::BodyMesh Skin,TrackSkin,SmallSkin;
         Harbour::MuscleLoad Tension;
+        std::vector<Harbour::SurfaceDirection> Directions;
         Harbour::SleeveFit Sleeves;
         FClubGeometry Geometry,Accessories,Clothing;
         Harbour::CourtWear Wear,TrackWear,SmallWear;

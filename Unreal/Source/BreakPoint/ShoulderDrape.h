@@ -10,6 +10,7 @@ namespace Harbour
 struct ShoulderDrape
 {
     float Chest{},Blade{},Reach{},Raise{},Force{};
+    float Leading{},Braking{};
 
     static ShoulderDrape Fit(const Pose& pose,const MuscleLoad& load,int side)
     {
@@ -28,7 +29,7 @@ struct ShoulderDrape
         // the rear panel even while the hand is still out in front.
         const float chest=force*(.45f*forwardArm+.18f*across+.37f*forwardBlade);
         const float back=force*(.21f*(1-forwardArm)+.58f*(1-forwardBlade)+.21f*high);
-        return {chest,back,stretch*(.44f+.56f*forwardBlade),high*force,force};
+        return {chest,back,stretch*(.44f+.56f*forwardBlade),high*force,force,load.Pull[side],load.Check[side]};
     }
 
     struct Fold
@@ -65,9 +66,26 @@ struct ShoulderDrape
         const float ridge=draw*(.0058f*Peak(seam/.041f)-.0033f*Peak((seam+.036f)/.034f));
         const float slack=.0043f*load*Peak((seam-.075f)/.031f)*d;
         const float wave=rib*mask*(ridge+slack-valley);
-        const float push=rib*mask*relief;
+        // Progressively load the fold from the sternum toward the
+        // insertion on the upper arm. On deceleration the opposite
+        // blade carries the strain diagonally back towards the spine.
+        const float alongArm=front ? Leading : Braking;
+        const float diagonal=front ? h-.37f-.092f*d : h-.29f-.171f*d;
+        const float ridgeLine=Peak(diagonal/.081f)-.44f*Peak((diagonal+.064f)/.048f);
+        const float push=rib*mask*(relief+.0062f*alongArm*ridgeLine);
         const float lift=rib*mask*(.0086f*Raise+.0064f*load*body);
         return {{x*(wave+.46f*push),lift,z*(wave+push)},1+wave*11.f};
+    }
+
+    float Yoke(float x,float z) const
+    {
+        const float side=std::abs(x);
+        const float front=std::max(0.f,z);
+        // The clavicle lifts under load and relaxes independently
+        // from the trapezius as the arm crosses the body.
+        const float trap=.0076f*(Braking+.38f*Leading)*side*(1-front);
+        const float clavicle=Leading*front*(.0058f*Peak((side-.62f)/.33f)-.0026f*Peak((side-.34f)/.22f));
+        return trap+clavicle;
     }
 
     // The leading and trailing halves of the deltoid tighten in turn.
@@ -79,7 +97,11 @@ struct ShoulderDrape
         const float rise=Raise*(.5f+.5f*cosine);
         const float body=Peak((t-.46f+.081f*rise)/.54f);
         const float groove=Peak((t-.714f-.063f*cosine)/.114f);
-        return (.008f*pull+.0054f*rise)*body-.0028f*groove*Force;
+        const float shorten=Leading*lead+Braking*(1-lead);
+        const float cap=Peak((t-.372f-.166f*lead)/.423f);
+        const float hollow=Peak((t-.66f-.122f*lead)/.207f);
+        return (.008f*pull+.0054f*rise)*body-.0028f*groove*Force+
+               shorten*(.0047f*cap-.0029f*hollow)*Ease(0.f,.13f,t)*(1-Ease(.784f,1.f,t));
     }
 };
 }

@@ -63,7 +63,7 @@ bool ReadContent(const TCHAR* Name,TArray<uint8>& Bytes)
 
 void FClubGeometry::Build(UProceduralMeshComponent* Mesh,int32 Part,UMaterialInterface* Paint,FLinearColor Tint)
 {
-    Mesh->CreateMeshSection(Part,Points,Faces,Normals,UV,Colors,TArray<FProcMeshTangent>(),false);
+    Mesh->CreateMeshSection(Part,Points,Faces,Normals,UV,Colors,Tangents,false);
     Dye(Mesh,Part,Paint,Tint);
 }
 
@@ -85,9 +85,9 @@ void FClubGeometry::UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part)
             PriorXY[I]=FVector2D(Shift.X,Shift.Y);
             PriorZ[I]=FVector2D(Shift.Z,0.);
         }
-        Mesh->UpdateMeshSection(Part,Points,Normals,UV,PriorXY,PriorZ,TArray<FVector2D>(),Colors,TArray<FProcMeshTangent>());
+        Mesh->UpdateMeshSection(Part,Points,Normals,UV,PriorXY,PriorZ,TArray<FVector2D>(),Colors,Tangents);
     }
-    else Mesh->UpdateMeshSection(Part,Points,Normals,UV,Colors,TArray<FProcMeshTangent>());
+    else Mesh->UpdateMeshSection(Part,Points,Normals,UV,Colors,Tangents);
 }
 
 bool FHarbourView::Load(UProceduralMeshComponent* Club,UMaterialInterface* Paint,UMaterialInterface* CourtPaint)
@@ -310,6 +310,24 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         Buffer.Points[I]=Court(Pos)*100;
         Buffer.Normals[I]=Court(N).GetSafeNormal();
     });
+    if (ClosePlayer==int32(Away) || Paired)
+    {
+        const auto Read=[&](int I,bool Normal=false)
+        {
+            const auto& V=Normal ? Buffer.Normals[I] : Buffer.Points[I];
+            return Harbour::Vec{float(V.Y),float(V.Z),float(V.X)};
+        };
+        auto& Directions=Binding.Directions;
+        if (Initial || Directions.size()!=Source.Vertices.size())
+            Harbour::SurfaceDirection::Bind(Directions,Source,Read);
+        Buffer.Tangents.SetNum(Buffer.Points.Num());
+        for (int32 I=0;I<Buffer.Points.Num();++I)
+        {
+            const auto& Basis=Directions[I];
+            Buffer.Tangents[I]=FProcMeshTangent(Court(Basis.Tangent(I,Read(I,true),Read)),Basis.Flip);
+        }
+    }
+    else if (!Buffer.Tangents.IsEmpty()) Buffer.Tangents.Reset();
     Binding.Sleeves.Measure(Body,Binding.Tension,Source,[&](int I)
     {
         const auto& V=Buffer.Points[I];
@@ -322,6 +340,8 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         Buffer.Build(Model,Index,Skin,Tone);
     }
     else Buffer.UpdatePlayer(Model,Index);
+    if (auto* Instance=Cast<UMaterialInstanceDynamic>(Model->GetMaterial(Index)))
+        Instance->SetScalarParameterValue(TEXT("Exertion"),Binding.Tension.Heat);
     return true;
 }
 

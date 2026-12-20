@@ -46,7 +46,13 @@ struct PlayerFocus
         // Settle between the shoulders on a low strike. Keep the
         // service reach and the independent gaze on the toss.
         const Vec forward=Vec{head.front.x,0,head.front.z}.Unit();
-        pose.joint[3]=base+neck+pivot+(forward*.011f-Vec{0,.0155f,0})*(brace*(1-up));
+        // Leave space under the jaw and bring the skull into the
+        // shoulder girdle. Keep the service tilt, where the nape is
+        // already compressed. The collar stays on the torso.
+        const float seat=Ease(.049f,.084f,neck.y)*(1-up);
+        const float lower=std::min(.0198f*seat,std::max(0.f,neck.y-.0501f));
+        neck=neck+forward*(.0097f*seat)-Vec{0,lower,0};
+        pose.joint[3]=base+neck+pivot+(forward*.011f-Vec{0,.011f,0})*(brace*(1-up));
     }
 
     // Use the original time on the stroke timeline even after a seek,

@@ -121,6 +121,9 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
             *(1-FMath::SmoothStep(.22,1.34,FMath::Abs(P.Z+3.47)));
         const double Side=FMath::Sign(P.Y);
         const double Upper=LidMask*FMath::SmoothStep(-.47,.81,P.Z);
+        const double Lower=FMath::SmoothStep(8.1,9.2,P.X)*
+            (1-FMath::SmoothStep(.93,1.55,EyeX))*(1-FMath::SmoothStep(.15,.75,FMath::Abs(P.Z+.16)));
+        const double Follow=.91*Upper+.404*Lower;
         const FVector Effort(-.061*Jaw+.032*Cheek,Side*.033*Nose,-.131*Jaw+.052*Cheek);
         const FVector Breath(-.031*Jaw,Side*.042*Nose,-.073*Jaw-.025*Corner);
         const FVector Smile(-.061*Corner+.057*Cheek,Side*(.097*Corner+.014*Cheek),
@@ -131,8 +134,8 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         // after it is stretched would grab the underside of a long chin.
         const double Neck=NeckWeights[Index];
         if (Neck>0 || !Blink.IsNearlyZero() || !Effort.IsNearlyZero() || Corner>0 || Nose>0 || Brow>0 ||
-            (Rig.Ready() && Rig.Face.Moving[Index]))
-            Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow});
+            (Rig.Ready() && (Rig.Face.Moving[Index] || Follow>0)))
+            Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,Upper,Brow,Follow});
     }
     Collar.Bind(Head,SkinSection,NeckWeights,true);
 }
@@ -206,10 +209,10 @@ void FHarbourExpression::EyesAt(UProceduralMeshComponent* Head,float Blink,bool 
     {
         if (auto* Cornea=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(Eye.Section)))
         {
-            const float Radius=(Evening?.086f:.069f)-.0036f*Focus.Vergence;
+            const float Radius=(Evening?.092f:.077f)-.0039f*Focus.Vergence+.0038f*Focus.Exertion;
             Cornea->SetScalarParameterValue(TEXT("PupilRadius"),Radius);
         }
-        const float Yaw=Focus.EyesX-FMath::Atan(Eye.Offset*Focus.Vergence);
+        const float Yaw=FMath::Clamp(Focus.EyesX-FMath::Atan(Eye.Offset*Focus.Vergence),-.367f,.367f);
         const FQuat EyeRotation=FRotator(FMath::RadiansToDegrees(Eye.RestPitch-Focus.EyesY),
                                          FMath::RadiansToDegrees(Yaw),0).Quaternion();
         const float Closure=FMath::SmoothStep(.48f,.95f,Blink);
@@ -300,10 +303,7 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
                 Normal=(Normal+FVector(Rig.Face.Slope[V.Index])*Weight).GetSafeNormal();
                 // A looking-up eye carries both lids. Keep the lower one
                 // on the limbus instead of exposing a strip of white.
-                const double Lower=FMath::SmoothStep(8.1,9.2,V.Rest.X)*
-                    (1-FMath::SmoothStep(.93,1.55,FMath::Abs(FMath::Abs(V.Rest.Y)-3.14)))*
-                    (1-FMath::SmoothStep(.15,.75,FMath::Abs(V.Rest.Z+.16)));
-                P.Z+=(.89*V.Lid+.438*Lower)*Focus.LidFollow*(1.-Shut);
+                P.Z+=V.Follow*Focus.LidFollow*(1.-Shut);
             }
             Normals[V.Index]=Normal;
         }

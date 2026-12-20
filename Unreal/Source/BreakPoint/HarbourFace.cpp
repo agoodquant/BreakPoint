@@ -26,8 +26,8 @@ void ShapeThroat(FVector& P,FVector& Normal,double Jaw)
     const double Angle=FMath::Atan2(FMath::Abs(Ray.Y),Ray.X);
     const double Path=1.76-.107*(Depth-5.5);
     const double U=(Angle-Path)/.191,V=(Angle-Path-.29)/.218;
-    const double Tendon=.243*FMath::Exp(-U*U);
-    const double Groove=-.113*FMath::Exp(-V*V);
+    const double Tendon=.296*FMath::Exp(-U*U);
+    const double Groove=-.124*FMath::Exp(-V*V);
     const double Slope=-2.*(Tendon*U/.191+Groove*V/.218);
     const double Throat=FMath::Exp(-FMath::Square(Angle/.29)-FMath::Square((Depth-12.4)/1.64));
     P+=Out*(Gain*(Tendon+Groove+.218*Throat));
@@ -233,7 +233,7 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
                 const FVector Radial=FVector(P.X+1.51,P.Y,0).GetSafeNormal();
                 const double Lower=FMath::SmoothStep(11.68,16.51,-P.Z);
                 P.X=FMath::Lerp(P.X,-3.86+Radial.X*(5.49+.64*Lower),T);
-                P.Y=FMath::Lerp(P.Y,Radial.Y*(5.58+.65*Lower),T);
+                P.Y=FMath::Lerp(P.Y,Radial.Y*(5.62+.74*Lower),T);
                 P.Z-=T*3.04;
                 N=FMath::Lerp(N,Radial,T*.89).GetSafeNormal();
                 ShapeThroat(P,N,Jaw);

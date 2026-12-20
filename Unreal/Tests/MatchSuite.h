@@ -29,6 +29,7 @@
 #include "../Source/BreakPoint/MatchPilot.h"
 #include "../Source/BreakPoint/CourtsideLens.h"
 #include "../Source/BreakPoint/CloseUpLens.h"
+#include "../Source/BreakPoint/SurfaceDirection.h"
 #include "../Source/BreakPoint/ReactionLens.h"
 #include "../Source/BreakPoint/BaselineLens.h"
 #include "../Source/BreakPoint/NetGame.h"
@@ -272,7 +273,7 @@ void CheckBody(const Rig& rig)
     for (int i:kit.Indices) Check(i>=0 && i<int(kit.Vertices.size()),"trainer mesh indices");
     for (const auto& v:kit.Vertices)
         Check(v.Normal.Dot(v.Normal)>.92f && v.Point.Length()<.29f,"trainer size and normals");
-    for (const char* file : {"Saved/Players/Home.skin","Saved/Players/Visitor.skin"})
+    for (const char* file : {"Saved/Players/Home.skin","Saved/Players/Visitor.skin","Saved/Players/Tour07.skin"})
     {
         std::ifstream stream(LocalFile(file),std::ios::binary);
         if (!stream) continue; // Authoring data stays local.
@@ -403,6 +404,7 @@ void CheckToss(const Rig& rig)
 #include "SolanaFinalTest.h"
 #include "ExpressionTest.h"
 #include "CloseUpTest.h"
+#include "ShoulderTest.h"
 #include "ReactionLensTest.h"
 #include "TrackingTest.h"
 
@@ -690,6 +692,7 @@ void CheckMotion()
     CheckSolanaFinal(rig);
     CheckExpressions(rig);
     CheckPlayerLens(rig);
+    CheckShoulderPerformance(rig);
     CheckReactionLens();
     TrackingAudit{}.Run(rig);
     CheckCourtsideLens();

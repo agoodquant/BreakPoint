@@ -4,7 +4,7 @@
 
 namespace Harbour
 {
-// Precompute two small, signed shape changes in the local basis of the
+// Precompute signed changes in the local basis of the
 // fitted limb. Only vertices between the cuffs and joints have a binding.
 // The shoulder, elbow, patella, wristband, socks and hand grips stay put.
 struct MuscleShape
@@ -34,7 +34,7 @@ struct MuscleShape
             Slope=Slope+normal*gradient.Dot(normal)-gradient;
         }
     };
-    Target Flex,Extend;
+    Target Flex,Extend,Shorten,Tendons;
     float Yield{},Gradient{};
 
     // Fitted vertices can carry two bones around a knee or elbow. Taper
@@ -78,6 +78,12 @@ struct MuscleShape
             add(Flex,.92f,.32f,.764f,.156f,3.5f,.325f,.049f);
             add(Extend,.19f,-1,.626f,.283f,10.9f,.325f,.052f);
             add(Extend,-.75f,-.59f,.741f,.151f,3.8f,.325f,.047f);
+            // Shift the peak up the arm as the biceps shortens. A
+            // matched negative lobe takes volume out of the distal half.
+            add(Shorten,-.19f,1,.534f,.153f,2.63f,.325f,.053f);
+            add(Shorten,-.19f,1,.743f,.153f,-2.63f,.325f,.048f);
+            add(Shorten,.18f,-1,.562f,.161f,-2.31f,.325f,.053f);
+            add(Shorten,.18f,-1,.746f,.161f,2.31f,.325f,.048f);
             break;
         case 11: case 14:
             belly(.452f,.389f,.278f);
@@ -85,6 +91,11 @@ struct MuscleShape
             add(Flex,.96f-u,1,.334f,.318f,7.9f,.278f,.042f);
             add(Extend,-1,.58f-u,.274f,.274f,8.7f,.278f,.043f);
             add(Extend,-.71f+u,-1,.449f,.352f,4.9f,.278f,.039f);
+            // The radial side crosses the wrist obliquely. These low
+            // ridges vanish at the wristband, leaving the hand solve free.
+            add(Tendons,.88f-u*.64f,1,.62f,.233f,2.3f,.278f,.034f);
+            add(Tendons,-.78f+u*.37f,-1,.61f,.222f,1.91f,.278f,.035f);
+            add(Tendons,-1,.26f,.656f,.19f,-1.69f,.278f,.033f);
             break;
         case 4: case 7:
             belly(.692f,.228f,.44f);
@@ -102,7 +113,8 @@ struct MuscleShape
         }
         Vertex=index;
         Bone=bone;
-        return Yield>0 || Flex.Offset.Dot(Flex.Offset)+Extend.Offset.Dot(Extend.Offset)>1.e-15f;
+        return Yield>0 || Flex.Offset.Dot(Flex.Offset)+Extend.Offset.Dot(Extend.Offset)+
+            Shorten.Offset.Dot(Shorten.Offset)+Tendons.Offset.Dot(Tendons.Offset)>1.e-15f;
     }
 
     void Apply(const BodyPose& body,const MuscleLoad& load,Vec& point,Vec& normal) const
@@ -111,6 +123,11 @@ struct MuscleShape
         const auto& axis=body.Parts[Bone].Normal;
         point=point+axis.Apply(Flex.Offset*pulse.Flex+Extend.Offset*pulse.Extend);
         normal=normal+axis.Apply(Flex.Slope*pulse.Flex+Extend.Slope*pulse.Extend);
+        if (pulse.Shorten!=0 || pulse.Grip!=0)
+        {
+            point=point+axis.Apply(Shorten.Offset*pulse.Shorten+Tendons.Offset*pulse.Grip);
+            normal=normal+axis.Apply(Shorten.Slope*pulse.Shorten+Tendons.Slope*pulse.Grip);
+        }
         if (Yield<=0) return;
         Vec travel=pulse.Travel;
         if (pulse.Roll!=0)

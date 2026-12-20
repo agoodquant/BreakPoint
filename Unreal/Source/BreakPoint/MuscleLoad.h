@@ -1,5 +1,5 @@
 #pragma once
-#include "GripPose.h"
+#include "StrokeBreath.h"
 
 namespace Harbour
 {
@@ -13,9 +13,12 @@ struct MuscleLoad
         float Flex{},Extend{};
         Vec Travel{};
         float Roll{};
+        float Shorten{},Grip{};
     };
     Pair Limb[16]{};
     float Shoulder[2]{},Reach[2]{};
+    float Pull[2]{},Check[2]{};
+    float Expansion{},Brace{},Flow{},Heat{};
 
     static MuscleLoad From(const Pose& pose,const Player& p)
     {
@@ -23,6 +26,15 @@ struct MuscleLoad
         const auto& j=pose.joint;
         const StrokeTension pulse(p);
         const float t=pulse.Time,effort=pulse.Effort;
+        const bool fitted=StrokeBreath::Fitted(p.Identity);
+        if (fitted)
+        {
+            const StrokeBreath air(p,pulse);
+            load.Expansion=air.Expansion();
+            load.Brace=air.Brace;
+            load.Flow=std::clamp(air.Gather+air.Release+air.Recover,0.f,1.f);
+            load.Heat=std::clamp(.188f+p.Fatigue*1.32f+.42f*p.Effort,.188f,1.f);
+        }
         const float set=effort*Ease(-.45f,-.201f,t)*(1-Ease(-.147f,.036f,t));
         const float push=effort*Ease(-.213f,-.09f,t)*(1-Ease(-.056f,.132f,t));
         const float drive=effort*Ease(-.168f,-.037f,t)*(1-Ease(.018f,.159f,t));
@@ -55,6 +67,29 @@ struct MuscleLoad
                 std::min(1.f,.13f*reach+.29f*share*set+.52f*tension+.32f*tight+.28f*stop)};
             load.Shoulder[side]=std::min(1.f,.17f*flex+.32f*share*set+.86f*tension+.45f*stop);
             load.Reach[side]=std::min(1.f,.88f*tension*reach+.55f*stop+.55f*guide);
+
+            if (fitted)
+            {
+                // Recruitment travels out from the trunk. The pec draws
+                // the arm in, the triceps drives the extension and the
+                // posterior shoulder catches the moving arm on the finish.
+                const float chop=effort*Ease(-.242f,-.112f,t)*(1-Ease(-.069f,.096f,t));
+                const float catchArm=effort*Ease(.014f,.099f,t)*(1-Ease(.179f,.361f,t));
+                const float pull=share*chop;
+                const float stopArm=share*catchArm;
+                load.Pull[side]=pull+.19f*guide;
+                load.Check[side]=stopArm+.25f*guide;
+                auto& upper=load.Limb[arm];
+                auto& lower=load.Limb[arm+1];
+                // Keep some co-contraction. Do not inflate both sides of
+                // a straight arm. The relaxed belly lengthens towards the
+                // elbow during extension, then rises as the arm folds.
+                upper.Shorten=std::clamp(upper.Flex*(.38f+.62f*flex)-.81f*reach*upper.Extend,-1.f,1.f);
+                upper.Flex*=1-.32f*reach*tension;
+                upper.Extend*=1-.21f*flex*stopArm;
+                lower.Grip=std::min(1.f,tight+.194f*stopArm+.13f*pull);
+                load.Shoulder[side]=std::min(1.f,load.Shoulder[side]+.291f*pull+.234f*stopArm);
+            }
 
             // A bent knee in the air is not a loaded leg. Follow the
             // supporting shoe and transfer the push from thigh to calf

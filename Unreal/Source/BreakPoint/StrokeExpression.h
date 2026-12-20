@@ -1,38 +1,17 @@
 #pragma once
 #include "FacialPerformance.h"
-#include "GripPose.h"
+#include "StrokeBreath.h"
 #include <array>
 
 namespace Harbour
 {
-// Inhalation during the unit turn, a short brace and then a release of air.
-// The rib cage, throat and face sample the same intervals on the shot tape.
-// A swing can run in reverse in the viewer, so none of this is a timer.
-struct StrokeBreath
-{
-    float Gather{},Brace{},Release{},Recover{};
-    explicit StrokeBreath(const Player& p)
-    {
-        const StrokeTension stroke(p);
-        const float t=stroke.Time;
-        const float force=stroke.Effort;
-        const bool quick=p.Volley && !p.Overhead;
-        const float start=p.Motion==0 ? -.81f : quick ? -.24f : -.439f;
-        Gather=force*Ease(start,start*.38f,t)*(1-Ease(-.105f,.051f,t));
-        Brace=force*Ease(-.273f,-.091f,t)*(1-Ease(-.061f,.049f,t));
-        Release=force*Ease(-.078f,.045f,t)*(1-Ease(quick?.082f:.128f,quick?.247f:.326f,t));
-        Recover=force*Ease(.106f,.218f,t)*(1-Ease(.237f,quick?.346f:.481f,t));
-    }
-    float Expansion() const {return .64f*Gather+.21f*Brace-.78f*Release-.25f*Recover;}
-};
-
 struct StrokeExpression
 {
     std::array<float,int(FaceAction::Count)> Weights{};
     float& operator[](FaceAction key) {return Weights[int(key)];}
     float operator[](FaceAction key) const {return Weights[int(key)];}
 
-    static bool Fitted(int id) {return id==0 || id==7;}
+    static bool Fitted(int id) {return StrokeBreath::Fitted(id);}
     void Blend(const StrokeExpression& next,float t)
     {
         for (int i=0;i<int(FaceAction::Count);++i) Weights[i]+=(next.Weights[i]-Weights[i])*t;
@@ -85,28 +64,37 @@ struct StrokeExpression
         const float read=clamp(p.ReturnLoad+.34f*p.Alert)*(1-prepare);
         const float cheer=clamp(after.Win*.49f+after.Fist*.58f);
         const float loss=after.Loss;
-        const float call=cheer*Ease(.62f,.843f,after.Time)*(1-Ease(1.03f,1.355f,after.Time));
+        const float call=cheer*Ease(.55f,.82f,after.Time)*(1-Ease(1.096f,1.424f,after.Time));
+        const float pride=cheer*Ease(.75f,1.23f,after.Time)*(1-Ease(1.61f,2.03f,after.Time));
         const float rue=loss*Ease(.56f,.81f,after.Time)*(1-Ease(1.03f,1.39f,after.Time));
         const float gasp=effort*(.37f+.37f*(1-inhale))+.369f*after.Exhale;
         const float breathe=clamp((vale?.028f:.047f)+.49f*gasp+.09f*read);
         const float focus=clamp(.16f+.218f*read+.36f*prepare+.31f*hit+.088f*effort);
-        const float open=breathe*(1-.73f*prepare)*(1-.879f*rue);
+        const float open=breathe*(1-.73f*prepare)*(1-.89f*rue);
+        // Vale blows out through pursed lips, Rios lets the jaw fall
+        // earlier and keeps the cheeks loaded into the finish. The
+        // upper lip leads the jaw on a forceful serve.
+        const float edge=hit*(1-.51f*air.Recover);
+        const float mouth=clamp(hit+.09f*braced*(vale?.12f:1.f));
+        const float high=p.Motion==0 || p.Overhead ? 1.f : 0.f;
+        const float flare=vale ? .023f*braced : .164f*braced;
+        const float release=(vale?.068f:.211f)*air.Recover;
 
         // Keep the upper teeth with the skull. The lips begin to part as
         // the grip closes, before the lower jaw drops into the follow.
-        (*this)[Key::Open]=clamp(open*(1-hit)+(vale?.569f:.847f)*hit+.113f*air.Recover+
-                                    (vale?.39f:.64f)*call);
-        (*this)[Key::Blow]=clamp((vale?.527f:.15f)*hit+.091f*air.Recover+.137f*gasp);
-        (*this)[Key::Stretch]=clamp((vale?.123f:.431f)*hit+.16f*call+.09f*loss);
-        (*this)[Key::Lift]=clamp((vale?.127f:.374f)*hit+.316f*call+.068f*fatigue);
-        (*this)[Key::Clench]=clamp(.175f*read+.628f*braced+.192f*hit+.334f*cheer+.307f*rue);
-        (*this)[Key::Seal]=clamp((.232f*prepare+.152f*read+.32f*rue)*(1-hit)*(1-2*open));
-        (*this)[Key::Flare]=clamp(.07f+.17f*inhale+.152f*effort+.21f*prepare+.39f*hit+.28f*call);
+        (*this)[Key::Open]=clamp(open*(1-mouth)+((vale?.544f:.866f)+.084f*high)*mouth+release+
+                                  (vale?.536f:.72f)*call);
+        (*this)[Key::Blow]=clamp((vale?.729f:.081f)*edge+(vale?.271f:.064f)*air.Recover+.143f*gasp);
+        (*this)[Key::Stretch]=clamp((vale?.081f:.598f)*edge+.246f*call+.11f*loss);
+        (*this)[Key::Lift]=clamp((vale?.088f:.476f)*hit+.387f*call+.073f*fatigue+flare+.082f*high*edge);
+        (*this)[Key::Clench]=clamp(.175f*read+.628f*braced+.186f*edge+.36f*cheer+.307f*rue);
+        (*this)[Key::Seal]=clamp((.232f*prepare+.152f*read+.49f*rue)*(1-hit)*(1-2*open));
+        (*this)[Key::Flare]=clamp(.07f+.17f*inhale+.152f*effort+.21f*prepare+.398f*edge+.28f*call+flare);
         (*this)[Key::Frown]=clamp((vale?.92f:1.094f)*focus+.127f*braced+.087f*loss-.18f*cheer);
-        (*this)[Key::Focus]=clamp(.66f*focus+.245f*hit+.184f*cheer);
+        (*this)[Key::Focus]=clamp(.61f*focus+.201f*hit+.266f*cheer+.113f*rue);
         (*this)[Key::Question]=clamp(.33f*loss+.126f*cheer+.065f*air.Recover);
-        (*this)[Key::Delight]=clamp((vale?.53f:.654f)*cheer*(1-.43f*call));
-        (*this)[Key::Dismay]=.56f*loss;
+        (*this)[Key::Delight]=clamp((vale?.728f:.78f)*cheer*(1-.41f*call)+.16f*pride);
+        (*this)[Key::Dismay]=clamp(.59f*loss+.129f*rue);
         (*this)[Key::Breath]=clamp(.28f*gasp+.392f*hit+.26f*air.Recover+.18f*call);
         (*this)[Key::Swallow]=after.Rest*Ease(1.149f,1.312f,after.Time)*(1-Ease(1.32f,1.587f,after.Time))*
             (.147f+.316f*fatigue+.338f*loss);
@@ -115,8 +103,8 @@ struct StrokeExpression
         const float brace=clamp(.083f*read+.28f*prepare+.27f*hit+.083f*effort+.167f*cheer);
         (*this)[Key::BraceL]=clamp(brace+.47f*std::max(0.f,twist));
         (*this)[Key::BraceR]=clamp(brace+.47f*std::max(0.f,-twist));
-        (*this)[Key::Shift]=(vale?-.16f:.18f)*(.74f*hit+.54f*loss+.14f*read);
-        (*this)[Key::Curl]=(vale?.127f:.201f)*hit+.119f*cheer+.093f*loss;
+        (*this)[Key::Shift]=(vale?-.21f:.24f)*(.74f*edge+.66f*loss+.14f*read-.51f*air.Recover);
+        (*this)[Key::Curl]=(vale?.081f:.259f)*hit+.197f*cheer+.166f*loss;
     }
 };
 }

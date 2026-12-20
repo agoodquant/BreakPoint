@@ -208,7 +208,9 @@ template<KitDetail Detail> struct PlayerKit
         const auto& spine=pose.bone[1];
         const auto& hips=pose.bone[0];
         const float clock=motion.Warm ? motion.Clock : time;
-        const float breath=std::sin(clock*2.54f+.37f*id);
+        // The recorded stroke takes over from quiet breathing. Do not
+        // advance a separate respiration clock while the tape is held.
+        const float breath=std::sin(clock*2.54f+.37f*id)*(1-.84f*load.Flow);
         const float twist=spine.front.Dot(hips.right);
         const ShirtDrape cloth{breath,twist,effort,(id+id/3)%3,Profile(id).Width};
         const Vec neck=pose.joint[3]+Vec{0,-.160f,-.037f};
@@ -224,7 +226,7 @@ template<KitDetail Detail> struct PlayerKit
         shift=shift+spine.front*(std::clamp(collarDepth,-.030f,.015f)-collarDepth);
         const float sink=shift.Dot(spine.up);
         shift=shift+spine.up*std::max(0.f,-.008f-sink);
-        const Vec collar=neckBase+shift;
+        const Vec collar=neckBase+shift+spine.up*(.0041f*load.Expansion+.0028f*load.Brace);
         Collar=collar;
         // Interpolate a moving coordinate frame for each horizontal
         // section. Blending the fully rotated vertices collapses the waist
@@ -279,6 +281,8 @@ template<KitDetail Detail> struct PlayerKit
                 const float crease=(rumple+.55f*tension*(1.f-rib*.8f)+tuck)*(1.f-pull*.66f)
                     +.0036f*std::sin(85*h+14*d-5*twist*z)*pull+cloth.Crease(h,x,z,slack);
                 Vec local=cloth.Section(h,x,z,q,pull,crease);
+                if (load.Expansion!=0 || load.Brace!=0)
+                    local=local+ShirtDrape::Inflate(h,x,z,load.Expansion,load.Brace);
                 if (h<.096f)
                 {
                     const float hem=1-Ease(-.018f,.096f,h);
@@ -316,7 +320,7 @@ template<KitDetail Detail> struct PlayerKit
                     p=Mix(shoulder,target,t)+spine.Apply(cloth.Yoke(x,z,pull,t));
                     // Let the trapezius fill out on the loaded side
                     // without moving the sleeve or collar seams.
-                    p=p+spine.up*(.012f*tighten*(1-.48f*z)*4.f*t*(1-t));
+                    p=p+spine.up*((.012f*tighten*(1-.48f*z)+shoulderPanel.Yoke(x,z))*4.f*t*(1-t));
                     const float occlusion=1-.16f*t-.087f*(1-d);
                     if (k<8) color=Mix(color,base*occlusion,t);
                     else if (k==8) color=base*.48f;

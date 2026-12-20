@@ -52,6 +52,19 @@ struct ShirtDrape
                 z*(depth+fold)+.006f*rib+chest-.009f*sternum*hollow+.006f*back*sternum*rib};
     }
 
+    // An inhale lifts the sternum and flares the lower ribs. Keep the
+    // tucked hem still and blend towards the clavicle at the top.
+    static Vec Inflate(float h,float x,float z,float volume,float brace)
+    {
+        const float ribs=Ease(.072f,.276f,h)*(1-Ease(.32f,.498f,h));
+        const float chest=Ease(.112f,.395f,h)*(1-.68f*Ease(.44f,.535f,h));
+        const float front=std::max(0.f,z);
+        const float side=.0038f*volume*ribs+.0013f*brace*chest;
+        const float depth=volume*(.0025f*ribs+.0049f*chest*front);
+        const float lift=chest*(.0039f*volume+.0022f*brace)*(.55f+.45f*front);
+        return {x*side,lift,z*depth};
+    }
+
     static float Ridge(float x) {return 1.f/(1.f+x*x);}
 
     // A fold has a narrow crest, with a broader, asymmetric shaded

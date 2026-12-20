@@ -16,12 +16,12 @@ void AHarbourGameMode::RunFinalistTest()
     struct FMark { int32 Player,Hits,Steps; float Azimuth; bool Sleeve=false; };
     // Negative indices sample the two introductions, toss and walk.
     constexpr FMark Marks[]={
-        {0,-1,133,-20},{1,-1,31,8},{1,-1,143,24},{0,-2,0,28},
+        {0,-1,133,-20},{1,-1,31,-42},{1,-1,143,24},{0,-2,0,28},
         {0,1,0,-37},{0,1,12,-17},{0,1,16,21,true},{1,1,14,16},
         {1,2,0,32},{1,2,10,-20},{1,2,14,-23,true},{1,2,8,13},
         {0,3,0,-18},{0,3,11,25},{0,3,6,23,true},{0,3,10,-14},
-        {1,4,11,23},{1,4,6,52,true},
-        {0,-3,91,18},{1,-3,0,-33},{0,-3,66,-24},{1,-3,0,14}
+        {1,4,11,-37},{1,4,6,-57,true},
+        {0,-3,91,18},{1,-3,0,-33},{0,-3,66,-24},{1,-3,0,54}
     };
     if (Stage==UE_ARRAY_COUNT(Marks))
     {

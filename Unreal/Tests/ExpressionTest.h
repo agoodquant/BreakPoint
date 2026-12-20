@@ -64,9 +64,39 @@ void CheckShoulderLight()
     Check(std::abs(front(body)-frame)<.00001f,"shadow follows an end change");
 }
 
+void CheckSkinMoisture()
+{
+    Check(SkinMoisture::At(-1,1,1,0,0).Radius==0,"no warmup trail on a lobby portrait");
+    for (int side:{-1,1})
+    {
+        int visible=0;
+        for (int tick=0;tick<2400;++tick)
+        {
+            const float time=tick/120.f;
+            const auto hot=SkinMoisture::At(time,side,.92f,.2f,0);
+            const auto cool=SkinMoisture::At(time,side,.188f,.2f,0);
+            const auto next=SkinMoisture::At(time+Dt,side,.92f,.2f,0);
+            Check(side*(hot.U-.5f)>.17f && hot.V>.28f && hot.V<.48f && hot.Radius>=cool.Radius &&
+                  hot.Radius<.0035f && hot.Trail<=.032f,"beads stay on the temples and cheeks");
+            if (hot.Radius>.0001f && next.Radius>.0001f)
+            {
+                Check(next.V>=hot.V-.000001f && next.V-hot.V<.001f,"runoff moves without a wrap on screen");
+                ++visible;
+            }
+        }
+        Check(visible>900 && visible<2200,"separate collection and release");
+    }
+    PlayerFocus first,second;
+    first.SurfaceTime=1.f;
+    second.SurfaceTime=1.f+Dt;
+    const auto paused=PlayerFocus::Blend(first,second,.25f);
+    Check(std::abs(paused.SurfaceTime-(1.f+.25f*Dt))<.00001f,"replay samples sub-frame skin time");
+}
+
 void CheckExpressions(const Rig& rig)
 {
     CheckLipLight();
+    CheckSkinMoisture();
     CheckShoulderLight();
     using A=FaceAction;
     float opening[2]{};

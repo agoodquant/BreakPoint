@@ -1,6 +1,7 @@
 #include "HarbourFace.h"
 #include "HarbourNeck.h"
 #include "NeckExtension.h"
+#include "SkinMoisture.h"
 #include "PlayerWork.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -338,6 +339,14 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             const FLinearColor Pull(A[Key::TightenL],A[Key::TightenR],A[Key::Clench],A[Key::Blow]);
             SkinMaterial->SetVectorParameterValue(TEXT("Expression"),Close ? Crease : FLinearColor::Transparent);
             SkinMaterial->SetVectorParameterValue(TEXT("CheekPull"),Close ? Pull : FLinearColor::Transparent);
+            const auto Water=[&](int Side)
+            {
+                const auto Drop=Harbour::SkinMoisture::At(Focus.SurfaceTime,Side,Focus.Perspiration,
+                    Frame.right.y,Focus.CheekLag.Dot(Frame.right));
+                return FLinearColor(Drop.U,Drop.V,Drop.Radius,Drop.Trail);
+            };
+            SkinMaterial->SetVectorParameterValue(TEXT("LeftDrop"),Close ? Water(1) : FLinearColor::Transparent);
+            SkinMaterial->SetVectorParameterValue(TEXT("RightDrop"),Close ? Water(-1) : FLinearColor::Transparent);
         }
     }
 

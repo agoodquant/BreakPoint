@@ -65,7 +65,7 @@ bool ReadContent(const TCHAR* Name,TArray<uint8>& Bytes)
 
 void FClubGeometry::Build(UProceduralMeshComponent* Mesh,int32 Part,UMaterialInterface* Paint,FLinearColor Tint)
 {
-    Mesh->CreateMeshSection(Part,Points,Faces,Normals,UV,Colors,Tangents,false);
+    Mesh->CreateMeshSection(Part,Points,Faces,Normals,UV,{},{},ArmCoordinates,Colors,Tangents,false);
     Dye(Mesh,Part,Paint,Tint);
 }
 
@@ -278,6 +278,42 @@ void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInter
     else Buffer.UpdatePlayer(Model,Index,WriteVelocity);
 }
 
+void FHarbourView::FBodyBinding::BindArms(const Harbour::BodyMesh& Source)
+{
+    // The arm atlas is static for the life of the section. UV1 and UV2
+    // stay available for the previous positions of the moving player.
+    const int32 Count=int32(Source.Vertices.size());
+    Geometry.ArmCoordinates.Init(FVector2D::ZeroVector,Count);
+    Geometry.Colors.Init(FColor(128,0,0,255),Count);
+    ArmSites.Reserve(Count);
+    for (int32 I=0;I<Count;++I)
+    {
+        const auto& V=Source.Vertices[I];
+        if (V.Segment<10) continue;
+        const auto Site=Harbour::ArmSurface::Site::Bind(I,V);
+        ArmSites.Add(Site);
+        Geometry.ArmCoordinates[I]=FVector2D(Site.Along,Site.Across);
+    }
+}
+
+void FHarbourView::FBodyBinding::LightArms(const Harbour::Pose& Pose,const Harbour::BodyPose& Body)
+{
+    const Harbour::ArmSurface Light(Pose,Body,Tension,Sleeves);
+    FPlayerWork::ForEach(ArmSites.Num(),2150,[&](int32 I)
+    {
+        const auto& Site=ArmSites[I];
+        const auto& P=Geometry.Points[Site.Index];
+        const auto& N=Geometry.Normals[Site.Index];
+        const auto Value=Light.At(Site,{float(P.Y*.01),float(P.Z*.01),float(P.X*.01)},
+                                        {float(N.Y),float(N.Z),float(N.X)});
+        const auto Pack=[](float x){return uint8(FMath::RoundToInt(255.f*FMath::Clamp(x,0.f,1.f)));};
+        // The last byte carries distance from the moving fabric. Range
+        // is -40 to +60 mm, well under half a millimetre per step.
+        Geometry.Colors[Site.Index]=FColor(Pack(.5f+.5f*Site.Front),Pack(Value.Shadow),
+                                           Pack(Value.Tension),Pack(.4f+10.f*Value.Clearance));
+    });
+}
+
 bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* Material,const Harbour::Pose& Pose,
                            const Harbour::Player& P,bool Away,bool Initial)
 {
@@ -288,7 +324,11 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
     if (Initial)
     {
         Buffer={};
-        Skin=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_Athlete.M_Athlete"),nullptr,LOAD_NoWarn);
+        Binding.ArmSites.Reset();
+        if (Harbour::StrokeExpression::Fitted(P.Identity) && Binding.Detail==Harbour::KitDetail::CloseUp)
+            Skin=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_FinalistBody.M_FinalistBody"),nullptr,LOAD_NoWarn);
+        const bool Arms=Skin!=nullptr;
+        if (!Skin) Skin=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_Athlete.M_Athlete"),nullptr,LOAD_NoWarn);
         if (!Skin) return false;
         if (Binding.Skin.Vertices.empty())
         {
@@ -313,6 +353,7 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         Buffer.Normals.SetNumUninitialized(N);
         Buffer.UV.Reserve(N);
         for (const auto& V:Source.Vertices) Buffer.UV.Emplace(V.U,V.V);
+        if (Arms) Binding.BindArms(Source);
         Buffer.Faces.Append(Source.Indices.data(),int32(Source.Indices.size()));
     }
     if (Source.Vertices.empty()) return false;
@@ -352,6 +393,7 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         const auto& V=Buffer.Points[I];
         return Harbour::Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
     });
+    if (!Binding.ArmSites.IsEmpty()) Binding.LightArms(Pose,Body);
     const int32 Index=int32(Athlete.parts.size())+1;
     if (Initial)
     {

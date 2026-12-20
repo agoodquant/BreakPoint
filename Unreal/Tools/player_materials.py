@@ -72,7 +72,7 @@ def skin_motion(node, uv, act, maps):
     return motion
 
 
-def skin_normal(node, detail, face, uv, use, act, beads, motion):
+def skin_normal(node, detail, face, uv, use, act, beads, motion, arm):
     repeat = 5.47 if face else 13.9
     tile = node(ue.MaterialExpressionTextureCoordinate, -1670, 1350, u_tiling=repeat, v_tiling=repeat)
     micro = node(ue.MaterialExpressionTextureSample, -1350, 1350, texture=grain,
@@ -87,6 +87,13 @@ def skin_normal(node, detail, face, uv, use, act, beads, motion):
         link(act, pores, 'Raised', 'A')
         link(beads, pores, 'Beads')
         link(motion, pores, 'Motion')
+    elif arm:
+        pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Moving arm relief',
+                     inputs=rig_inputs(('Detail', 'Micro', 'Coord', 'Field', 'Position')),
+                     output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('ArmNormal'))
+        link(uv, pores, 'Coord')
+        link(arm, pores, 'Field')
+        link(node(ue.MaterialExpressionWorldPosition, -1390, 1800), pores, 'Position')
     else:
         pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Fine arm and leg texture',
                      inputs=rig_inputs(('Detail', 'Micro')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
@@ -165,7 +172,7 @@ def load_map(name, normal=False, mask=False, relief=False):
     return out
 
 
-def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., relief=None):
+def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., relief=None, anatomy=False):
     path = dest + '/' + name
     if assets.does_asset_exist(path):
         mat = assets.load_asset(path)
@@ -212,7 +219,7 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., 
     product = node(ue.MaterialExpressionMultiply, -370, -160)
     edit.connect_material_expressions(base, '', product, 'A')
     edit.connect_material_expressions(tint, '', product, 'B')
-    act = beads = motion = None
+    act = beads = motion = arm = None
     uv = node(ue.MaterialExpressionTextureCoordinate,-840,-1440)
     load = node(ue.MaterialExpressionScalarParameter,-840,-1060,
                 parameter_name='Exertion',default_value=.18)
@@ -225,8 +232,13 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., 
         act = node(ue.MaterialExpressionVectorParameter, -1230, 1850, parameter_name='Expression',
                    default_value=ue.LinearColor(0., 0., 0., 0.))
         beads = node(ue.MaterialExpressionCustom, -1190, -2280, description='Moisture on the skin',
-                     inputs=rig_inputs(('Coord', 'Effort')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
-                     code=programme('Sweat'))
+                     inputs=rig_inputs(('Coord', 'Effort', 'LeftDrop', 'LeftTrail', 'RightDrop', 'RightTrail')),
+                     output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('Sweat'))
+        for i, side in enumerate(('Left', 'Right')):
+            path = node(ue.MaterialExpressionVectorParameter, -1840, -2130+285*i,
+                        parameter_name=side+'Drop', default_value=ue.LinearColor(0., 0., 0., 0.))
+            link(path, beads, side+'Drop')
+            link(path, beads, side+'Trail', 'A')
         link(uv, beads, 'Coord')
         link(load, beads, 'Effort')
         motion = skin_motion(node, uv, act, relief)
@@ -242,9 +254,21 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., 
             if not edit.connect_material_expressions(src, channel, glaze, target):
                 raise RuntimeError('Missing ' + target)
     else:
+        if anatomy:
+            limb = node(ue.MaterialExpressionTextureCoordinate, -2140, -1650, coordinate_index=3)
+            values = node(ue.MaterialExpressionVertexColor, -2120, -1440)
+            arm = node(ue.MaterialExpressionCustom, -1640, -1530, description='Arm tension and contact',
+                       inputs=rig_inputs(('Anatomy', 'State', 'Edge')),
+                       output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('ArmField'))
+            link(limb, arm, 'Anatomy')
+            link(values, arm, 'State')
+            link(values, arm, 'Edge', 'A')
         glaze = node(ue.MaterialExpressionCustom, -536, -1170, description='Limb skin and heat',
-                     inputs=rig_inputs(('Base', 'Coord', 'Micro', 'Activity', 'Dry', 'Glance')),
+                     inputs=rig_inputs(('Base', 'Coord', 'Micro', 'Activity', 'Dry', 'Glance', 'Field')),
                      output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('BodySurface'))
+        field = arm or node(ue.MaterialExpressionConstant3Vector, -1020, -490,
+                            constant=ue.LinearColor(0., 0., 0., 0.))
+        link(field, glaze, 'Field')
         link(product, glaze, 'Base')
         link(uv, glaze, 'Coord')
         link(load, glaze, 'Activity')
@@ -275,12 +299,17 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., 
                     inputs=rig_inputs(('Visible',)), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT1,
                     code='return .372*(1.-.818*saturate(.73*Visible.x+1.04*Visible.y));')
         link(visibility, spec, 'Visible')
+    elif arm:
+        spec = node(ue.MaterialExpressionCustom, -373, 310, description='Cuff shadow',
+                    inputs=rig_inputs(('Field',)), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT1,
+                    code='return .373*(1.-.874*Field.g);')
+        link(arm, spec, 'Field')
     else:
         spec = node(ue.MaterialExpressionConstant, -340, 100, r=.373)
     assign(spec, prop.MP_SPECULAR)
     if normal:
         detail = layer(normal, '_N', sampler.SAMPLERTYPE_NORMAL, 240)
-        assign(skin_normal(node, detail, bool(donor), uv, glaze, act, beads, motion), prop.MP_NORMAL)
+        assign(skin_normal(node, detail, bool(donor), uv, glaze, act, beads, motion, arm), prop.MP_NORMAL)
     if cavity:
         occ = layer(cavity, '_AO', sampler.SAMPLERTYPE_MASKS, 740)
         channel = node(ue.MaterialExpressionComponentMask, -560, 740, r=True, g=False, b=False, a=False)
@@ -315,8 +344,10 @@ def make_body():
     base=copy_skin('CourtSkin','T_Skin_V1_Body_BC',comp.TC_DEFAULT,True)
     normal=copy_skin('CourtNormal','SurfaceDetail/T_Chr0005_Body_N',comp.TC_NORMALMAP,False)
     cavity=copy_skin('CourtCavity','SurfaceDetail/T_Chr0005_Body_Ca',comp.TC_MASKS,False)
-    make_material('M_Athlete',base,normal,cavity,.503)
-    run_path(str(shaders.parent / 'mesh_velocity.py'))['write_deformation'](dest + '/M_Athlete')
+    velocity = run_path(str(shaders.parent / 'mesh_velocity.py'))['write_deformation']
+    for name in ('M_Athlete', 'M_FinalistBody'):
+        make_material(name, base, normal, cavity, .503, anatomy=name == 'M_FinalistBody')
+        velocity(dest + '/' + name)
     ue.log('BP_BODY_MATERIAL '+base.get_name())
 
 
@@ -333,7 +364,19 @@ for slot in slots:
     skin = load_map(slot + '_Skin')
     if not skin:
         raise RuntimeError('Missing face base color for ' + slot)
-    maps[slot] = (skin, load_map(slot + '_N', normal=True), load_map(slot + '_AO', mask=True))
+    surface = (skin, load_map(slot + '_N', normal=True), load_map(slot + '_AO', mask=True))
+    if not all(surface):
+        raise RuntimeError('Incomplete skin textures for ' + slot)
+    # Load both layers of each finalist with the head. A close-up can be
+    # the first frame after a cut and a procedural mesh has no streaming
+    # UV-density data to predict a zoom from the upper stand.
+    if slot in ('Home', 'Tour04', 'Tour07', 'Tour08'):
+        for texture in surface:
+            if not texture.get_editor_property('never_stream'):
+                texture.set_editor_property('never_stream', True)
+                if not assets.save_loaded_asset(texture, False):
+                    raise RuntimeError('Could not keep ' + texture.get_name() + ' resident')
+    maps[slot] = surface
 if 'Home' not in maps or 'Visitor' not in maps:
     raise RuntimeError('Prepare both starter athletes before building the master material')
 make_material('M_TourFace', *maps['Home'], .487, 'Visitor', .09)

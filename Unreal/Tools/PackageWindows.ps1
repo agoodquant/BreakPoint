@@ -46,7 +46,7 @@ foreach ($Player in $Roster) {
     Copy-Item -LiteralPath "$Root\Saved\Players\$Player.style" -Destination "$Runtime\$Player.style"
     Copy-Item -LiteralPath "$Root\Saved\Players\$Player.skin" -Destination "$Runtime\$Player.skin"
 }
-foreach ($Material in @('M_Finals','Home_Press','Home_Lift','Tour07_Press','Tour07_Lift')) {
+foreach ($Material in @('M_Finals','M_FinalistBody','Home_Press','Home_Lift','Tour07_Press','Tour07_Lift')) {
     if (!(Test-Path -LiteralPath "$Root\Content\HarbourPlayers\$Material.uasset")) {
         throw "Missing $Material. Run Tools\PreparePlayers.ps1 to fit the finalist skin."
     }
@@ -85,8 +85,21 @@ $Arguments=@('BuildCookRun', "-project=$Project", '-nop4', '-platform=Win64', "-
     '-pak', '-iostore', '-compressed', '-prereqs', '-nodebuginfo', '-ddc=HarbourLocal',
     '-additionalcookeroptions=-corelimit=4 -NoAnalytics -NoSound -ShaderWorkingDir=Intermediate/Shaders/Working')
 if (!$StageOnly) { $Arguments+=@('-archive', "-archivedirectory=$Destination") }
-& "$Batch\RunUAT.bat" @Arguments
+$CookLog=Join-Path $Root 'Saved\WindowsCook.log'
+$ShaderFailure='Failed to compile Material|Default Material will be used|LogShaderCompilers: Error:'
+if (!$ReuseCook) {
+    & "$Root\Tests\PlayerShaders.ps1"
+} elseif (Test-Path -LiteralPath $CookLog) {
+    # Preserve the previous cook report across a re-stage of the executable.
+    if (Select-String -LiteralPath $CookLog -Pattern $ShaderFailure -Quiet) {
+        throw 'The last cook had a material failure. Rebuild the content without -ReuseCook.'
+    }
+}
+$Log=if ($ReuseCook) {Join-Path $Root 'Saved\WindowsRestage.log'} else {$CookLog}
+& "$Batch\RunUAT.bat" @Arguments | Tee-Object -FilePath $Log
 if ($LASTEXITCODE) { throw "Packaging failed ($LASTEXITCODE)." }
+$Fallback=Select-String -LiteralPath $Log -Pattern $ShaderFailure | Select-Object -First 1
+if ($Fallback) { throw "A shader failed in the Windows build. $($Fallback.Line)" }
 if (!(Test-Path -LiteralPath "$Destination\Windows\BreakPoint.exe")) { throw 'Missing Windows launcher.' }
 foreach ($TextFile in @('PLAY.txt','CREDITS.txt','EULA.txt','TECHNIQUE.md','MOVEMENT.md')) {
     Copy-Item -LiteralPath (Join-Path $Root $TextFile) -Destination "$Destination\Windows\$TextFile"

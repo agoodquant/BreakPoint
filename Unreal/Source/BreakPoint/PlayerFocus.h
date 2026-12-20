@@ -10,6 +10,7 @@ struct PlayerFocus
     float Yaw{},Pitch{},EyesX{},EyesY{},Blink{},Exertion{},Perspiration{};
     float Vergence{},Squint{},LidFollow{},Breath{},Reaction{};
     float Roll{},Brow{},Composure{},Brace{};
+    float SurfaceTime=-1.f;
     bool Initialized=false;
     StrokeExpression Actions{};
     Vec CheekLag{};
@@ -70,7 +71,8 @@ struct PlayerFocus
         for (auto channel : {&PlayerFocus::Yaw,&PlayerFocus::Pitch,&PlayerFocus::EyesX,&PlayerFocus::EyesY,
              &PlayerFocus::Blink,&PlayerFocus::Exertion,&PlayerFocus::Perspiration,&PlayerFocus::Vergence,
              &PlayerFocus::Squint,&PlayerFocus::LidFollow,&PlayerFocus::Breath,&PlayerFocus::Reaction,
-             &PlayerFocus::Roll,&PlayerFocus::Brow,&PlayerFocus::Composure,&PlayerFocus::Brace})
+             &PlayerFocus::Roll,&PlayerFocus::Brow,&PlayerFocus::Composure,&PlayerFocus::Brace,
+             &PlayerFocus::SurfaceTime})
             view.*channel+=(b.*channel-a.*channel)*t;
         return view;
     }
@@ -98,6 +100,7 @@ struct PlayerFocus
         const bool fitted=StrokeExpression::Fitted(player.Identity);
         const float phase=fitted && !portrait && player.Cloth.Warm ? player.Cloth.Clock : time;
         const float clock=Clock(phase,player.Identity,away);
+        SurfaceTime=fitted && !portrait ? clock : -1.f;
         const float sign=away?-1.f:1.f;
         Vec delta{(ball.x-player.X)*sign*player.Hand,ball.y,(ball.z-player.Z)*sign};
         delta=delta*(1.f/player.Scale());

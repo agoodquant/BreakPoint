@@ -137,6 +137,15 @@ void AHarbourGameMode::RunFinalistTest()
                 return;
             }
         }
+        const auto& Athlete=View->Bodies[Who];
+        if (Athlete.Detail==Harbour::KitDetail::CloseUp &&
+            (Athlete.ArmSites.IsEmpty() || Athlete.Geometry.ArmCoordinates.Num()!=Athlete.Geometry.Points.Num() ||
+             Athlete.Geometry.Colors.Num()!=Athlete.Geometry.Points.Num()))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS missing fitted arm at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
         if (!MatchesSkin(Heads[Who],Expression,Who ? TEXT("Tour07") : TEXT("Home")))
         {
             UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS facial material mismatch at %d"),Stage);

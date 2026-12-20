@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "ProceduralMeshComponent.h"
 #include "SurfaceDirection.h"
+#include "ArmSurface.h"
 #include "CourtDetail.h"
 #include "RacketFlex.h"
 #include "MatchKit.h"
@@ -20,7 +21,7 @@ struct FClubGeometry
 {
     TArray<FVector> Points,Normals;
     TArray<FProcMeshTangent> Tangents;
-    TArray<FVector2D> UV,PriorXY,PriorZ;
+    TArray<FVector2D> UV,PriorXY,PriorZ,ArmCoordinates;
     void UpdatePlayer(UProceduralMeshComponent* Mesh,int32 Part,bool WriteVelocity);
     TArray<int32> Faces;
     TArray<FColor> Colors;
@@ -37,6 +38,9 @@ struct FHarbourView
         Harbour::MuscleLoad Tension;
         std::vector<Harbour::SurfaceDirection> Directions;
         Harbour::SleeveFit Sleeves;
+        TArray<Harbour::ArmSurface::Site> ArmSites;
+        void BindArms(const Harbour::BodyMesh& Source);
+        void LightArms(const Harbour::Pose& Pose,const Harbour::BodyPose& Body);
         FClubGeometry Geometry,Accessories,Clothing;
         Harbour::CourtWear Wear,TrackWear,SmallWear;
         Harbour::KitDetail Detail=Harbour::KitDetail::Broadcast;

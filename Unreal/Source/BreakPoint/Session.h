@@ -415,7 +415,17 @@ public:
             ReplaySeek=true;
             return {};
         }
-        if (keys.Trace) Studio.Trace=!Studio.Trace;
+        if (keys.PlayerCam && !Comparing() && Studio.Measured())
+        {
+            Studio.TogglePlayer();
+            ReplaySeek=true;
+            return {};
+        }
+        if (keys.Trace)
+        {
+            if (Studio.PlayerCam) {Studio.TogglePlayer();ReplaySeek=true;}
+            Studio.Trace=!Studio.Trace;
+        }
         if (keys.Camera) {Studio.Angle();ReplaySeek=true;}
         if (keys.ResetLens) {Studio.Lens={};ReplaySeek=true;}
         Studio.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);

@@ -53,6 +53,14 @@ void CheckPlayerLens(const Rig& rig)
           "inspect the reply at the current time");
     click(MenuAction::ImpactCam);
     Check(match.Inspection.Active() && match.Studio.Subject==who,"open the reply, not the later winner");
+    click(MenuAction::PlayerCam);
+    Check(match.Studio.PlayerCam && !match.Studio.Director.Enabled,"change from the strings to the player");
+    const auto edition=match.Studio.Edition;
+    click(MenuAction::FollowingShot);
+    Check(match.Studio.PlayerCam && match.Studio.Subject!=who && match.Studio.Edition!=edition &&
+          match.Inspection.Number()==match.Inspection.Count(),"follow the finish in the selected angle");
+    click(MenuAction::PriorShot);
+    Check(match.Studio.PlayerCam && match.Studio.Subject==who,"return to the setup shot");
     Controls leave;
     leave.ImpactCam=true;
     match.Update(leave,0);
@@ -98,5 +106,45 @@ void CheckPlayerLens(const Rig& rig)
     Check(!match.AtPlayer() && tape.Frozen(),"leave the facial shot without advancing time");
     click(MenuAction::Replay);
     Check(!tape.Active() && !match.AtPlayer() && match.Game.Clock==parked,"back to the parked score");
+    for (int id:{0,7})
+    {
+        lens.Clear();
+        Session desk;
+        desk.MotionRig=&rig;
+        desk.Game.Players[0]=Player::Select(id);
+        desk.Game.Players[1]=Player::Select(id==0?7:0);
+        desk.Setup.Cursor=0;
+        Controls view;
+        view.Studio=true;
+        desk.Update(view,0);
+        Controls tight;
+        tight.PlayerCam=true;
+        desk.Update(tight,0);
+        for (int n=0;n<StrokeStudio::Count;++n)
+        {
+            auto& shot=desk.Studio;
+            Check(shot.Measured() && shot.PlayerCam && shot.Index==n && shot.Identity()==id &&
+                  lens.Changed(shot.Impact,shot.Subject,shot.Edition),"new face track for every study");
+            lens.Study(shot,rig);
+            for (int tick=0;tick<=shot.End();tick+=3)
+            {
+                shot.Clock=float(tick);
+                const auto eyes=lens.Performance(shot.Clock);
+                const auto measured=shot.Performance();
+                Check(std::abs(eyes.Yaw-measured.Yaw)<.0001f &&
+                      std::abs(eyes.Blink-measured.Blink)<.0001f,"same eyes in the studio and tight lens");
+                const auto frame=lens.Compose(shot.Clock,shot.Reply().Players[shot.Subject].Scale(),false);
+                Check(frame.Fov>5 && frame.Fov<17 && frame.Eye.y>1.2f,"stable lens on toss and low volley");
+            }
+            Controls next;
+            next.Row=1;
+            desk.Update(next,0);
+        }
+        Controls compare;
+        compare.SwitchPlayer=true;
+        desk.Update(compare,0);
+        desk.Update(tight,0);
+        Check(desk.Comparing() && !desk.Studio.PlayerCam,"paired pictures keep the shared camera");
+    }
     std::printf("Player replay passed at %d times on the recorded point\n",moments);
 }

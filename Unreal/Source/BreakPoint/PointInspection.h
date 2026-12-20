@@ -42,10 +42,11 @@ public:
         window.reserve(last-first+1);
         for (int i=first;i<=last;++i) window.emplace_back(read(i));
         const auto director=studio.Director;
-        const bool trace=studio.Trace,hidden=studio.Hidden;
+        const bool trace=studio.Trace,hidden=studio.Hidden,player=studio.PlayerCam;
         studio.LoadReply(std::move(window),hit-first,{},&rig,who);
         studio.Director=director;
-        studio.Director.Enabled=true;
+        studio.PlayerCam=player;
+        studio.Director.Enabled=!player;
         studio.Trace=trace;
         studio.Hidden=hidden;
         studio.Clock=0;

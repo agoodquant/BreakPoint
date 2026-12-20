@@ -112,6 +112,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
         K.Adjust=0;
         if (Play.Studio.Active())
         {
+            K.PlayerCam=Tap(EKeys::Q);
             K.CompareShot=Tap(EKeys::B) || Tap(EKeys::Gamepad_RightThumbstick);
             K.Trace=Tap(EKeys::T) || Tap(EKeys::Gamepad_FaceButton_Top);
             K.Panels=Tap(EKeys::F5) || Tap(EKeys::Gamepad_LeftThumbstick);
@@ -657,12 +658,16 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         Tennis.CameraPlayer();
     const bool Reaction=Subject!=INDEX_NONE && Tennis.ReactionSide()==Subject;
     const bool TightReaction=Reaction && Tennis.InFinal() && Heads[Subject];
-    const int32 CloseContact=Tennis.AtPlayer() ? Tennis.PlayerContact() : INDEX_NONE;
+    const bool StudyPlayer=Studio && !Paired && Tennis.Studio.PlayerCam;
+    const int32 CloseContact=StudyPlayer ? Tennis.Studio.Impact :
+        Tennis.AtPlayer() ? Tennis.PlayerContact() : INDEX_NONE;
     const bool CloseUp=CloseContact>=0 && Subject>=0 && Heads[Subject];
-    const bool NewAngle=CloseUp ? CloseUpRig.Changed(CloseContact,Subject) : CloseUpRig.Active();
+    const unsigned Edition=StudyPlayer ? Tennis.Studio.Edition : 0;
+    const bool NewAngle=CloseUp ? CloseUpRig.Changed(CloseContact,Subject,Edition) : CloseUpRig.Active();
     if (!CloseUp) CloseUpRig.Clear();
+    else if (NewAngle && StudyPlayer) CloseUpRig.Study(Tennis.Studio,View->Athlete.rig);
     else if (NewAngle) CloseUpRig.Prepare(Tennis.History,CloseContact,Subject,View->Athlete.rig);
-    const float TapeTick=Tennis.History.Position()*120.f;
+    const float TapeTick=StudyPlayer ? Tennis.Studio.Position() : Tennis.History.Position()*120.f;
     const bool Baseline=!Lobby && Subject==INDEX_NONE && !Tennis.Introducing() && !Tennis.History.LineView();
     const bool FromStand=Baseline && Tennis.Camera==0 && Tennis.Game.Surface==1;
     const bool Cut=NewAngle || FromStand!=bClayCamera || IntroShot!=LastIntro || (Changed && Lobby) || Subject!=PreviousSubject ||
@@ -862,7 +867,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         const FVector CourtOrigin=Paired ? Pivot : FVector(P.Z*100.,P.X*100.,0.);
         const float High=bFeaturedSmash ? 1.f : P.HighPose*(1-Harbour::Ease(.6f,1.f,P.MotionTime));
         const bool Reset=Cut || DeltaSeconds<=0;
-        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),Tennis.Highlight.AtPlayer()) :
+        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer()) :
             Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
             CloseRig.Update(P,Subject,Serving,High,MotionDelta,Reset);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
@@ -894,7 +899,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             Focus=FVector(Frame.Focus.z,Frame.Focus.x,Frame.Focus.y)*100.;
             Fov=Frame.Fov;
         }
-        else if (Studio)
+        else if (Studio && !CloseUp)
         {
             const auto& Preview=Tennis.Studio;
             const auto& Optic=Preview.Lens;
@@ -916,13 +921,14 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
                 ((Tall ? 2.425 : 1.647)+(Preview.Camera==2 ? .047 : 0.))*Size;
             Fov=FMath::Clamp(float(2*FMath::RadiansToDegrees(FMath::Atan(Span*16./(9.*Radius))))/Optic.Zoom,12.f,90.f);
         }
-        else if (Tennis.History.Active() || Tennis.Viewing.Active())
+        else if (CloseUp || Tennis.History.Active() || Tennis.Viewing.Active())
         {
-            const auto& Optic=Tennis.Viewing.Active() ? Tennis.Viewing.Lens : Tennis.History.Lens;
+            const auto& Optic=Studio ? Tennis.Studio.Lens :
+                Tennis.Viewing.Active() ? Tennis.Viewing.Lens : Tennis.History.Lens;
             FRotator Orbit=(Origin-Focus).Rotation();
             Orbit.Yaw+=FMath::RadiansToDegrees(double(Optic.Orbit));
             Orbit.Pitch+=FMath::RadiansToDegrees(double(Optic.Tilt));
-            if (Tennis.Analysis.Active() || (Tennis.Viewing.Active() && !Tennis.Viewing.Hidden))
+            if (!Studio && (Tennis.Analysis.Active() || (Tennis.Viewing.Active() && !Tennis.Viewing.Hidden)))
             {
                 // Leave a clear strip under the landing step for the
                 // replay timeline. Manual zoom still works from here.

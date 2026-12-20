@@ -18,6 +18,7 @@ class CloseUpLens
     std::vector<Sample> Frames;
     Vec Axis{},Station{};
     int Contact=-1,Subject=-1,Start{};
+    unsigned Edition=0;
     static constexpr float Throw=5.86f;
 
     static Vec Direction(const Player& p,int end,Vec d)
@@ -70,25 +71,41 @@ class CloseUpLens
 public:
     bool Active() const {return Contact>=0;}
     void Clear() {Contact=Subject=-1;}
-    bool Changed(int tick,int who) const {return tick!=Contact || who!=Subject;}
+    bool Changed(int tick,int who,unsigned edition=0) const
+    {
+        return tick!=Contact || who!=Subject || edition!=Edition;
+    }
     void Prepare(const ReviewBuffer& tape,int tick,int who,const Rig& rig)
+    {
+        // Cut halfway to the neighbouring contacts. Give the gaze
+        // time to settle before the first visible picture.
+        int first=0,end=tape.Count()-1;
+        for (int i=tick-1;i>=0;--i)
+            if (tape.Recorded(i).Note.Hitter>=0) {first=(i+tick)/2;break;}
+        for (int i=tick+1;i<tape.Count();++i)
+            if (tape.Recorded(i).Note.Hitter>=0) {end=(i+tick+1)/2;break;}
+        Record(tick,who,rig,first,end,0,[&](int i)->const Moment&{return tape.Recorded(i);});
+    }
+    template<class Studio>
+    void Study(const Studio& view,const Rig& rig)
+    {
+        Record(view.Impact,view.Subject,rig,0,view.End(),view.Edition,
+               [&](int i)->const Moment&{return view.Snapshot(i);});
+    }
+private:
+    template<class Read>
+    void Record(int tick,int who,const Rig& rig,int first,int end,unsigned edition,Read read)
     {
         Contact=tick;
         Subject=who;
-        // Use the two cuts halfway to the neighbouring contacts. Give
-        // the gaze time to settle before the first visible frame.
-        Start=0;
-        int end=tape.Count()-1;
-        for (int i=tick-1;i>=0;--i)
-            if (tape.Recorded(i).Note.Hitter>=0) {Start=(i+tick)/2;break;}
-        for (int i=tick+1;i<tape.Count();++i)
-            if (tape.Recorded(i).Note.Hitter>=0) {end=(i+tick+1)/2;break;}
+        Start=first;
+        Edition=edition;
         Frames.clear();
         Frames.reserve(end-Start+1);
         constexpr int count=17;
         float scores[count]{};
         Vec axes[count];
-        const auto& strike=tape.Recorded(tick).Players[who];
+        const auto& strike=read(tick).Players[who];
         const float height=strike.Motion==0 || strike.Overhead ? .04f : -.067f;
         for (int j=0;j<count;++j)
         {
@@ -100,7 +117,7 @@ public:
         PlayerFocus gaze;
         for (int i=std::max(0,Start-47);i<=end;++i)
         {
-            const auto& frame=tape.Recorded(i);
+            const auto& frame=read(i);
             const auto& p=frame.Players[who];
             const auto& ball=frame.Ball;
             Pose pose;
@@ -133,6 +150,7 @@ public:
         }
     }
 
+public:
     PlayerFocus Performance(float tick) const
     {
         const float at=Cursor(tick);
@@ -151,10 +169,13 @@ public:
         target.y-=(.071f+.3f*pad)*scale;
         const auto delta=Station-target;
         // On very wide runs, let the camera travel part of the way.
-        const Vec ray=Mix(Axis,(delta+Vec{0,.093f,0}).Unit(),.68f).Unit();
-        const float length=std::clamp(delta.Length(),Throw-.77f,Throw+.77f);
-        const float fov=360.f/Pi*std::atan((16.f/9.f)*span/length);
-        return {target+ray*length,target,fov};
+        const Vec ray=Mix(Axis,delta.Unit(),.68f).Unit();
+        Vec eye=target+ray*std::clamp(delta.Length(),Throw-.77f,Throw+.77f);
+        // Tilt to cover the knee bend. The tripod stays at its set
+        // height through the reach and the drive up from a low ball.
+        eye.y=Station.y+.055f;
+        const float fov=360.f/Pi*std::atan((16.f/9.f)*span/(eye-target).Length());
+        return {eye,target,fov};
     }
 };
 }

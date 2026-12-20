@@ -46,10 +46,12 @@ public:
     int Impact=0,Bounce=-1,Subject=0;
     float Clock=0,Speed=0,Rotation=0;
     bool Paused=false,Trace=false,Hidden=false;
+    bool PlayerCam=false;
+    unsigned Edition=0;
     ImpactClock Director;
     ReplayLens Lens;
     bool Active() const {return !Frames.empty();}
-    void Close() {Frames.clear();Measures.clear();Hidden=false;Recorded={};Director={};Subject=0;}
+    void Close() {Frames.clear();Measures.clear();Hidden=PlayerCam=false;Recorded={};Director={};Subject=0;}
     const Exercise& Shot() const {return Recorded.Name ? Recorded : Shots[Index];}
     float Wing() const
     {
@@ -226,6 +228,7 @@ public:
     {
         Close();
         Subject=subject;
+        ++Edition;
         Frames=std::move(frames);
         Impact=hit;
         const auto& strike=Frames[Impact];
@@ -265,12 +268,21 @@ public:
         Contact();
     }
     const Moment& Reply() const {return Frames[Impact];}
+    const Moment& Snapshot(int i) const {return Frames[i];}
+    void TogglePlayer()
+    {
+        PlayerCam=!PlayerCam;
+        Director.Enabled=false;
+        Trace=false;
+        Lens={};
+    }
 
     void Prepare(int id,int other,int surface,int choice,const Rig* skeleton,int companion=-1)
     {
         Subject=0;
         Recorded={};
-        if (companion>=0) Director.Enabled=false;
+        ++Edition;
+        if (companion>=0) PlayerCam=Director.Enabled=false;
         Index=Wrap(choice);
         const auto& shot=Shot();
         Rally stage;
@@ -352,12 +364,14 @@ public:
 
     void Angle()
     {
-        if (Director.Enabled) Director.WholeSwing=!Director.WholeSwing;
+        if (PlayerCam) PlayerCam=false;
+        else if (Director.Enabled) Director.WholeSwing=!Director.WholeSwing;
         else Camera=(Camera+1)%4;
         Lens={};
     }
     void ToggleDirector()
     {
+        PlayerCam=false;
         Director.Enabled=!Director.Enabled;
         if (Director.Enabled && !Paused) Clock=0;
         Lens={};

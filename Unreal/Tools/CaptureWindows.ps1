@@ -17,12 +17,14 @@ param(
     [switch]$NextPoint,
     [switch]$ImpactReplay,
     [switch]$ReplayOnly,
+    [ValidateRange(0,128)][int]$StrokeCloseUp=0,
     [ValidateSet('Temporal','FXAA')][string]$Smoothing='Temporal',
     [ValidateSet('Performance','Balanced','Native')][string]$Quality='Native',
     [ValidateRange(0,120)][int]$FrameCap=0
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
+if ($StrokeCloseUp) { $ReplayOnly=$true }
 if ($ReplayOnly) {
     if ($NextPoint) {throw 'Choose either the replay or the next point.'}
     $SolanaFinal=$ImpactReplay=$true
@@ -59,6 +61,7 @@ if ($Routine) { $Flags+='-BPRoutine' }
 if ($NextPoint) { $Flags+='-BPNextPoint' }
 if ($ImpactReplay) { $Flags+='-BPImpactReplay' }
 if ($ReplayOnly) { $Flags+='-BPReplayOnly' }
+if ($StrokeCloseUp) { $Flags+="-BPStrokeCloseUp=$StrokeCloseUp" }
 if ($Smoothing -eq 'FXAA') { $Flags+='-BPSmooth=0' }
 if ($FrameCap) { $Flags+="-BPFrameCap=$FrameCap" }
 $Other=if ($FrameFormat -eq 'png') { 'bmp' } else { 'png' }
@@ -87,7 +90,7 @@ foreach ($Id in $First..$Last) {
     $Files=Get-ChildItem -LiteralPath $Directory -Filter "BP*.$FrameFormat" |
         Where-Object {$_.Length -gt 40KB -and $_.LastWriteTimeUtc -ge $Started.AddSeconds(-1)}
     if (@($Files).Count -ne $Count) {throw "Incomplete capture for clip $Id"}
-    if (($Id -ge 16 -and $Id -lt 32) -or $Id -ge 45) {
+    if ($StrokeCloseUp -or ($Id -ge 16 -and $Id -lt 32) -or $Id -ge 45) {
         foreach ($Frame in 0,[int]($Count*.5),($Count-1)) {
             Assert-ViewerImage -Path (Join-Path $Directory ("BP{0:d6}.$FrameFormat" -f $Frame))
         }

@@ -34,6 +34,7 @@ struct FHarbourReel
     double PreviousTime=0,Duration=0;
     double LastCapture=0;
     bool HeardStroke=false,ReplayOnly=false;
+    int32 StrokeNumber=0;
     FString Contacts=TEXT("tick,hit,side,player,wing,stroke,kmh,rpm,height_cm,net_cm,prep_ms,goal_ms,blocked,rise,volley,smash\n");
 
     void NoteStrike(int32 Tick,const Harbour::Rally& Game)
@@ -187,8 +188,43 @@ struct FHarbourReel
         return Match.Update(Keys,Harbour::Session::Step);
     }
 
+    // Use the same replay, contact selection and Q toggle as a viewer.
+    // Leave the score and ball at the end of the first actual point.
+    bool OpenPlayer(Harbour::Session& Match)
+    {
+        Harbour::Controls Keys;
+        Keys.Review=true;
+        Match.Update(Keys,0);
+        auto& Tape=Match.History;
+        int32 Selected=INDEX_NONE,Num=0;
+        for (int32 I=0;I<Tape.Count();++I)
+        {
+            if (Tape.Recorded(I).Note.Hitter>=0 && ++Num==StrokeNumber) {Selected=I;break;}
+        }
+        if (Selected<0 || !Tape.SeekFrame(Selected)) return false;
+        Keys={};
+        Keys.ImpactCam=true;
+        Match.Update(Keys,0);
+        if (!Match.Inspection.Active() || Match.Inspection.Number()!=StrokeNumber) return false;
+        Keys={};
+        Keys.PlayerCam=true;
+        Match.Update(Keys,0);
+        auto& View=Match.Studio;
+        if (!View.PlayerCam || !View.Measured()) return false;
+        if (Match.CourtOnly)
+        {
+            Keys={};
+            Keys.Panels=true;
+            Match.Update(Keys,0);
+        }
+        // Record one pass with the normal speed and end hold.
+        StudyFrames=FMath::CeilToInt(View.End()/(2*View.Rate()))+8;
+        return true;
+    }
+
     bool Finished(const Harbour::Rally& game) const
     {
+        if (StrokeNumber) return Frame>=StudyFrames;
         if (TransitionOnly) return game.State==Harbour::Phase::Ready && game.Clock>=.12f;
         // Retain the score, walk and real service change between points.
         // This clock pauses for a replay. Never end inside the replay.
@@ -269,7 +305,9 @@ void AHarbourGameMode::StartReel()
         return;
     }
     R.ReplayOnly=FParse::Param(FCommandLine::Get(),TEXT("BPReplayOnly"));
-    if (R.ReplayOnly && (!R.Solana || !R.ImpactReplay || R.NextPoint || R.Timing))
+    FParse::Value(FCommandLine::Get(),TEXT("BPStrokeCloseUp="),R.StrokeNumber);
+    if ((R.ReplayOnly && (!R.Solana || !R.ImpactReplay || R.NextPoint || R.Timing)) ||
+        (R.StrokeNumber && (!R.ReplayOnly || R.StrokeNumber<1)))
     {
         FinishDiagnostics(false,TEXT("FILM"));
         return;
@@ -346,6 +384,11 @@ void AHarbourGameMode::StartReel()
         // Render from the reaction. The point and its 120 Hz tape are
         // identical to the full broadcast. Audio starts on picture one.
         if (R.ReplayOnly) R.SimTick=0;
+        if (R.StrokeNumber && !R.OpenPlayer(Tennis))
+        {
+            FinishDiagnostics(false,TEXT("FILM"));
+            return;
+        }
         if (Shot.Line)
         {
             auto& Memory=Tennis.History;

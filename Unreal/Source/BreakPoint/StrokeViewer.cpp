@@ -178,10 +178,12 @@ void FMatchCanvas::Strokes()
     }
     Button(Action::Trace,Lab.Trace?TEXT("T    PATHS ON"):TEXT("T    PATHS OFF"),11,Lab.Trace);
     const auto& Director=Lab.Director;
+    if (!Paired && Lab.Measured())
+        Button(Action::PlayerCam,Lab.PlayerCam ? TEXT("Q   PULL BACK") : TEXT("Q   CLOSE-UP"),11,Lab.PlayerCam);
     if (Inspecting)
-        Button(Action::ImpactCam,TEXT("G     BACK TO POINT"),12,true);
+        Button(Action::ImpactCam,TEXT("G   TO POINT"),11,true);
     else if (!Paired)
-        Button(Action::ImpactCam,Director.Enabled ? TEXT("G     IMPACT CAM ON") : TEXT("G     IMPACT CAM"),12,Director.Enabled);
+        Button(Action::ImpactCam,TEXT("G   IMPACT CAM"),11,Director.Enabled);
     Button(Action::Back,TEXT("ESC    BACK"),11);
     Button(Action::ResetView,TEXT("HOME   RESET"),11);
     const bool Variants=Play.Mode()==Harbour::Session::Comparison::Shots;
@@ -340,5 +342,5 @@ void FMatchCanvas::Strokes()
     Button(Action::NextHit,TEXT("N     CONTACT"),12);
     constexpr const TCHAR* Angles[]={TEXT("THREE-QUARTER"),TEXT("SIDE"),TEXT("REAR"),TEXT("FRONT")};
     const auto Cam=Director.WholeSwing ? TEXT("FULL SWING") : TEXT("AUTO CUT");
-    Button(Action::Camera,FString(TEXT("C      "))+(Director.Enabled ? Cam : Angles[Lab.Camera]),12);
+    Button(Action::Camera,FString(TEXT("C      "))+(Lab.PlayerCam ? TEXT("FULL SWING") : Director.Enabled ? Cam : Angles[Lab.Camera]),12);
 }

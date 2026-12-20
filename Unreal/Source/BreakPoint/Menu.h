@@ -190,7 +190,11 @@ public:
             put(Action::Panels,{left+1032,38,149,49});
             put(Action::Back,{left,38,143,49});
             put(Action::Trace,{left+151,38,172,49});
-            if (!play.Comparing()) put(Action::ImpactCam,{left+706,38,318,49});
+            if (!play.Comparing())
+            {
+                if (play.Studio.Measured()) put(Action::PlayerCam,{left+706,38,147,49});
+                put(Action::ImpactCam,{left+861,38,163,49});
+            }
             if (play.Inspection.Active())
             {
                 put(Action::Audio,{left+331,38,191,49});

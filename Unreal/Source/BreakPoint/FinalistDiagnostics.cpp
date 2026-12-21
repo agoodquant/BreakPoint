@@ -14,7 +14,7 @@ namespace
 {
 // Keep cues in simulation steps. A different monitor or a slow capture
 // should still show the same pose on both sides of a comparison.
-enum class EFitArea : uint8 { Face, Torso, Arm, Guide, Grip, Shorts, Shoe };
+enum class EFitArea : uint8 { Face, Torso, Arm, Guide, Grip, Shorts, Shoe, Palm };
 struct FCourtMark
 {
     int32 Player,Hits,Steps;
@@ -46,6 +46,20 @@ static_assert(UE_ARRAY_COUNT(PortraitCues)==UE_ARRAY_COUNT(FitCues));
 
 // Consecutive deltas on each introduction clock, in simulation ticks.
 // Include the closing ramp, the seal and the slower opening ramp.
+// Hold the service hand in frame from the first turn through the
+// bounce, catch and release. Follow both players onto the grip.
+constexpr FCourtMark HandCues[]={
+    {0,0,1,-59,EFitArea::Palm},{0,0,7,-61,EFitArea::Palm},{0,0,8,4,EFitArea::Palm},
+    {0,0,3,66,EFitArea::Palm},{0,0,7,-73,EFitArea::Palm},{0,0,45,42,EFitArea::Palm},
+    {0,0,7,-89,EFitArea::Palm},{0,0,9,-34,EFitArea::Palm},{0,0,11,55,EFitArea::Palm},
+    {0,-4,10,-52,EFitArea::Palm},{0,-4,16,-62,EFitArea::Palm},{0,-4,5,-70,EFitArea::Palm},
+    {0,-4,3,-73,EFitArea::Palm},{0,-4,7,-76,EFitArea::Palm},
+    {0,1,0,86,EFitArea::Grip},{0,1,17,54,EFitArea::Grip},{0,1,25,2,EFitArea::Grip},
+    {1,2,0,-52,EFitArea::Grip},{1,2,12,48,EFitArea::Grip},
+    {0,3,0,46,EFitArea::Grip},{0,3,14,53,EFitArea::Grip},{0,3,20,-16,EFitArea::Grip}
+};
+static_assert(UE_ARRAY_COUNT(PortraitCues)==UE_ARRAY_COUNT(HandCues));
+
 constexpr FCourtMark EyeCues[]={
     {0,-1,34,-12},{0,-1,9,-12},{0,-1,2,-12},{0,-1,2,-12},{0,-1,2,-12},
     {0,-1,2,-12},{0,-1,2,-12},{0,-1,2,-12},{0,-1,4,-12},{0,-1,4,-12},{0,-1,7,-12},
@@ -105,6 +119,7 @@ void InspectFit(const FCourtMark& Mark,const Harbour::Player& Player,const Harbo
     float Elevation=8.f;
     switch (Mark.Area)
     {
+    case EFitArea::Palm: Aim=Joint(12); Fov=8.2f; Elevation=6.f; break;
     case EFitArea::Grip: Aim=Joint(15); Fov=10.4f; Elevation=14.f; break;
     case EFitArea::Shorts: Aim=Joint(0)*.58+(Joint(5)+Joint(8))*.21; Fov=26.f; break;
     case EFitArea::Shoe: Aim=(Joint(6)+Joint(9))*.5; Fov=32.f; Elevation=16.f; break;
@@ -234,13 +249,14 @@ void AHarbourGameMode::RunFinalistTest()
     constexpr int32 Hold=6;
     const int32 Stage=FinalistFrame/Hold,Frame=FinalistFrame%Hold;
     const bool Fit=FParse::Param(FCommandLine::Get(),TEXT("BPFitStudy"));
+    const bool Hands=FParse::Param(FCommandLine::Get(),TEXT("BPHandStudy"));
     const bool Eyes=FParse::Param(FCommandLine::Get(),TEXT("BPEyeStudy"));
     if (Stage==UE_ARRAY_COUNT(PortraitCues))
     {
         FinishDiagnostics(true,TEXT("FINALISTS"));
         return;
     }
-    const auto& Mark=Eyes ? EyeCues[Stage] : Fit ? FitCues[Stage] : PortraitCues[Stage];
+    const auto& Mark=Eyes ? EyeCues[Stage] : Hands ? HandCues[Stage] : Fit ? FitCues[Stage] : PortraitCues[Stage];
     const int32 Who=Mark.Player;
     auto& Match=Tennis.Game;
     if (Frame==0)
@@ -262,6 +278,7 @@ void AHarbourGameMode::RunFinalistTest()
             if (Tennis.Introducing()) return false;
             if (Mark.Hits==-2) return Match.State==Phase::Toss && Match.Clock>=.39f;
             if (Mark.Hits==-3) return Match.State==Phase::Point;
+            if (Mark.Hits==-4) return Match.State==Phase::Toss;
             return Match.Hits==Mark.Hits;
         };
         for (int32 I=0;I<7200 && !AtCue();++I) Tennis.Update({},Harbour::Session::Step);
@@ -371,7 +388,7 @@ void AHarbourGameMode::RunFinalistTest()
         Aim=Skull+Orientation.RotateVector(FVector(9.,0.,.48));
         Fov=5.15f;
     }
-    else if (Fit)
+    else if (Fit || Hands)
         InspectFit(Mark,Match.Players[Who],View->Athlete.rig,Bodies[Who]->GetComponentTransform(),Aim,Look,Fov);
     const FVector Eye=Aim+Look*308.;
     auto* Lens=TV->GetCameraComponent();

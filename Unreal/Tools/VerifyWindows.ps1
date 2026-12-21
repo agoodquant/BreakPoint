@@ -10,6 +10,7 @@ param(
     [ValidateRange(15,120)][int]$FrameCap=30,
     [switch]$Performance,
     [switch]$Bootstrap,
+    [switch]$HandStudy,
     [switch]$FitStudy,
     [switch]$EyeStudy
 )
@@ -32,6 +33,10 @@ $Flags=@('-BreakPointVerify','-RenderOffscreen','-ForceRes','-windowed',"-ResX=$
 $Flags+="-BPFrameCap=$FrameCap"
 if ($Performance) { $Flags+='-BPQuality=0' }
 if ($Check -ne 'Match') { $Flags+="-BreakPoint$Check" }
+if ($HandStudy) {
+    if ($Check -ne 'Finalists' -or $FitStudy -or $EyeStudy) { throw 'Use -HandStudy with -Check Finalists on its own.' }
+    $Flags+='-BPHandStudy'
+}
 if ($EyeStudy) {
     if ($Check -ne 'Finalists' -or $FitStudy) { throw 'Use -EyeStudy with -Check Finalists on its own.' }
     $Flags+='-BPEyeStudy'

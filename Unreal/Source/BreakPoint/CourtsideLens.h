@@ -32,17 +32,31 @@ struct CourtsideLens
         return std::clamp(keep,.01f,1.f);
     }
 
-    // Project a limb or racket segment into a sight plane centred at
-    // the subject. Ignore parts behind the subject, with a soft edge.
-    static float Cover(Vec a,Vec b,Vec axis,float radius)
+    struct Projection
+    {
+        float Depth,Distance;
+
+        float Cover(float radius) const
+        {
+            return Ease(-.03f,.043f,Depth)*(1-Ease(radius,radius+.118f,Distance));
+        }
+    };
+
+    // Both the soft falloff around a subject and a foreground object
+    // directly in the sightline use the same point on a limb.
+    static Projection ProjectSegment(Vec a,Vec b,Vec axis)
     {
         const float from=a.Dot(axis),to=b.Dot(axis);
-        if (std::max(from,to)<-.02f) return 0;
+        if (std::max(from,to)<-.02f) return {-1,0};
         const Vec u=a-axis*from;
         const Vec v=b-axis*to-u;
         const float t=std::clamp(-u.Dot(v)/std::max(1.e-6f,v.Dot(v)),0.f,1.f);
-        const float gap=(u+v*t).Length();
-        return Ease(-.03f,.043f,from+(to-from)*t)*(1-Ease(radius,radius+.118f,gap));
+        return {from+(to-from)*t,(u+v*t).Length()};
+    }
+
+    static float Cover(Vec a,Vec b,Vec axis,float radius)
+    {
+        return ProjectSegment(a,b,axis).Cover(radius);
     }
 
     // Test only the horizontal frustum planes. A 6.5 metre sphere

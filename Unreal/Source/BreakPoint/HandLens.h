@@ -17,24 +17,41 @@ class HandLens
         Vec Grip,Aim,Shaft,Head,Chest,Hip;
         Vec NearShoulder,Elbow,OtherShoulder,OtherElbow,OtherHand;
 
-        float Obstruction(Vec ray) const
+        // A forearm beside the grip belongs in the shot. An arm in
+        // front of it can cover the fingers for an entire backswing.
+        // Score the exact centre separately from the surrounding frame.
+        struct View
         {
-            const auto cover=[&](Vec a,Vec b,float r){return CourtsideLens::Cover(a,b,ray,r);};
-            // Exclude the last part of each forearm: it belongs in
-            // view when both hands come together on the tape.
-            const float endOn=std::abs(Shaft.Dot(ray));
+            float Surround,Blocked,Strings;
+        };
+
+        View Obstruction(Vec ray) const
+        {
+            float blocked=0;
+            const auto cover=[&](Vec a,Vec b,float outer,float inner)
+            {
+                const auto hit=CourtsideLens::ProjectSegment(a,b,ray);
+                blocked+=Ease(.042f,.071f,hit.Depth)*(1-Ease(-.009f,.02f,hit.Distance-inner));
+                return hit.Cover(outer);
+            };
+            float body=cover(Hip,Chest,.172f,.146f);
+            body+=cover(NearShoulder,OtherShoulder,.119f,.092f);
+            body+=cover(Chest,Head,.092f,.08f);
+            body+=cover(Head,Head,.143f,.122f);
+            const float trunk=blocked;
+            blocked=0;
+            float arm=cover(NearShoulder,Elbow,.081f,.062f);
+            arm+=cover(Elbow,Mix(Elbow,Shaft*(-.024f),.56f),.056f,.044f);
+            arm+=cover(OtherShoulder,OtherElbow,.081f,.062f);
+            arm+=cover(OtherElbow,Mix(OtherElbow,OtherHand,.62f),.059f,.044f);
+            const float along=Shaft.Dot(ray);
+            const float endOn=std::abs(along);
             const float frame=Ease(.58f,.94f,endOn)+2.8f*Ease(.82f,1.f,endOn);
             const float straight=Ease(.72f,.992f,std::abs(Elbow.Unit().Dot(ray)));
-            // A forward-facing camera can look through the mesh of
-            // the net on a low volley. Prefer a clear side seat.
             const float crossing=(Grip.z+ray.z*Throw)*Grip.z<=0 && std::abs(ray.z)>.001f ?
                 1-Ease(1.05f,1.27f,Grip.y-Grip.z*ray.y/ray.z) : 0.f;
-            const float body=cover(Hip,Chest,.172f)+cover(NearShoulder,OtherShoulder,.119f)+
-                             cover(Chest,Head,.092f)+cover(Head,Head,.143f);
-            const float arm=cover(NearShoulder,Elbow,.081f)+cover(Elbow,Elbow*.44f,.056f)+
-                            cover(OtherShoulder,OtherElbow,.081f)+
-                            cover(OtherElbow,Mix(OtherElbow,OtherHand,.63f),.059f);
-            return 5.3f*body+2.24f*arm+frame+.9f*straight+9.f*crossing;
+            const float surround=5.3f*body+2.24f*arm+frame+.9f*straight+9.f*crossing;
+            return {surround,std::max(trunk,blocked),Ease(.915f,.97f,along)};
         }
     };
     std::vector<Sample> Frames;
@@ -75,21 +92,31 @@ public:
         float best=1.e12f;
         // Judge the actual sightline in the backswing and through the
         // release. A seat looking straight down the shaft hides the grip.
-        for (float pitch:{-.217f,.041f,.292f,.527f,.824f})
-        for (int j=-7;j<=11;++j)
+        for (float pitch:{-.217f,.041f,.292f,.527f,.824f,-.38f,-.128f,.162f,.406f,.661f})
+        for (int j=-11;j<=16;++j)
         {
-            const float angle=j*.174f;
+            const float angle=j*.125f;
             const auto axis=space.Direction({wing*std::sin(angle),pitch,std::cos(angle)}).Unit();
             const auto seat=home+axis*Throw;
             float cost=3.8f*std::abs(angle-(high ? .93f : .52f))+4.f*std::abs(pitch-.185f);
-            for (int k=Strike%4;k<=last && cost<best;k+=4)
+            // At each 60 Hz display sample check for an object in front
+            // of the grip. Penalise both a long obstruction and a brief
+            // severe one, including when the strings face the camera.
+            float arm=0,hoop=0;
+            for (int k=Strike%2;k<=last && cost<best;k+=2)
             {
                 const auto& f=Frames[k];
-                const float age=float(std::abs(k-Strike));
-                const float weight=.22f+.78f*(1-Ease(11,56,age));
-                const auto dir=Ray(axis,seat,f.Grip);
-                cost+=weight*f.Obstruction(dir);
+                const auto view=f.Obstruction(Ray(axis,seat,f.Grip));
+                arm=std::max(arm,view.Blocked);
+                hoop=std::max(hoop,view.Strings);
+                cost+=15.f*view.Blocked+22.f*view.Strings;
+                if ((k-Strike)%4==0)
+                {
+                    const float age=float(std::abs(k-Strike));
+                    cost+=(.22f+.78f*(1-Ease(11,56,age)))*view.Surround;
+                }
             }
+            cost+=30.f*arm+44.f*hoop;
             if (cost>=best) continue;
             // The shaft can pass in front of the lens between samples
             // at full speed. Check every tick close to the ball.
@@ -100,7 +127,7 @@ public:
                 const auto dir=Ray(axis,seat,f.Grip);
                 worst=std::max(worst,std::abs(f.Shaft.Dot(dir)));
             }
-            cost+=51.f*Ease(.79f,.995f,worst);
+            cost+=51.f*Ease(.79f,.995f,worst)+180.f*Ease(.922f,.963f,worst);
             if (cost>=best) continue;
             best=cost;
             Axis=axis;

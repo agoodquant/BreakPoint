@@ -54,9 +54,11 @@ void CheckHandView(const CloseUpLens& lens,const Rig& rig,const Moment& m,int si
     Check((halfFrame.Eye-shot.Eye).Length()<.073f &&
           axis.Dot((halfFrame.Focus-halfFrame.Eye).Unit())>std::cos(.015f),
           "no angle jump on a moving hand");
+    const auto direction=(world(hand+shaft)-world(hand)).Unit();
+    Check(direction.Dot((shot.Eye-grip).Unit())<.964f,"keep the hoop off the moving hand during preparation");
     if (std::abs(tick-hit)<=12)
     {
-        const float aligned=std::abs(axis.Dot((world(hand+shaft)-world(hand)).Unit()));
+        const float aligned=std::abs(axis.Dot(direction));
         Check(aligned<.96f,"the camera sees across the shaft through contact");
     }
 }

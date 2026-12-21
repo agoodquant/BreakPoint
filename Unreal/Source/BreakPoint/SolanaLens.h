@@ -22,6 +22,14 @@ public:
         return std::max(0.f,1.f-9.f*width/(16.f*height));
     }
 
+    // Keep a core of yellow felt after FXAA when the scene drops a
+    // resolution step. This is a minimum angular radius in radians.
+    // The lowest step adds about half a pixel across at 1280 x 720.
+    static float BallAngle(float sceneScale)
+    {
+        return .000996f*(1.f+.54f*(1.f-sceneScale));
+    }
+
     // A winner can bounce right back to the boards behind the player.
     // Keep its visible sphere on the same sight line through the stand's
     // near plane. Only the mesh moves. Physics, line calls and the contact

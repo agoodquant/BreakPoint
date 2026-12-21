@@ -136,8 +136,9 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height,double Elapsed
     AppliedStep=Stage;
     const float Base=P.Resolution(Width,Height);
     const float Percent=Harbour::RallyResolution::Percent(Stage,Width,Height,Base);
+    RallyScale=Percent/Base;
     Set(TEXT("r.ScreenPercentage"),Percent);
-    Set(TEXT("r.Tonemapper.Sharpen"),Smooth ? .63f : .24f+1.25f*(1.f-Percent/Base));
+    Set(TEXT("r.Tonemapper.Sharpen"),Smooth ? .63f : .24f+1.25f*(1.f-RallyScale));
     if (!Changed) return;
     PreviousQuality=Key;
     ViewportSize=FIntPoint(Width,Height);

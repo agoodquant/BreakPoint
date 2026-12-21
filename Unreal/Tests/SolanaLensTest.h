@@ -7,6 +7,19 @@ void CheckSolanaLens()
     runner.Z=-12.2f;
     runner.X=0;
     const auto still=rig.Update(runner,{},0,true);
+    // Measure the internal footprint and final diameter separately.
+    // On a near bounce the real ball still sets the size at every step.
+    const float across=1280.f/std::tan(still.Fov*Pi/360.f);
+    const float original=SolanaLens::BallAngle(1.f)*across;
+    Check(original>4.f && original<4.06f,"the regular broadcast keeps its original ball size");
+    for (float scale:{1.f,.875f,.75f})
+    {
+        const float angle=SolanaLens::BallAngle(scale);
+        Check(angle*27.f<BallMotion::Radius && angle*50.f>BallMotion::Radius,
+              "only protect the small end of the ball's perspective");
+        Check(angle*across*scale>=3.4f && angle*across-original<.56f,
+              "the far ball stays legible within a fraction of a pixel of the broadcast size");
+    }
     const HarbourTest::CourtProjection frame(still);
     const auto nearLine=frame({5.485f,0,-11.885f}),farLine=frame({5.485f,0,11.885f});
     Check(std::abs(2*nearLine.x-1-.626f)<.001f && std::abs(nearLine.y-.7856f)<.001f &&

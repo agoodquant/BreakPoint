@@ -1044,8 +1044,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     // The narrow lens resolves the physical diameter at the near end.
     // Preserve a small bright core at the far end without doubling it.
     const FVector RayToBall=Ball->GetComponentLocation()-Eye;
-    const float Floor=FromStand ? .00000996f : .0000158f;
-    float Radius=FMath::Max(Harbour::BallMotion::Radius,float(RayToBall.Size())*Floor);
+    const float BallAngle=FromStand ? Harbour::SolanaLens::BallAngle(RallyScale) : .00158f;
+    const float RangeM=float(RayToBall.Size())*.01f;
+    float Radius=FMath::Max(Harbour::BallMotion::Radius,RangeM*BallAngle);
     if (FromStand)
     {
         const float Depth=float(FVector::DotProduct(RayToBall,(Focus-Eye).GetSafeNormal()))*.01f;

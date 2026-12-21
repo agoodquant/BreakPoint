@@ -64,6 +64,7 @@ private:
     int32 PreviousQuality=INDEX_NONE,AppliedLimit=INDEX_NONE,DiagnosticLimit=0;
     int32 TemporalAction=INDEX_NONE,AppliedStep=0;
     Harbour::RallyResolution Resolution;
+    float RallyScale=1.f;
     FIntPoint ViewportSize{0,0};
     float PlayingFPS=0,BarTime=0;
     FVector2D PreviousMouse{-1,-1};

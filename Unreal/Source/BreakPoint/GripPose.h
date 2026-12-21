@@ -26,10 +26,50 @@ struct StrokeTension
 struct GripPose
 {
     static constexpr Vec Handle{.067f,.019f,.034f};
-    Frame Wrap;
-    float Hold{},Relax{};
+    // The free palm lines up before the fingers close. On release it
+    // retraces the same curve. Use distance to the upper grip so a late
+    // return and a long wind-up both land on the tape without a snap.
+    struct Pair
+    {
+        float Hold{},Seat{},Open{},Spread{};
+        float Lift{},Arc{};
+        Vec Settle{};
 
-    void Set(const Frame& hand,Vec shaft,float clasp,float squeeze)
+        Pair(const Pose& pose,const Player& player)
+        {
+            const float active=BackhandDrive::GuideHand(player);
+            if (active<=0) return;
+            const Vec shaft=pose.bone[16].up;
+            const Vec offset=pose.joint[12]-pose.joint[15]-shaft*.08f;
+            const float miss=offset.Length();
+            const float away=Ease(.056f,.38f,miss);
+            const float guide=active*(1-away);
+            const float open=Ease(.006f,.097f,miss);
+            const float turn=player.TwoHands() ? 1-Ease(.28f,.89f,std::abs(player.MotionTime)) : 0.f;
+            Hold=std::max(turn,guide);
+            Seat=active*(1-Ease(.035f,.159f,miss));
+            Open=guide*Ease(.35f,1.f,open);
+            Spread=guide*Ease(.01f,.37f,open)*(1-.41f*Ease(.65f,1.f,open));
+            Lift=.062f*guide*Ease(.19f,1.f,open);
+            Arc=.137f*4*guide*away;
+            Settle=shaft*(.012f*open*guide)-offset*guide;
+        }
+
+        Vec Shift(Vec shaft,bool lower,Vec palm) const
+        {
+            if (lower) return shaft*(-.0075f*Seat);
+            // Come around the outside of the throat. Project the palm
+            // direction onto the grip plane, letting the arc diminish
+            // smoothly when the wrist turns edge-on.
+            const Vec away=shaft*palm.Dot(shaft)-palm;
+            return shaft*(.0042f*Seat)+Settle+away*Lift-palm.Cross(shaft)*Arc;
+        }
+    };
+
+    Frame Wrap;
+    float Hold{},Relax{},Stack{},Height{},Spread{};
+
+    void Set(const Frame& hand,Vec shaft,float clasp,float squeeze,float seat,float height)
     {
         Hold=Ease(.76f,.987f,clasp);
         if (Hold<=0.f) return;
@@ -40,17 +80,36 @@ struct GripPose
         if (Hold<=0.f) return;
         Wrap=Frame::Segment(axis,1.f);
         Relax=.00195f*(1-squeeze);
+        Stack=.076f*seat;
+        Height=height;
     }
 
     void Apply(Vec open,Vec& point,Vec& normal) const
     {
+        // The thumb clears the near bevel before the four fingertips
+        // sweep around the far side. A linear curl cuts through the grip.
+        if (Spread>0)
+        {
+            const float thumb=Ease(.033f,.057f,open.z)*(1-Ease(.098f,.115f,open.x));
+            const float pads=Ease(.074f,.122f,open.x+.47f*open.z);
+            point.x+=Spread*pads*(.045f*Ease(.087f,.148f,open.x)-.036f*thumb);
+        }
         if (Hold<=0.f) return;
         const float press=Hold*Ease(.003f,.05f,point.x+.48f*point.z);
         Vec offset=point-Handle;
+        // Bring the fingers together before the second hand closes.
+        offset.y*=1.f-Stack;
         // The heel and first knuckles stay planted. Let the finger pads
         // give a little, with the greatest freedom at the last joint.
         const float give=Relax*Ease(.089f,.161f,open.x+.39f*open.z);
-        if (give>0) offset=offset+Vec{offset.x,0,offset.z}.Unit()*give;
+        const float radius=RacketGeometry::HandleRadius(Height+offset.y)-.00013f;
+        const Vec radial{offset.x,0,offset.z};
+        const float r2=radial.Dot(radial);
+        if (give>0 || r2<radius*radius)
+        {
+            const float r=std::sqrt(r2);
+            offset=offset+radial*(std::max(give,radius-r)/std::max(.0001f,r));
+        }
         point=Mix(point,Handle+Wrap.Apply(offset),press);
         normal=Mix(normal,Wrap.Apply(normal),press);
     }

@@ -59,6 +59,15 @@ struct RacketGeometry
     static constexpr float Rim=.012f;
     static constexpr float Butt=-.056f;
     static constexpr float Radius=.0205f;
+    static constexpr float Heel=Butt+.0042f,Bevel=Butt+.0119f,Shaft=.017f;
+    static constexpr float TrimRadius=.018f,TrimBase=.105f,TrimTop=.129f;
+    // Include the moulded heel and the finishing tape under both hands.
+    static float HandleRadius(float y)
+    {
+        if (y<Bevel) return Shaft+(Radius-Shaft)*std::min(1.f,(Bevel-y)/(Bevel-Heel));
+        if (y>TrimBase-.001f) return Shaft+(TrimRadius-Shaft)*Ease(TrimBase-.001f,TrimBase,y);
+        return Shaft;
+    }
 };
 
 struct Rig

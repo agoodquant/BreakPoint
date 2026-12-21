@@ -396,8 +396,19 @@ void CheckBody(const Rig& rig)
                 const auto load=MuscleLoad::From(pose,p);
                 for (const auto* detail:{&mesh,&closer,&reduced}) CheckMuscleFit(*detail,body,load);
             }
-            Check((body.Parts[15].Point(BodyPose::Handle)-pose.joint[16]).Length()<.0001f,
-                  "hitting hand follows handle");
+            // On two-handed drives the hitting hand slides a little
+            // towards the heel, without drifting off the handle axis.
+            const Vec shaft=pose.bone[16].up;
+            const Vec hand=body.Parts[15].Point(BodyPose::Handle)-pose.joint[16];
+            const float slide=hand.Dot(shaft);
+            Check((hand-shaft*slide).Length()<.0001f && slide<=.0001f &&
+                  slide>=(BackhandDrive::GuideHand(p)>0 ? -.0076f : -.0001f),"hitting hand follows handle");
+            if (p.TwoHands() && frame==0)
+            {
+                const Vec upper=body.Parts[12].Point(BodyPose::Handle)-pose.joint[16];
+                Check(std::abs(slide+.0075f)<.0001f && (upper-shaft*.0842f).Length()<.0001f,
+                      "both palms seated at impact");
+            }
             for (int j:{4,5,7,8,10,11,12,13,14,15})
             {
                 const auto& n=body.Parts[j].Normal;

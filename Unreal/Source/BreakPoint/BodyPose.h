@@ -41,7 +41,7 @@ struct BodyPose
         return result.Dot(result)<1.e-6f ? Frame::Along(axis).front : result.Unit();
     }
 
-    void Arm(const Pose& pose,const Player& player,int j,bool advance,float squeeze)
+    void Arm(const Pose& pose,const Player& player,int j,bool advance,float squeeze,const GripPose::Pair& pair)
     {
         const bool racket=j==13;
         const float side=racket ? 1.f : -1.f;
@@ -60,8 +60,7 @@ struct BodyPose
             // The tossing palm stays under the ball while the hitting hand
             // maintains its grip. At the ready position the left hand steadies
             // the throat. A two-handed drive transfers it to the handle.
-            float two=player.TwoHands()
-                ? 1-Ease(.28f,.89f,std::abs(player.MotionTime)) : 0.f;
+            const float two=pair.Hold;
             const float ready=player.Motion<0 ? 1.f :
                 1-Ease(-1.f,-.706f,player.MotionTime)*(1-Ease(.66f,1.f,player.MotionTime));
             const float support=player.ServingStance ? 0.f : ready*(1-player.Run);
@@ -108,9 +107,18 @@ struct BodyPose
         Guides[slot].Thumb=direction;
         Vec inward=t.Cross(direction)*side;
         Frame hand{t,direction,inward};
-        Fingers[slot].Set(hand,shaft,clasp,squeeze);
-        Vec palmPoint=Mix({.082f,.017f,.007f},Handle,close);
-        Vec wrist=grip-hand.Apply(palmPoint);
+        const Vec palmPoint=Mix({.082f,.017f,.007f},Handle,close);
+        if (!racket && pair.Spread>0)
+        {
+            // Open the fingers without unseating the base of the palm.
+            close=std::max(.095f,close-.69f*pair.Open);
+            Fingers[slot].Spread=pair.Spread;
+        }
+        // Shift both hands along the grip, taking the wrists and
+        // forearm skin with them. Keep the string bed on its solved arc.
+        const Vec seat=grip+pair.Shift(shaft,racket,hand.front);
+        Fingers[slot].Set(hand,shaft,clasp,squeeze,pair.Seat,(seat-pose.joint[15]).Dot(shaft));
+        Vec wrist=seat-hand.Apply(palmPoint);
         // The preferred elbow plane also works on a straight arm (the cross
         // product of a fully extended forearm and humerus is nearly zero).
         Vec x=pose.ElbowAxis[int(racket)];
@@ -130,8 +138,9 @@ struct BodyPose
             Parts[j+1].Segment(pose.joint[j+1],pose.joint[j+2],x);
         }
         const StrokeTension load(player);
-        Arm(pose,player,10,advance,load.Squeeze);
-        Arm(pose,player,13,advance,load.Squeeze);
+        const GripPose::Pair pair(pose,player);
+        Arm(pose,player,10,advance,load.Squeeze,pair);
+        Arm(pose,player,13,advance,load.Squeeze,pair);
     }
 
     // Capture the new anatomical axes once per simulation step. A hand pose

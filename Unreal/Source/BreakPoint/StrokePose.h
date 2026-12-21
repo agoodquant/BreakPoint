@@ -391,6 +391,8 @@ struct Pose
                 joint[12]=Mix(joint[12],joint[15]+axis*.08f,grasp);
             }
         }
+        const float cradle=BackhandDrive::Cradle(p);
+        if (cradle>0) joint[12]=Mix(joint[12],joint[15]+axis*.08f,cradle);
         const float awayFromBall=Ease(.047f,.212f,std::abs(SwingArc::Seconds(p)));
         if (p.Motion!=0 && !p.ServingStance && !p.Feeding)
         {

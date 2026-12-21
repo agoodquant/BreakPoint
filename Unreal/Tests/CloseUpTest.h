@@ -120,6 +120,54 @@ float SightError(const Rig& rig,const Player& p,int side,Vec ball,const PlayerFo
     return std::acos(std::clamp(axis.Dot((ball-origin).Unit()),-1.f,1.f))*180.f/Pi;
 }
 
+// Use the skinned hand, including the recovery between strokes.
+// Checking just the wrist joint misses a thumb crossing the tape.
+void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
+{
+    std::ifstream file(LocalFile("Saved/Players/Tour07.skin"),std::ios::binary);
+    if (!file) return;
+    std::vector<uint8_t> data(std::istreambuf_iterator<char>(file),{});
+    BodyMesh mesh;
+    Check(mesh.Load({data.data(),data.size()}),"load the receiver's hand");
+    std::vector<BodyVertex> fingers;
+    for (const auto& v:mesh.Vertices)
+        if (v.Segment==11 && v.Weight>.95f) fingers.push_back(v);
+    Check(fingers.size()>500,"upper hand has a fitted surface");
+
+    int samples=0;
+    Vec prior{},step{};
+    float deepest=0,largest=0,change=0;
+    for (int i=0;i<tape.Count();++i)
+    {
+        const auto& p=tape.Recorded(i).Players[1];
+        Pose pose;
+        pose.Sample(rig,p);
+        const BodyPose body(pose,p);
+        const Vec wrist=body.Parts[12].Origin;
+        if (i>0) largest=std::max(largest,(wrist-prior).Length());
+        if (i>1) change=std::max(change,(wrist-prior-step).Length());
+        step=wrist-prior;
+        prior=wrist;
+        if (!p.TwoHands()) continue;
+        ++samples;
+        const Vec shaft=pose.bone[16].up;
+        for (const auto& v:fingers)
+        {
+            Vec point,normal;
+            v.Sample(body,point,normal);
+            const Vec r=point-pose.joint[16];
+            const float height=shaft.Dot(r);
+            if (height<RacketGeometry::Butt || height>RacketGeometry::TrimTop) continue;
+            const float depth=RacketGeometry::HandleRadius(height)-(r-shaft*height).Length();
+            deepest=std::max(deepest,depth);
+        }
+    }
+    std::printf("Upper grip %d poses, intrusion %.2f mm, peak wrist step %.2f mm, change %.2f mm\n",
+                samples,1000*deepest,1000*largest,1000*change);
+    Check(samples>300 && deepest<.001f,"the upper hand clears the wrap on approach and release");
+    Check(largest<.116f && change<.089f,"no wrist snap on handover to a run");
+}
+
 void CheckPlayerLens(const Rig& rig)
 {
     CheckNeckExtension();
@@ -135,6 +183,7 @@ void CheckPlayerLens(const Rig& rig)
     const int reply=match.PlayerContact(),who=match.CameraPlayer();
     auto& tape=match.History;
     const int winner=tape.FinalContact();
+    CheckUpperGrip(rig,tape);
     Check(match.AtPlayer() && who==1 && reply>=24 && winner>=reply+61 && tape.Recorded(reply).Note.Hitter==who,
           "the first Solana exchange holds for the shot before the winner");
     const auto parked=match.Game.Clock;

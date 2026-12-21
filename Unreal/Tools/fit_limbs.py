@@ -52,13 +52,60 @@ def rotation(src,dst):
     k=np.array([[0,-z,y],[z,0,-x],[-y,x,0]])
     return np.eye(3)+k+k@k/(1+np.dot(a,b))
 
+# The index rests higher on the bevel. The shorter little finger does
+# less of the wrapping, and the thumb lies across the curled middle pad.
+# Offsets and pad centres are in the wrist's local frame in metres.
+# Each row holds the first knuckle offset, second pad, fingertip pad.
+grasp={
+    'index': (.0012, (.088,.052,.046), (.0655,.055,.056)),
+    'middle':(.0005, (.083,.0265,.053),(.0595,.029,.055)),
+    'ring': (-.00015,(.085,.006,.0515),(.062,.009,.055)),
+    'pinky':(-.0023, (.087,-.013,.045),(.069,-.010,.0565)),
+    'thumb':(0.,     (.036,.047,.05),  (.044,.038,.064))
+}
+
+
+def separate_pads(x,names,weld,centre,spread):
+    """Resolve neighbouring finger pads in the closed hand, including UV splits."""
+    digits=[np.unique(weld[np.char.startswith(names,name+'_')]) for name in grasp]
+    constraints=[]
+    for high,low,direction in [(0,1,(0,1,0)),(1,2,(0,1,0)),(2,3,(0,1,0)),
+                               (4,1,(-.72,.47,.49)),(4,0,(-.74,-.49,.48))]:
+        # Compare the edges of nearby pads along a shared normal.
+        # Keep the thumb oblique to the fingers it crosses.
+        a,b=digits[high],digits[low]
+        delta=x[a,None]-x[b]
+        axis=unit(np.array(direction,dtype=float))
+        along=delta@axis
+        side=np.linalg.norm(delta-along[...,None]*axis,axis=2)
+        i,j=np.nonzero((side<.005)&(along<.004)&(along>-.007))
+        if len(i):
+            # Allow a small curved space at the sides of each pad.
+            gap=.00074-.00023*np.square(side[i,j]*1000.)
+            constraints.append((a[i],b[j],gap,axis))
+    for _ in range(10):
+        move=np.zeros_like(x)
+        for a,b,gap,axis in constraints:
+            error=np.maximum(0.,gap-(x[a]-x[b])@axis)
+            up=np.zeros(len(x))
+            down=np.zeros(len(x))
+            np.maximum.at(up,a,error)
+            np.maximum.at(down,b,error)
+            move+=(up-down)[:,None]*axis
+        if np.max(np.abs(move))<.00003:
+            break
+        x+=.28*move+.21*spread(move)
+        radius=(x-centre)*[1.,0.,1.]
+        x+=unit(radius)*np.maximum(.01705-np.linalg.norm(radius,axis=1),0.)[:,None]
+
+
 def curl_hand(p,n,bones,names,tri):
     # In hand space X runs toward the fingertips, Y along the handle,
     # Z into the palm. Fit the individual phalanges before relaxing the
     # web. The index keeps a small gap above the other three fingers.
     hand=p.copy()
     normal=n.copy()
-    for finger in ('index','middle','ring','pinky','thumb'):
+    for finger in grasp:
         which=np.flatnonzero([s.startswith(finger+'_') for s in names])
         if not len(which): continue
         origin=np.array([bones[finger+'_0'+str(i)] for i in range(1,4)])
@@ -71,7 +118,7 @@ def curl_hand(p,n,bones,names,tri):
             length=np.linalg.norm(np.diff(pivot,axis=0),axis=1)
             spread={'index':.006,'middle':.0015,'ring':-.001,'pinky':-.004}[finger]
             palm=np.array([.089+.36*(x-.089),.865*y+.002,.004+.44*z])
-            knuckle=np.array([.095,y+spread,palm[2]+length[0]*.94])
+            knuckle=np.array([.095+grasp[finger][0],y+spread,palm[2]+length[0]*.94])
             knuckle[2]=np.clip(knuckle[2],.042,.053)
             joint=np.array([knuckle[0]-length[1]*.89,y+spread*1.25,.060])
             target=np.array([palm,knuckle,joint,joint+[-.017,spread*.1,-.008]])
@@ -96,13 +143,7 @@ def curl_hand(p,n,bones,names,tri):
         mid_group=np.char.startswith(names[which],finger+'_02')
         pad=closed[end_group].mean(axis=0) if end_group.any() else target[3]
         joint=closed[mid_group].mean(axis=0) if mid_group.any() else target[2]
-        if finger=='thumb':
-            distal=np.array([.046,.026,.058])
-            second=np.array([.037,.045,.049])
-        else:
-            fan={'index':.053,'middle':.030,'ring':.009,'pinky':-.010}[finger]
-            distal=np.array([.061 if finger!='pinky' else .066,fan,.055])
-            second=np.array([.085,fan-.002,.050])
+        _,second,distal=grasp[finger]
         distance=np.linalg.norm(pt-pivot[0],axis=1)[:,None]
         s1=np.linalg.norm(pivot[1]-pivot[0])
         s2=np.linalg.norm(pivot[2]-pivot[0])
@@ -111,10 +152,10 @@ def curl_hand(p,n,bones,names,tri):
         closed+=mid*((second-joint)*(1-tip)+(distal-pad)*tip)
         hand[which]=closed
         normal[which]=unit(detail)
-    return settle_grip(p,n,hand,normal,tri)
+    return settle_grip(p,n,hand,normal,tri,names)
 
 
-def settle_grip(p,n,h,nn,tri):
+def settle_grip(p,n,h,nn,tri,names):
     """Fit the overgrip and distribute strain at the knuckles, once at bake time."""
     # UV seams share positions. Constrain each physical edge exactly once.
     fixed,weld=np.unique(p,axis=0,return_inverse=True)
@@ -154,6 +195,7 @@ def settle_grip(p,n,h,nn,tri):
             x+=.33*lap*ease(.00010,.0023,np.linalg.norm(lap,axis=1))[:,None]*(count>1)
         r=(x-c)*[1.,0.,1.]
         x+=unit(r)*np.maximum(.01705-np.linalg.norm(r,axis=1),0.)[:,None]
+    separate_pads(x,names,weld,c,distribute)
     # Transport detail from the phalanges and add the curvature of the
     # solved surface. The left and right wrist bases have opposite parity.
     def normal_at(points):

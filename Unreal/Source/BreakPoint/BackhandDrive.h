@@ -106,6 +106,23 @@ struct BackhandDrive
         return Mix(trailing,Throat(grip,shaft),Support(p)*(1-block));
     }
 
+    // A two-hander waits with the upper hand on the handle. The off
+    // arm is free to balance a sprint and backs away on a different shot.
+    static float GuideHand(const Player& p)
+    {
+        if (!p.Backhand || p.ServingStance || p.Feeding || p.Motion==0) return 0;
+        if (p.TwoHands()) return 1.f;
+        const float ready=p.Motion<0 ? 1.f :
+            1-Ease(-1.f,-.68f,p.MotionTime)*(1-Ease(.72f,1.f,p.MotionTime));
+        return ready*(1-Ease(.03f,.19f,p.RestTime));
+    }
+
+    static float Cradle(const Player& p)
+    {
+        const float recovery=p.TwoHands() && p.MotionTime>0 ? Ease(.72f,1.f,p.MotionTime) : 1.f;
+        return GuideHand(p)*recovery*(1-Ease(.23f,.88f,p.Run));
+    }
+
     // In a two-handed finish the upper hand rides with the racket.
     // Let it move toward the throat first, then open to the free side
     // instead of drawing a straight line through the other wrist.
@@ -114,7 +131,8 @@ struct BackhandDrive
         const float guide=Ease(.312f,.502f,phase)*(1-Ease(.706f,.946f,phase));
         if (guide<=0.f) return hand;
         const float open=Ease(.541f,.832f,phase);
-        const Vec route=Mix(shaft*.082f,spine.Apply({-.191f,.093f,.156f}),open);
+        const float slide=Ease(.413f,.573f,phase)*(1-Ease(.664f,.806f,phase));
+        const Vec route=Mix(shaft*.082f,spine.Apply({-.191f,.093f,.156f}),open)+shaft*(.049f*slide);
         return Mix(hand,grip+route,guide);
     }
 

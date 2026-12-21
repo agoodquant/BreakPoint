@@ -196,7 +196,8 @@ void CheckGripContact(const Rig& rig)
                         Vec point,normal;
                         v.Sample(body,point,normal);
                         const Vec r=point-pose.joint[15];
-                        const float clearance=(r-shaft*shaft.Dot(r)).Length()-.0172f;
+                        const float height=shaft.Dot(r);
+                        const float clearance=(r-shaft*height).Length()-RacketGeometry::HandleRadius(height);
                         Check(std::isfinite(clearance) && normal.Dot(normal)<=1.001f,"finite curled grip");
                         worst=std::max(worst,-clearance);
                         if (std::abs(clearance)<.001f) ++touch;

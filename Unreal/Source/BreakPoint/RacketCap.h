@@ -55,8 +55,8 @@ struct RacketCap
     {
         const Vec centre=model.rig.bind[16];
         constexpr float base=RacketGeometry::Butt;
-        constexpr float neck=base+.0119f;
-        constexpr float shaft=.017f;
+        constexpr float neck=RacketGeometry::Bevel;
+        constexpr float shaft=RacketGeometry::Shaft;
         for (auto& v:model.parts[4].vertices)
         {
             if (v.primary!=16) continue;
@@ -67,7 +67,7 @@ struct RacketCap
             const bool lip=p.y<-.101f;
             const bool shoulder=p.y<-.09f;
             const float r=shoulder ? RacketGeometry::Radius : shaft;
-            const float y=lip ? base : shoulder ? base+.0042f : neck;
+            const float y=lip ? base : shoulder ? RacketGeometry::Heel : neck;
             const Vec radial=Vec{p.x,0,p.z}.Unit();
             v.point=centre+radial*r+Vec{0,y,0};
             v.normal=lip ? radial : (radial+Vec{0,.208f,0}).Unit();
@@ -89,12 +89,62 @@ struct RacketCap
         }
     }
 
+    // The black finishing tape has an 18-sided rim at a different
+    // angle from the overgrip. Roll its lower edge onto the white
+    // wrap, then close the top where both branches of the throat enter.
+    static constexpr int TrimSides=18;
+    static void SealTrim(Section& trim,Vec grip)
+    {
+        const Vec up{0,1,0};
+        const auto ring=[&](float radius,float height,float lean,float slope)
+        {
+            const int start=int(trim.vertices.size());
+            for (int i=0;i<TrimSides;++i)
+            {
+                const float a=Pi*.25f+i*(2*Pi/TrimSides);
+                const Vec radial{std::cos(a),0,std::sin(a)};
+                SkinVertex v;
+                v.primary=16;
+                v.point=grip+up*height+radial*radius;
+                v.normal=(radial*lean+up*slope).Unit();
+                trim.vertices.push_back(v);
+            }
+            return start;
+        };
+        const auto join=[&](int low,int high)
+        {
+            for (int i=0;i<TrimSides;++i)
+            {
+                const int j=(i+1)%TrimSides;
+                trim.indices.insert(trim.indices.end(),{low+i,high+i,low+j,low+j,high+i,high+j});
+            }
+        };
+        constexpr float base=RacketGeometry::TrimBase,TrimTop=RacketGeometry::TrimTop;
+        const int bevel=ring(.01638f,base-.00071f,.16f,-1.f);
+        const int lip=ring(RacketGeometry::TrimRadius,base,1.f,-.18f);
+        join(bevel,lip);
+        const int bottom=ring(RacketGeometry::TrimRadius,TrimTop,1.f,.23f);
+        const int middle=ring(.01748f,TrimTop+.00086f,.86f,1.f);
+        const int top=ring(.01531f,TrimTop+.00147f,0.f,1.f);
+        join(bottom,middle);
+        join(middle,top);
+        const int hub=int(trim.vertices.size());
+        SkinVertex center;
+        center.primary=16;
+        center.point=grip+up*(TrimTop+.00147f);
+        center.normal=up;
+        trim.vertices.push_back(center);
+        for (int i=0;i<TrimSides;++i)
+            trim.indices.insert(trim.indices.end(),{hub,top+(i+1)%TrimSides,top+i});
+    }
+
     static void Fit(Athlete& model)
     {
         if (model.parts.size()<=8) return;
         FitHandle(model);
         auto& graphite=model.parts[8];
         auto& chalk=model.parts[4];
+        SealTrim(graphite,model.rig.bind[16]);
         const Vec origin=model.rig.bind[16]+Vec{0,RacketGeometry::Butt,0};
         const Vec out{0,-1,0};
         auto add=[&](Section& section,Vec p,Vec normal)

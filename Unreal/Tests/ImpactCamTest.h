@@ -74,22 +74,45 @@ void CheckImpactClock(const Rig& rig)
 void CheckRacketCap(Athlete& model)
 {
     const int base=int(model.parts[8].indices.size());
+    const int original=int(model.parts[8].vertices.size());
     RacketCap::Fit(model);
     const auto& cap=model.parts[8];
     const Vec end=model.rig.bind[16]+Vec{0,RacketGeometry::Butt,0};
-    float area=0;
+    const Vec grip=model.rig.bind[16];
+    int matched=0;
+    for (int i=original;i<int(cap.vertices.size());++i)
+    {
+        const auto& v=cap.vertices[i];
+        const Vec local=v.point-grip;
+        const auto r=Vec{local.x,0,local.z};
+        if (v.primary!=16 || std::abs(r.Length()-RacketGeometry::TrimRadius)>.000001f ||
+            std::abs(local.y-RacketGeometry::TrimTop)>.000001f) continue;
+        bool flush=false;
+        for (int k=0;k<original && !flush;++k)
+            flush=(cap.vertices[k].point-v.point).Length()<.000001f;
+        Check(flush,"moulded throat matches the existing rim");
+        ++matched;
+    }
+    Check(matched==RacketCap::TrimSides,"throat collar has an outer lip");
+    float area=0,topArea=0,lowerArea=0;
     for (int i=base;i<int(cap.indices.size());i+=3)
     {
         const auto& a=cap.vertices[cap.indices[i]];
         const Vec edge=cap.vertices[cap.indices[i+1]].point-a.point;
         const Vec side=cap.vertices[cap.indices[i+2]].point-a.point;
         const Vec cross=edge.Cross(side);
-        Check(a.primary==16 && a.point.y<=end.y && cross.Dot(a.normal)>0,"racket end faces outward");
-        area-=.5f*cross.y;
+        Check(a.primary==16 && cross.Dot(a.normal)>0,"racket end faces outward");
+        if (a.point.y<=end.y) area-=.5f*cross.y;
+        else if (a.point.y>=grip.y+RacketGeometry::TrimTop-.000001f) topArea+=.5f*cross.y;
+        else lowerArea-=.5f*cross.y;
     }
     const float radius=RacketGeometry::Radius;
     const float expected=.5f*RacketCap::Sides*radius*radius*std::sin(2*Pi/RacketCap::Sides);
     Check(std::abs(area-expected)<.000001f,"closed grip covers the full end of the handle");
+    const float r=RacketGeometry::TrimRadius;
+    const float disc=.5f*RacketCap::TrimSides*r*r*std::sin(2*Pi/RacketCap::TrimSides);
+    Check(std::abs(topArea-disc)<.000001f && lowerArea>.00012f,
+          "trim closes against the overgrip and both sides of the throat");
 }
 
 void CheckWeave(const Athlete& source)
@@ -98,6 +121,7 @@ void CheckWeave(const Athlete& source)
     model.rig=source.rig;
     model.parts.resize(StringBed::Part+1);
     model.parts[4]=source.parts[4];
+    model.parts[8]=source.parts[8];
     auto& weave=model.parts.back();
     weave=source.parts[StringBed::Part];
     const int first=int(weave.vertices.size());

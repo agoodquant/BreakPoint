@@ -98,6 +98,26 @@ void FCourtLids::Light(TArray<FVector>& SkinNormals,float Blink) const
     }
 }
 
+void FCourtLids::Root::Shape()
+{
+    const double RootPitch=Top ? -.109+.077*Slant : -.597;
+    const double Turn=(Top?.906:-.373)*Curl;
+    FVector Centre=FVector::ZeroVector;
+    const auto Direction=[&](double T)
+    {
+        const double Angle=RootPitch+Turn*T;
+        return FVector(FMath::Cos(Angle),Side*Slant,FMath::Sin(Angle)).GetSafeNormal();
+    };
+    for (int32 I=0;I<=3;++I)
+    {
+        const double T=I/3.;
+        if (I) Centre+=Direction((I-.5)/3.)*(Size/3.);
+        const FVector Axis=Direction(T);
+        const FVector Across=(FVector::RightVector-Axis*Axis.Y).GetSafeNormal();
+        Knots[I]={Centre,Across*(Width*(1.-.921*T)),FVector::CrossProduct(Axis,Across)};
+    }
+}
+
 void FCourtLids::Bind(UProceduralMeshComponent* Head,int32 Face,bool Fitted)
 {
     auto* Surface=Head->GetProcMeshSection(Face);
@@ -142,11 +162,12 @@ void FCourtLids::Bind(UProceduralMeshComponent* Head,int32 Face,bool Fitted)
                     const double T=(J+Variety.FRandRange(.07f,.94f))/Count;
                     const FVector P=FMath::Lerp(Rest[A],Rest[B],T);
                     const double Extent=FMath::Clamp((FMath::Abs(P.Y)-1.98)/2.46,0.,1.);
-                    const double Size=(Top?.487:.203)*Variety.FRandRange(.68f,1.16f)*
+                    const double Size=(Top?.582:.237)*Variety.FRandRange(.674f,1.16f)*
                         (.44+.56*FMath::Sin(Extent*2.75));
                     Roots.Add({A,B,T,FMath::Sign(P.Y),Size,
-                        .46*Extent+Variety.FRandRange(-.12f,.12f),Variety.FRandRange(.71f,1.14f),
-                        (Top?.011:.007)*Variety.FRandRange(.73f,1.23f),Top});
+                        .58*Extent+Variety.FRandRange(-.16f,.16f),Variety.FRandRange(.68f,1.22f),
+                        (Top?.0144:.0084)*Variety.FRandRange(.746f,1.218f),Top});
+                    Roots.Last().Shape();
                 }
             }
         }
@@ -160,7 +181,7 @@ void FCourtLids::Bind(UProceduralMeshComponent* Head,int32 Face,bool Fitted)
     for (int32 Index=0;Index<Roots.Num();++Index)
     {
         const int32 Base=Pigment.Num();
-        const uint8 Brown=uint8(Variety.RandRange(4,12));
+        const uint8 Brown=uint8(Variety.RandRange(2,8));
         for (int I=0;I<8;++I) Pigment.Add(FColor(Brown,uint8(Brown*.69f),uint8(Brown*.47f),255));
         for (int J=Base;J<Base+6;J+=2)
         {
@@ -199,22 +220,34 @@ FVector FCourtLids::CloseAt(const FVector& Rest,TConstArrayView<FVector> Skin) c
 
 void FCourtLids::Pose(TConstArrayView<FVector> Skin,double Closure)
 {
-    int32 V=0;
+    double S[2],C[2];
+    FMath::SinCos(&S[0],&C[0],.172*Closure);
+    FMath::SinCos(&S[1],&C[1],-1.084*Closure);
+    // Each curved shaft was integrated in lid coordinates. Changing the
+    // blink rotates that curve about its root without stretching the tip.
+    int32 First=0;
     for (const auto& Hair:Roots)
     {
-        const FVector Base=FMath::Lerp(Skin[Hair.A],Skin[Hair.B],Hair.Fraction);
-        const double Pitch=Hair.Top ? -.235-.96*Closure : -.70;
-        const double Curl=(Hair.Top?.50:-.216)*Hair.Curl;
-        for (int32 I=0;I<=3;++I)
+        const FVector Join=FMath::Lerp(Skin[Hair.A],Skin[Hair.B],Hair.Fraction);
+        const FVector EdgeDir=(Skin[Hair.B]-Skin[Hair.A]).GetSafeNormal()*Hair.Side;
+        // Follow the arch on the outer corner. A little of the nominal
+        // eye axis remains where adjacent rim vertices nearly coincide.
+        const FVector Across=(FVector::RightVector+EdgeDir*.527).GetSafeNormal();
+        const FVector Forward=FVector::CrossProduct(Across,FVector::UpVector).GetSafeNormal();
+        const FVector Rise=FVector::CrossProduct(Forward,Across).GetSafeNormal();
+        const int32 Blink=int32(Hair.Top);
+        const FVector X=Forward*C[Blink]+Rise*S[Blink];
+        const FVector Z=Rise*C[Blink]-Forward*S[Blink];
+        const auto World=[&](const FVector& V) {return X*V.X+Across*V.Y+Z*V.Z;};
+        const FVector Anchor=Join-Forward*.012+Rise*(Hair.Top?.011:-.007);
+        for (int32 J=0;J<=3;++J)
         {
-            const double T=I/3.;
-            const FVector Tangent(1.,Hair.Side*Hair.Slant,Pitch+Curl*T);
-            const FVector P=Base+Tangent*(Hair.Size*T)+FVector(-.017,0.,Hair.Top?.006:-.005);
-            const FVector Width=FVector(-Hair.Side*Hair.Slant,1.,.13)*Hair.Width*(1.-.94*T);
-            const FVector N=FVector::CrossProduct(Tangent,Width).GetSafeNormal();
-            Normals[V]=Normals[V+1]=N;
-            Points[V++]=P-Width;
-            Points[V++]=P+Width;
+            const auto& Bend=Hair.Knots[J];
+            const FVector Centre=Anchor+World(Bend.Point);
+            const FVector Width=World(Bend.Width);
+            Normals[First]=Normals[First+1]=World(Bend.Normal);
+            Points[First++]=Centre-Width;
+            Points[First++]=Centre+Width;
         }
     }
 }

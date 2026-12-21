@@ -106,7 +106,23 @@ bool MatchesHandle(UProceduralMeshComponent* Model,bool Detailed)
 
 bool MatchesGroom(UProceduralMeshComponent* Head,const FHarbourExpression& Face)
 {
-    if (Face.HairSection==INDEX_NONE) return false;
+    if (Face.HairSection==INDEX_NONE || Face.Lids.Section==INDEX_NONE) return false;
+    const auto* Fringe=Head->GetProcMeshSection(Face.Lids.Section);
+    const auto& Roots=Face.Lids.Roots;
+    if (!Fringe || !Fringe->bSectionVisible || Roots.Num()<100 ||
+        Fringe->ProcVertexBuffer.Num()!=8*Roots.Num()) return false;
+    // Check rendered positions. Each of the three segments must keep
+    // its length on a full blink, squint or upwards glance.
+    for (int32 J=0;J<Roots.Num();J+=11)
+    {
+        const auto Centre=[&](int32 I)
+        {
+            const int32 K=8*J+2*I;
+            return .5*(Fringe->ProcVertexBuffer[K].Position+Fringe->ProcVertexBuffer[K+1].Position);
+        };
+        for (int32 I=0;I<3;++I)
+            if (FMath::Abs((Centre(I+1)-Centre(I)).Size()-Roots[J].Size/3.)>.00005) return false;
+    }
     const auto* Section=Head->GetProcMeshSection(Face.HairSection);
     const auto* Brush=Head->GetMaterial(Face.HairSection);
     if (!Section || !Brush || Brush->GetName()!=TEXT("M_CourtHair") ||

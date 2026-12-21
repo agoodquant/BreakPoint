@@ -19,6 +19,9 @@ struct FCourtLids
         int32 A,B;
         double Fraction,Side,Size,Slant,Curl,Width;
         bool Top;
+        struct Knot {FVector Point,Width,Normal;};
+        Knot Knots[4]{};
+        void Shape();
     };
     Socket Eyes[2];
     TArray<Root> Roots;

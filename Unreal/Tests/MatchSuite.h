@@ -379,6 +379,17 @@ void CheckBody(const Rig& rig)
         for (const auto& v:detail->Vertices) stitches+=int(v.Stitch>=0);
         Check(stitches==2*WristFit::Around*(WristFit::Rows+1),"preserve both edges of the elastic");
     }
+    for (int j=0;j<=WristFit::Rows;++j)
+    for (int i=0;i<WristFit::Around;++i)
+    {
+        const auto here=WristFit::Thread(WristFit::Stitch(i,j));
+        const auto next=WristFit::Thread(WristFit::Stitch((i+1)%WristFit::Around,j));
+        Check(std::abs(here.x*here.x+here.y*here.y-1.f)<.00001f &&
+              std::abs(here.z*WristFit::Width+WristFit::Start-WristFit::Height(j))<.000001f,
+              "the cotton coordinates follow the full height of the fitted wristband");
+        Check(std::abs((next-here).Length()-2*std::sin(Pi/WristFit::Around))<.00001f,
+              "the terry loops wrap across the closing triangle without reversing");
+    }
     for (int i:kit.Indices) Check(i>=0 && i<int(kit.Vertices.size()),"trainer mesh indices");
     for (const auto& v:kit.Vertices)
         Check(v.Normal.Dot(v.Normal)>.92f && v.Point.Length()<.29f,"trainer size and normals");

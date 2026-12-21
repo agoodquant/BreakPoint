@@ -51,7 +51,7 @@ foreach ($Name in @('materials','surface_materials','sportswear','skyline')) {
     & $Editor $Project -run=pythonscript "-script=$PSScriptRoot\$Name.py" @Options @Flags "-AbsLog=$Log"
     if ($LASTEXITCODE) { throw "Court material build failed. Inspect $Log." }
 }
-foreach ($Name in @('M_MatchKit','M_Weave','M_Masonry','M_Grandstand','M_ProKit','M_Carbon','M_Horizon','M_Pennant','M_ClubGlass','M_FloodPrint','M_CourtBall','M_Topsoil','M_Hard')) {
+foreach ($Name in @('M_MatchKit','M_Weave','M_Masonry','M_Grandstand','M_ProKit','M_CourtKit','M_CourtWear','M_Carbon','M_Horizon','M_Pennant','M_ClubGlass','M_FloodPrint','M_CourtBall','M_Topsoil','M_Hard')) {
     if (!(Test-Path -LiteralPath "$Game\Content\Harbour\$Name.uasset")) { throw "Missing court material $Name." }
 }
 Write-Output 'Court materials ready.'

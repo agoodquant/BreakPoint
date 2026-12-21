@@ -35,6 +35,15 @@ struct WristFit
         }();
         return ring;
     }
+    // A pair of unit-circle coordinates keeps a continuous course
+    // across the seam, including the last triangle back to spoke zero.
+    // The third coordinate runs along the forearm in material space.
+    static Vec Thread(int stitch)
+    {
+        const Vec spoke=Directions<Around>()[stitch%Around];
+        return {spoke.x,spoke.z,float(stitch/Around)/Rows};
+    }
+
     struct Envelope
     {
         float Bounds[Sides][std::size(Slopes)]{};

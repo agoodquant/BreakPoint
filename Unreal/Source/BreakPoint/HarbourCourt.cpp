@@ -261,19 +261,36 @@ void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInter
     auto& Binding=Bodies[Away?1:0];
     auto& Wear=Binding.Shoes();
     auto& Buffer=Binding.Accessories;
+    const bool Detail=Binding.Detail==Harbour::KitDetail::CloseUp;
     if (Initial)
     {
         Buffer={};
+        UMaterialInterface* Cotton=Detail ? LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/Harbour/M_CourtWear.M_CourtWear"),nullptr,LOAD_NoWarn) : nullptr;
         auto Count=int32(Wear.Vertices.size());
         Buffer.Points.SetNumUninitialized(Count);
         Buffer.Normals.SetNumUninitialized(Count);
         Buffer.UV.Reserve(Count);
         Buffer.Colors.Reserve(Count);
+        if (Cotton) Buffer.SurfaceUV.Reserve(Count);
         for (const auto& V:Wear.Vertices)
         {
-            Buffer.UV.Emplace(V.U,V.V);
+            // UV1/2 contain velocity. Keep the wrap in UV3 and the
+            // course height in UV0, stationary in the moving fabric.
+            if (Cotton && V.Stitch>=0)
+            {
+                const auto Yarn=Harbour::WristFit::Thread(V.Stitch);
+                Buffer.SurfaceUV.Emplace(Yarn.x,Yarn.y);
+                Buffer.UV.Emplace(0.f,Yarn.z);
+            }
+            else
+            {
+                if (Cotton) Buffer.SurfaceUV.Add(FVector2D::ZeroVector);
+                Buffer.UV.Emplace(V.U,V.V);
+            }
             Buffer.Colors.Emplace(Colour(V.Tint).ToFColor(false));
         }
+        if (Cotton) Material=Cotton;
         Buffer.Faces.Append(Wear.Indices.data(),int32(Wear.Indices.size()));
     }
     Harbour::WristFit Wrists;
@@ -293,6 +310,11 @@ void FHarbourView::FitAccessories(UProceduralMeshComponent* Model,UMaterialInter
     });
     if (Initial) Buffer.Build(Model,Index,Material,FLinearColor::White);
     else Buffer.UpdatePlayer(Model,Index,WriteVelocity);
+    if (Detail && !Buffer.SurfaceUV.IsEmpty())
+    {
+        if (auto* MID=Cast<UMaterialInstanceDynamic>(Model->GetMaterial(Index)))
+            MID->SetScalarParameterValue(TEXT("Moisture"),Binding.Tension.Heat);
+    }
 }
 
 void FHarbourView::FBodyBinding::BindLimbs(const Harbour::BodyMesh& Source)

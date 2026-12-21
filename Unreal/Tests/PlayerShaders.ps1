@@ -25,7 +25,7 @@ $null=New-Item -ItemType Directory -Path $Cache -Force
 # occasionally a four-channel result from another expression.
 $Groups=@{
     1='Held Aperture Edge Activity Dry Glance Gap Effort Roots Raised Blow PressHeat LiftHeat LeftTrail RightTrail Moisture'
-    2='Anatomy Coord EyeUV Visibility Exposure Strain Site'
+    2='Anatomy Coord EyeUV Visibility Exposure Strain Site Spoke'
     3='Wool World Centre Pad0 Pad1 Pad2 Pad3 Pad4 Pad5 Pad6 Pad7 Pad8 Pad9 Pad10 Pad11 AnatomyMask State Base Micro HeadRay Visor Detail Field Position Pigment NormalWS Observer Sclera IrisMap Rim Axis Ray Complexion Dye Weights Beads Press Lift Act Pull LeftDrop RightDrop'
     4='Motion'
 }
@@ -48,6 +48,7 @@ $Signatures=[ordered]@{
     PalmShade='3 Wool World Centre Held Pad0 Pad1 Pad2 Pad3 Pad4 Pad5 Pad6 Pad7 Pad8 Pad9 Pad10 Pad11'
     SkinMotion='4 Coord Press PressHeat Lift LiftHeat Act Raised Pull Blow'
     Sweat='3 Coord Effort LeftDrop LeftTrail RightDrop RightTrail'
+    Terry='3 Coord Spoke Moisture'
     TourFolds='4 Coord Act Raised'
 }
 $All=Get-ChildItem -LiteralPath $Shaders -Filter '*.hlsl' -File

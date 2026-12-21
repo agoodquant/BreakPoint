@@ -58,6 +58,39 @@ class Material:
         ue.log('BP_EQUIPMENT '+self.name)
 
 
+def weave_normal(m,uv,field,shaders):
+    """Reconstruct the cloth normal from the height in centimetres."""
+    m.mat.set_editor_property('tangent_space_normal',False)
+    vertex_normal=m.node(ue.MaterialExpressionVertexNormalWS,-1985,1510)
+    smooth=m.node(ue.MaterialExpressionVertexInterpolator,-1475,1502)
+    if not edit.connect_material_expressions(vertex_normal,'',smooth,''):
+        raise RuntimeError('Cannot interpolate the fitted fabric normals')
+    position=m.node(ue.MaterialExpressionWorldPosition,-1235,1783)
+    normal=m.custom('Knit surface gradient in world space',
+                    dict(Coord=uv,NormalWS=smooth,Position=position,Field=field),
+                    (shaders/'KnitNormal.hlsl').read_text(encoding='utf-8'),x=-603,y=1137)
+    m.connect(normal,port.MP_NORMAL)
+
+
+def make_court_wear():
+    """The cuff and trainers share one draw call on each close-up model."""
+    m=Material('M_CourtWear',True)
+    shaders=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())) / 'Tools' / 'AthleteShaders'
+    uv=m.node(ue.MaterialExpressionTextureCoordinate,-1640,-380)
+    ring=m.node(ue.MaterialExpressionTextureCoordinate,-1670,511,coordinate_index=3)
+    tint=m.node(ue.MaterialExpressionVertexColor,-1650,-142)
+    base_color=m.swatch('Color',(1,1,1),-1650,93)
+    pique=m.node(ue.MaterialExpressionTextureSample,-1620,-735,texture=assets.load_asset(base+'/Pique'))
+    sweat=m.node(ue.MaterialExpressionScalarParameter,-1660,796,parameter_name='Moisture',default_value=0.)
+    field=m.custom('Terry loops and binding',dict(Coord=uv,Spoke=ring,Moisture=sweat),
+                   (shaders/'Terry.hlsl').read_text(encoding='utf-8'),x=-1160,y=615)
+    weave_normal(m,uv,field,shaders)
+    cloth=m.custom('Cotton and pique',dict(Tint=tint,Dye=base_color,Stitch=pique,Field=field),
+                   'return Tint.rgb*Dye.rgb*lerp(.843+.274*Stitch.rgb,Field.yyy,Field.z);')
+    m.connect(cloth,port.MP_BASE_COLOR)
+    m.finish(.787,.186)
+
+
 def shirt_relief(m,uv,vertex,cloth):
     """Reconstruct woven detail from the same moving folds as the shirt mesh."""
     shaders=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())) / 'Tools' / 'AthleteShaders'
@@ -67,16 +100,7 @@ def shirt_relief(m,uv,vertex,cloth):
         raise RuntimeError('Cannot read jersey moisture')
     field=m.custom('Seams and tension in the cut cloth',dict(Coord=uv,Strain=strain,Moisture=wet),
                    (shaders/'KnitField.hlsl').read_text(encoding='utf-8'),x=-1235,y=831)
-    m.mat.set_editor_property('tangent_space_normal',False)
-    vertex_normal=m.node(ue.MaterialExpressionVertexNormalWS,-1985,1510)
-    smooth=m.node(ue.MaterialExpressionVertexInterpolator,-1475,1502)
-    if not edit.connect_material_expressions(vertex_normal,'',smooth,''):
-        raise RuntimeError('Cannot interpolate the draped shirt normals')
-    position=m.node(ue.MaterialExpressionWorldPosition,-1235,1783)
-    normal=m.custom('Knit surface gradient in world space',
-                    dict(Coord=uv,NormalWS=smooth,Position=position,Field=field),
-                    (shaders/'KnitNormal.hlsl').read_text(encoding='utf-8'),x=-603,y=1137)
-    m.connect(normal,port.MP_NORMAL)
+    weave_normal(m,uv,field,shaders)
     facing=m.node(ue.MaterialExpressionTwoSidedSign,-886,-849)
     return m.custom('Occlusion under stitching and folded cuffs',
                     dict(ColorIn=cloth,Field=field,Coord=uv,Facing=facing),
@@ -319,9 +343,11 @@ write_deformation = run_path(str(Path(ue.Paths.convert_relative_path_to_full(
 
 make_kit()
 make_kit(close=True)
+make_court_wear()
 make_ball()
 make_detail_ball()
 make_hardware()
-for material in ('/Game/Harbour/M_ProKit','/Game/Harbour/M_CourtKit','/Game/Harbour/M_Carbon',
+for material in ('/Game/Harbour/M_ProKit','/Game/Harbour/M_CourtKit','/Game/Harbour/M_CourtWear',
+                 '/Game/Harbour/M_Carbon',
                  '/Game/Harbour/M_Knit','/Game/HarbourPlayers/M_Athlete'):
     write_deformation(material)

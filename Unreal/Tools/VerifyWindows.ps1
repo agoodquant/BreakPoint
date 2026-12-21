@@ -10,7 +10,8 @@ param(
     [ValidateRange(15,120)][int]$FrameCap=30,
     [switch]$Performance,
     [switch]$Bootstrap,
-    [switch]$FitStudy
+    [switch]$FitStudy,
+    [switch]$EyeStudy
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
@@ -31,6 +32,10 @@ $Flags=@('-BreakPointVerify','-RenderOffscreen','-ForceRes','-windowed',"-ResX=$
 $Flags+="-BPFrameCap=$FrameCap"
 if ($Performance) { $Flags+='-BPQuality=0' }
 if ($Check -ne 'Match') { $Flags+="-BreakPoint$Check" }
+if ($EyeStudy) {
+    if ($Check -ne 'Finalists' -or $FitStudy) { throw 'Use -EyeStudy with -Check Finalists on its own.' }
+    $Flags+='-BPEyeStudy'
+}
 if ($FitStudy) {
     if ($Check -ne 'Finalists') { throw '-FitStudy requires -Check Finalists.' }
     $Flags+='-BPFitStudy'

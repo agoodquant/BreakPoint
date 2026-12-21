@@ -13,88 +13,60 @@ FVector FCourtLids::Edge::Sample(double Y,TConstArrayView<FVector> Positions) co
     return FMath::Lerp(A,B,T);
 }
 
-namespace
+// The closed and half-closed surfaces already include the moving fold
+// and its normals. The remaining error comes from fitting a different
+// eye opening and from adding a lifted cheek to a closing upper lid.
+void FCourtLids::FitContact(const FProcMeshSection& Surface)
 {
-// Accumulate a face normal weighted by the sine of each corner angle.
-// Weighting by area alone would favour the long triangles over the
-// much smaller ones that turn in at the lashes.
-void AccumulateLid(TArray<FVector>& Sums,const TArray<FVector>& Shape,int32 I,int32 J,int32 K)
-{
-    const FVector A=Shape[J]-Shape[I],B=Shape[K]-Shape[J],C=Shape[I]-Shape[K];
-    const FVector N=FVector::CrossProduct(A,B);
-    const double U=A.SizeSquared(),V=B.SizeSquared(),W=C.SizeSquared();
-    if (FMath::Min3(U,V,W)<1.e-12) return;
-    Sums[I]+=N/FMath::Sqrt(U*W);
-    Sums[J]+=N/FMath::Sqrt(U*V);
-    Sums[K]+=N/FMath::Sqrt(V*W);
-}
-}
-
-void FCourtLids::FitNormals(const FProcMeshSection& Surface,const TArray<FVector>& Rest)
-{
-    // A blink is applied outside the expression rig. Measure the change in
-    // the upper fold once on the full face, before the skin is partitioned.
+    Contact.Reset();
     const auto& Mesh=Surface.ProcVertexBuffer;
-    const auto& Tris=Surface.ProcIndexBuffer;
-    TArray<FVector> Closed=Rest,OpenSlope,ClosedSlope;
-    TArray<float> Amount,Curve;
-    Amount.Init(0.f,Rest.Num());
-    Curve.Init(0.f,Rest.Num());
-    OpenSlope.Init(FVector::ZeroVector,Rest.Num());
-    ClosedSlope.Init(FVector::ZeroVector,Rest.Num());
-    for (int32 I=0;I<Rest.Num();++I)
+    for (int32 I=0;I<Mesh.Num();++I)
     {
-        const auto& P=Rest[I];
-        const double D=FMath::Abs(FMath::Abs(P.Y)-3.14);
-        if (P.X<8.11 || D>1.68 || P.Z< -1.25 || P.Z>1.97) continue;
-        const FVector Travel=CloseAt(P,Rest);
-        Closed[I]+=Travel;
-        // Use the same UV rim as the lashes. Stop before the brow and
-        // feather out at each canthus so the tear duct keeps its shape.
+        const auto& P=Mesh[I].Position;
         const auto& UV=Mesh[I].UV0;
         const double S=FMath::Abs(UV.X-.5);
-        const double Height=.37231+1.94*FMath::Square(S-.121)-UV.Y;
-        if (S<.084 || S>.161 || Height<-.001 || Height>.054) continue;
-        Amount[I]=float((1.-FMath::SmoothStep(.64,1.39,D))*FMath::SmoothStep(8.25,9.07,P.X)*
-                        FMath::SmoothStep(.015,.335,-Travel.Z));
-        Curve[I]=float(FMath::SmoothStep(-.0009,.002,Height)*(1.-FMath::SmoothStep(.014,.022,Height)));
-    }
-    for (int32 T=0;T+2<Tris.Num();T+=3)
-    {
-        const int32 I=Tris[T],J=Tris[T+1],K=Tris[T+2];
-        if (Amount[I]+Amount[J]+Amount[K]<=0) continue;
-        AccumulateLid(OpenSlope,Rest,I,J,K);
-        AccumulateLid(ClosedSlope,Closed,I,J,K);
-    }
-    Folds.Reset();
-    for (int32 I=0;I<Rest.Num();++I)
-    {
-        if (Amount[I]<=0.f) continue;
-        FVector A=OpenSlope[I],B=ClosedSlope[I];
-        if (!A.Normalize() || !B.Normalize()) continue;
-        const auto& N=Mesh[I].Normal;
-        if (FVector::DotProduct(A,N)<0) A*=-1.;
-        if (FVector::DotProduct(B,N)<0) B*=-1.;
-        // At full closure the thin sheet over the cornea follows the
-        // globe. Round off the facets here, retaining the scan's fold
-        // nearer the brow and its sharp turn at the lash line.
-        const FVector Axis(8.25,FMath::Sign(Closed[I].Y)*3.14,.48);
-        const FVector Radial=(Closed[I]-Axis).GetSafeNormal();
-        const FVector Shift=FMath::Lerp(B-A,Radial-N,.76*Curve[I])*Amount[I];
-        if (!Shift.IsNearlyZero()) Folds.Add({I,Shift});
+        if (P.X<7.9 || S<.083 || S>.164 || UV.Y<.335 || UV.Y>.428) continue;
+        const double D=FMath::Square(S-.121);
+        const bool Upper=UV.Y<.38;
+        const double Margin=Upper ? .37231+1.94*D : .38816-.86*D;
+        const double Weight=FMath::SmoothStep(.083,.097,S)*(1.-FMath::SmoothStep(.15,.164,S))*
+            (1.-FMath::SmoothStep(.0035,.029,FMath::Abs(UV.Y-Margin)));
+        if (Weight>0.) Contact.Add({I,Weight*(Upper ? .79 : -.21)});
     }
 }
 
-void FCourtLids::Light(TArray<FVector>& SkinNormals,float Blink) const
+void FCourtLids::Seal(TArray<FVector>& Skin,double Shut) const
 {
-    // Retain the scan's fine detail and the brow and cheek contributions
-    // already accumulated by the facial rig. Only add the blink component.
-    if (Blink<=.05f) return;
-    const double Weight=FMath::SmoothStep(.05f,.95f,Blink);
-    for (const auto& F:Folds)
+    if (Shut<.48 || Contact.IsEmpty()) return;
+    const double Amount=FMath::SmoothStep(.48,.89,Shut);
+    // Interpolate one measured correction per column. Read the entire
+    // unmodified aperture before displacing either of its two margins.
+    constexpr int32 Count=25;
+    constexpr double Begin=1.91,Step=.1025;
+    FVector Delta[2][Count]{};
+    for (int32 Side=0;Side<2;++Side)
     {
-        FVector& N=SkinNormals[F.Index];
-        N=(N+F.Shift*Weight).GetSafeNormal(UE_SMALL_NUMBER,N);
+        const auto& Lid=Eyes[Side];
+        if (Lid.Upper.Indices.Num()<8 || Lid.Lower.Indices.Num()<8) continue;
+        for (int32 I=0;I<Count;++I)
+        {
+            const double Y=Begin+I*Step;
+            const FVector Gap=Lid.Upper.Sample(Y,Skin)-Lid.Lower.Sample(Y,Skin);
+            // Keep the upper margin just in front of the lower one.
+            // Leave room for the remaining aperture until full closure.
+            const double Cap=1.29*(1.-Shut)-.012;
+            const double Z=FMath::Clamp(Gap.Z,-.016,Cap)-Gap.Z;
+            const double X=FMath::Clamp(Gap.X,.018,.062)-Gap.X;
+            Delta[Side][I]=FVector(X*FMath::SmoothStep(.82,.995,Shut),0.,Z)*Amount;
+        }
+    }
+    for (const auto& Point:Contact)
+    {
+        FVector& P=Skin[Point.Index];
+        const double Column=FMath::Clamp((FMath::Abs(P.Y)-Begin)/Step,0.,double(Count-1));
+        const int32 I=FMath::Min(Count-2,FMath::FloorToInt(Column));
+        const auto& D=Delta[int32(P.Y>0.)];
+        P+=FMath::Lerp(D[I],D[I+1],Column-I)*Point.Weight;
     }
 }
 
@@ -172,7 +144,7 @@ void FCourtLids::Bind(UProceduralMeshComponent* Head,int32 Face,bool Fitted)
             }
         }
     }
-    if (Fitted) FitNormals(*Surface,Rest);
+    if (Fitted) FitContact(*Surface);
     if (Roots.IsEmpty()) return;
     auto* Brush=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_Hair.M_Hair"),nullptr,LOAD_NoWarn);
     if (!Brush) return;
@@ -208,10 +180,10 @@ FVector FCourtLids::CloseAt(const FVector& Rest,TConstArrayView<FVector> Skin) c
     const double Bottom=Bound ? Eye.Lower.Sample(Y,Skin).Z : -.223;
     const double Opening=FMath::Clamp(Top-Bottom,.09,1.29);
     const double Rim=FMath::Clamp(Rest.Z,Bottom,Bottom+Opening);
-    const double Contact=Bottom+.263*Opening;
+    const double SeamHeight=Bottom+.263*Opening;
     // The upper lid travels farther. A small overlap at the lash line
     // closes the slit, including for deep-set and asymmetric eyes.
-    const double Travel=(Contact-Rim)*1.085;
+    const double Travel=(SeamHeight-Rim)*1.085;
     const double Upper=FMath::SmoothStep(.1,.78,(Rim-Bottom)/Opening);
     const double Mask=FMath::SmoothStep(8.11,8.695,Rest.X)*(1.-FMath::SmoothStep(1.13,1.61,D))*
         (1.-FMath::SmoothStep(.02,1.02,FMath::Abs(Rest.Z-Rim)));

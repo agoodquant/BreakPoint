@@ -1,66 +1,88 @@
-// EyeUV is the refracted point on the rotating iris. The lid margins
-// and reflected roof belong to the outer cornea, never to the pigment.
+// The iris and pupil sit behind the cornea. Their refracted UVs move
+// with the gaze. Distances from the lids and incident sky do not.
 float3 N=normalize(NormalWS);
 float3 V=normalize(Observer);
 float2 p=EyeUV-.5;
 float r=length(p);
 float size=length(fwidth(EyeUV));
-float angle=atan2(p.y,p.x);
-float detail=1.-smoothstep(.009,.049,size);
-float pitch=size/max(.06,r);
-float grain=sin(33.*angle+1.78*sin(12.*angle+45.*r));
-grain+=.7*sin(78.*angle+6.*sin(13.*angle-14.*r))*(1.-smoothstep(.02,.091,pitch));
-float ring=1.-smoothstep(.164,.243,r);
-float field=dot(IrisMap.rgb,float3(.45,.34,.21));
-float bands=lerp(.82,.54+.862*field,detail);
-float3 iris=Pigment.rgb*(.169+ring*(.795+.155*detail*grain))*bands;
-float border=clamp(.332*size,.003,.027);
+float border=clamp(.38*size,.003,.03);
+float detail=1.-smoothstep(.012,.068,size);
+float angle=atan2(p.y,p.x+1.e-7);
+float pitch=size/max(.063,r);
+float strand=sin(26.*angle+1.6*sin(11.*angle+37.*r));
+strand+=.69*sin(71.*angle+5.*sin(13.*angle-15.*r))*(1.-smoothstep(.029,.118,pitch));
+float field=dot(IrisMap.rgb,float3(.51,.31,.18));
+float weave=lerp(.88,.51+1.07*field,detail);
 float pupil=smoothstep(Aperture-border,Aperture+border,r);
-float collarette=pupil*(1.-smoothstep(Aperture+.024,Aperture+.082,r));
-iris+=float3(.024,.01,.0031)*detail*collarette*(1.+.264*grain);
-iris*=1.-.53*smoothstep(.18,.234,r);
-float3 body=lerp(float3(.0012,.00084,.00078),iris,pupil);
+float ring=pupil*(1.-smoothstep(Aperture+.017,Aperture+.069,r));
+// Light gathers across the lower half of the recessed pigment. The
+// inner ring is warmer and the outer limbus stays dark at oblique views.
+float fill=smoothstep(-.147,.199,p.y-.24*p.x);
+float3 iris=Pigment.rgb*weave*(.601+.702*fill+.193*detail*strand);
+iris+=float3(.031,.013,.0033)*detail*ring*(1.+.39*strand);
+iris*=.963-.772*smoothstep(.166,.239,r);
+float3 body=lerp(float3(.00084,.00068,.00058),iris,pupil);
 float upper=(Rim.r-.502)*3.312;
 float lower=(Rim.g-.502)*3.312;
-float off=abs(Rim.b-.502)*3.312;
-float corner=smoothstep(.52,1.19,off);
-float3 white=lerp(float3(.29,.26,.243),float3(.217,.109,.085),corner);
+float side=(Rim.b-.502)*3.312;
+float corner=smoothstep(.54,1.169,abs(side));
+float3 white=lerp(float3(.29,.259,.246),float3(.24,.109,.085),corner);
 white*=lerp(float3(.408,.352,.349),float3(1.04,1.01,1.03),saturate(Sclera.rgb*1.34));
-white*=.749-.234*smoothstep(.15,.456,r);
-body=lerp(body,white,smoothstep(.221-border,.251+border,r));
-float lash=.221+.779*smoothstep(-.021,.516,upper);
-float rim=.266+.734*smoothstep(-.022,.234,lower);
+white*=.792-.253*smoothstep(.15,.456,r);
+body=lerp(body,white,smoothstep(.219-border,.251+border,r));
+float lash=.182+.818*smoothstep(-.029,.51,upper);
+float rim=.316+.684*smoothstep(-.023,.234,lower);
 float bevel=1.-.505*corner;
 body*=lash*rim*bevel;
 
-// Sky openings and roof supports in world space. Pixel coverage keeps
-// their reflections from popping on and off as the lids narrow.
+// Two differently sized openings in the stands. Reflect their *world*
+// directions in the optical normals so a turn carries them over the
+// pupil. Integrate thin edges over a pixel to avoid shimmering on pans.
 float3 ray=reflect(-V,N);
-float arc=atan2(ray.y,ray.x)*1.909859;
-float bay=abs(frac(arc+.18)-.5);
-float soft=clamp(.43*length(fwidth(ray)),.016,.48);
-float aperture=1.-smoothstep(.092,.223+soft,bay);
-float frame=1.-smoothstep(.024,.093+soft,abs(ray.z-.41));
-float daylight=.685+.315*cos(arc*.523599+1.16);
-float gleam=daylight*frame*(.032+.906*aperture)*(.129/(.129+soft));
-float canopy=.026*smoothstep(.221,.476,ray.z)*(1.-smoothstep(.65,.942,ray.z));
-// The light stands and the open courtside run lower than the roof.
-// Their narrower reflection is visible even in a slight squint.
-float sill=1.-smoothstep(.01,.041+soft,abs(ray.z-.147-.047*ray.y));
-float low=sill*(.003+.051*aperture*aperture)*(.068/(.068+soft));
+float2 axis=float2(.812,.584);
+float azimuth=dot(ray.xy,axis);
+float crossway=dot(ray.xy,float2(-axis.y,axis.x));
+float soft=clamp(.41*length(fwidth(ray)),.017,.52);
+float roof=ray.z-.369-.068*crossway;
+float band=1.-smoothstep(.073,.154+soft,abs(roof));
+float opening=1.-smoothstep(.075,.19+soft,abs(azimuth-.16*crossway));
+float bay=1.-smoothstep(.036,.11+soft,abs(crossway+.344*azimuth));
+float post=1.-smoothstep(.011,.04+soft,abs(azimuth-.264*crossway));
+float sky=smoothstep(.066,.46,ray.z)*(1.-smoothstep(.59,.93,ray.z));
+float primary=lerp(.58,1.14,smoothstep(-.27,.16,crossway))*opening;
+float reflected=band*(primary+.425*bay)*(1.-post*.64)*(.152/(.152+soft));
+float canopy=sky*(.024+.026*saturate(.51+.66*azimuth));
+float sill=1.-smoothstep(.015,.064+soft,abs(ray.z-.117-.057*azimuth));
+float bounce=sill*(.012+.073*opening+.029*bay)*(.105/(.105+soft));
 float coverage=1.-smoothstep(.069,.213,size);
-float clear=smoothstep(.01,.1,upper)*smoothstep(.01,.123,lower);
-float wet=clear*coverage*bevel;
+float clear=smoothstep(.019,.119,upper)*smoothstep(.017,.129,lower);
 float fresnel=pow(1.-saturate(dot(N,V)),3.);
-// Keep reflected radiance independent of the key on the iris. The
-// occlusion at the lid still cuts off reflections as the eye closes.
-float reflection=(gleam+canopy+low+.023*fresnel)*wet;
+// The server can look almost straight down at the ball. Trace the wet
+// surface to the painted court in centimetres when the sky is hidden.
+// Integrate the markings over the footprint of a pixel on the ground.
+float2 paint=abs(Position.xy+ray.xy*(Position.z/max(.078,-ray.z)));
+float2 blur=clamp(.62*fwidth(paint),1.24,81.);
+float2 outer=abs(paint-float2(1184.,548.5));
+float baseline=1.-smoothstep(3.,5.+blur.x,outer.x);
+float service=(1.-smoothstep(1.,3.+blur.x,abs(paint.x-638.)))*(1.-smoothstep(411.,416.,paint.y));
+float singles=min(outer.y,abs(paint.y-409.));
+float sidelines=1.-smoothstep(1.,3.+blur.y,singles);
+float deck=max(max(baseline,service)*7./(7.+blur.x)*(1.-smoothstep(548.,555.,paint.y)),
+               sidelines*4./(4.+blur.y)*(1.-smoothstep(1187.,1192.,paint.x)));
+float stripe=deck*smoothstep(.14,.47,-ray.z);
+float surface=(reflected+canopy+bounce+.121*stripe+.028*fresnel)*clear;
+// A little reflected clay and a warmer inner corner.
+float low=smoothstep(.12,.51,-ray.z)*(1.-smoothstep(.72,1.,-ray.z));
+body+=float3(.0054,.0021,.00094)*low*lash*rim*bevel;
+float inner=1.-smoothstep(.069,.32,abs(side+.91));
+body+=float3(.018,.0034,.0029)*inner*rim;
 
-// The shallow meniscus hugs the lower lid. Only a short section
-// reflects an opening at a given view angle.
-float margin=abs(lower-.042);
-float film=(1.-smoothstep(.006,.03+min(.024,.29*size),margin));
-float glint=smoothstep(.127,.39,off)*(1.-smoothstep(.5,.719,off));
-float tear=film*(.016+.086*aperture)*smoothstep(.054,.17,upper);
-tear+=glint*.024*(1.-smoothstep(.047,.131,abs(upper-.14)));
-return float4(body,reflection+tear*bevel*coverage);
+// The lower tear line is measured on the moving globe in centimetres.
+// A wet sliver catches light at the lid instead of darkening the iris.
+float dy=clamp(fwidth(lower),.022,.198);
+float meniscus=1.-smoothstep(.008,.034+.48*dy,abs(lower-.044));
+float sweep=1.-smoothstep(.102,.565,abs(side+.34*azimuth+.129));
+float sparkle=.039+.186*sweep*(.54+.46*opening)+.093*bay;
+float tear=meniscus*sparkle*(.058/(.058+dy))*smoothstep(.052,.152,upper);
+tear+=inner*.033*(1.-smoothstep(.019,.089,abs(upper-.116)));
+return float4(body,(surface+tear)*bevel*coverage);

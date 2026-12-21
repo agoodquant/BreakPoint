@@ -34,6 +34,15 @@ struct ContactGaze
         return {direction.Unit()*focus,hold};
     }
 
+    // The server opens the lids for the high toss a little before
+    // fixation. Hold the opening through contact, even on the first
+    // frame of a seek when there is no previous gaze to filter from.
+    static float TossLids(float vertical,float swing)
+    {
+        const float ready=Ease(-.224f,-.092f,swing)*(1.f-Ease(.06f,.149f,swing));
+        return vertical+.74f*ready*(.17f-vertical);
+    }
+
     static float Narrow(float effort,float fixation,float pitch)
     {
         // The fitted cheek and orbital muscles already raise the lower

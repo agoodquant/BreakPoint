@@ -60,6 +60,33 @@ void FFinalistRig::FPart::Sample(const Harbour::StrokeExpression& Pose)
     });
 }
 
+bool FFinalistRig::ReadLidLight(FArchive& Source,const uint8* Visibility,int32 N)
+{
+    int32 Count=0;
+    Source<<Count;
+    if (Source.IsError() || Count<=0 || Count>N || Source.TotalSize()-Source.Tell()<6LL*Count)
+        return false;
+    LidLight.Reserve(Count);
+    for (int32 I=0;I<Count;++I)
+    {
+        uint16 Index;
+        uint8 A,B,C,D;
+        Source<<Index<<A<<B<<C<<D;
+        if (Index>=N || (I && Index<=LidLight.Last().Index)) return false;
+        const FVector2D Open(Visibility[2*Index]/255.,Visibility[2*Index+1]/255.);
+        LidLight.Add({int32(Index),Open,FVector2D(A/255.,B/255.)-Open,FVector2D(C/255.,D/255.)-Open});
+    }
+    return !Source.IsError();
+}
+
+void FFinalistRig::ShadeLids(TArray<FVector2D>& Visibility,const Harbour::StrokeExpression& Pose) const
+{
+    using Key=Harbour::FaceAction;
+    const double Half=Pose[Key::HalfBlink],Closed=Pose[Key::CloseEyes];
+    for (const auto& Light:LidLight)
+        Visibility[Light.Index]=Light.Open+Light.ToHalf*Half+Light.ToClosed*Closed;
+}
+
 bool FFinalistRig::Bind(UProceduralMeshComponent* Head,int32 Skin,int32 TeethIndex,const FString& Path)
 {
     if (TeethIndex==INDEX_NONE || !FPaths::FileExists(Path)) return false;
@@ -71,11 +98,11 @@ bool FFinalistRig::Bind(UProceduralMeshComponent* Head,int32 Skin,int32 TeethInd
     Source<<Tag<<Channels<<N;
     auto& Vertices=Head->GetProcMeshSection(Skin)->ProcVertexBuffer;
     const auto& Mouth=Head->GetProcMeshSection(TeethIndex)->ProcVertexBuffer;
-    if (Tag!=0x31435441 || Channels!=uint32(Harbour::FaceAction::Count) ||
-        N!=Vertices.Num() || Source.TotalSize()-Source.Tell()<2LL*N) return false;
+    if (Tag!=0x32435441 || Channels!=uint32(Harbour::FaceAction::Count) ||
+        N<=0 || N>MAX_uint16 || N!=Vertices.Num() || Source.TotalSize()-Source.Tell()<2LL*N) return false;
     const auto* Visibility=Bytes.GetData()+Source.Tell();
     Source.Seek(Source.Tell()+2LL*N);
-    if (!Face.Read(Source,N) || !Dentition.Read(Source,Mouth.Num()) ||
+    if (!ReadLidLight(Source,Visibility,N) || !Face.Read(Source,N) || !Dentition.Read(Source,Mouth.Num()) ||
         Source.IsError() || Source.Tell()!=Source.TotalSize()) return false;
     // Bind the margins by UV so neither the bake order nor a repack
     // of the fitted player changes which skin drives the mouth light.

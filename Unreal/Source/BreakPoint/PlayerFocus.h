@@ -252,7 +252,9 @@ struct PlayerFocus
             .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win+.047f*player.Effort+.052f*Brace;
         Squint=move(Squint,fitted && !portrait ? ContactGaze::Narrow(tension,fixation,EyesY) : tension,
                     10.f+12.f*fixation);
-        LidFollow=move(LidFollow,std::clamp(-EyesY,-.28f,.17f),19.f);
+        const float follow=std::clamp(-EyesY,-.28f,.17f);
+        const bool serve=fitted && !portrait && visible && !player.Feeding && player.Motion==0;
+        LidFollow=move(LidFollow,serve ? ContactGaze::TossLids(follow,swing) : follow,19.f);
         const float inhale=.5f+.5f*std::sin(clock*2.31f+.17f*std::sin(.78f*clock));
         const float effort=portrait ? 0.f : player.Effort;
         const float exhale=player.Motion>=0 && !portrait && !player.Feeding ?
@@ -269,6 +271,7 @@ struct PlayerFocus
             Perspiration=std::clamp(.188f+player.Fatigue*1.32f+.42f*effort,.188f,1.f);
         pose.bone[3]=head;
         Actions.Sample(player,pose,after,phase,portrait,Composure);
+        if (fitted) Actions.Lids(Blink,Squint,LidFollow);
         CheekLag=fitted && !portrait ? player.Tissue.CheekLag(Actions[FaceAction::Clench]) : Vec{};
         Initialized=true;
     }

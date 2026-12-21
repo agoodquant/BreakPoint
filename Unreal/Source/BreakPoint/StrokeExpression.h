@@ -18,6 +18,19 @@ struct StrokeExpression
         for (int i=0;i<int(FaceAction::Count);++i) Weights[i]+=(next.Weights[i]-Weights[i])*t;
     }
 
+    // Interpolate the two solutions of the facial rig. The half blink
+    // keeps the sheet over the curvature of the eye. Looking down already
+    // brings the upper lid down, so release that shape as a blink takes over.
+    void Lids(float blink,float squint,float follow)
+    {
+        using Key=FaceAction;
+        const float shut=std::clamp(blink+(1.f-blink)*squint,0.f,1.f);
+        (*this)[Key::HalfBlink]=2.f*std::min(shut,1.f-shut);
+        (*this)[Key::CloseEyes]=std::max(0.f,2.f*shut-1.f);
+        (*this)[Key::LookUp]=std::clamp(1.42f*follow,0.f,.48f)*(1.f-shut);
+        (*this)[Key::LookDown]=std::clamp(-1.11f*follow,0.f,.35f)*(1.f-shut);
+    }
+
     // A raised shoulder compresses the cheek before the stroke and
     // the other side takes the strain on the way through. Use the actual
     // spacing of cheek and deltoid, even on a stretched defensive swing.

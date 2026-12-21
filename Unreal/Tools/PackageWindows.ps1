@@ -54,6 +54,13 @@ foreach ($Material in @('M_Finals','M_FinalistBody','M_CourtHair','Home_Press','
 foreach ($Player in @('Home','Tour07')) {
     $File=Join-Path $Root "Saved\Players\$Player.act"
     if (!(Test-Path -LiteralPath $File)) { throw "Missing $Player facial movements. Run Tools\PreparePlayers.ps1." }
+    # A stale action set would silently fall back to the simpler head.
+    $Reader=[IO.BinaryReader]::new([IO.File]::OpenRead($File))
+    try {
+        if ($Reader.ReadUInt32() -ne 0x32435441 -or $Reader.ReadUInt32() -ne 24) {
+            throw "Outdated facial movements for $Player. Run Tools\PreparePlayers.ps1 to fit the eyelids."
+        }
+    } finally { $Reader.Dispose() }
     Copy-Item -LiteralPath $File -Destination "$Runtime\$Player.act"
 }
 $Crowd=@(0..7 | ForEach-Object {'Seat{0:d2}' -f $_}) + @('Home','Visitor','Tour02','Tour03','Tour04','Tour05','Tour06','Tour08')

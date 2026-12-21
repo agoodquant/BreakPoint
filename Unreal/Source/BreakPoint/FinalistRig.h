@@ -25,6 +25,12 @@ struct FFinalistRig
     struct FMargin { int32 Index=INDEX_NONE; FVector Rest{}; };
     FMargin Margin[2][Harbour::MouthLight::Columns];
     TArray<FVector2D> Exposure;
+    // Two visibility radii on the folding skin. Indices refer to the
+    // source head until the face splits off from the skull during bind.
+    struct FLidLight {int32 Index; FVector2D Open,ToHalf,ToClosed;};
+    TArray<FLidLight> LidLight;
+    bool ReadLidLight(FArchive& Source,const uint8* Visibility,int32 Count);
+    void ShadeLids(TArray<FVector2D>& Visibility,const Harbour::StrokeExpression& Pose) const;
     FPart Face,Dentition;
     int32 ToothSection=INDEX_NONE;
     TArray<FVector> Rest,Normals,Teeth,Directions;

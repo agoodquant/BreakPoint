@@ -130,13 +130,13 @@ def fit_actions(v, original):
     return delta
 
 
-def visibility(v, faces, opening, hat):
+def visibility(v, faces, offset, normals, hat, sample=None):
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     # Cosine-weighted visibility anchored to the fitted skin, sampled just
     # off neutral so the wet lip borders can come apart. Keep two radii:
     # a near crease and the softer overall shape under the jaw and peak.
-    rest = v[:, :3]+opening*.31
+    rest = v[:, :3]+offset
     triangles = faces.tolist()
     points = rest.tolist()
     if hat:
@@ -158,8 +158,8 @@ def visibility(v, faces, opening, hat):
                                                np.sqrt(1-p)], axis=1)]
     up = Vector((0, 0, 1))
     result = np.zeros((len(v), 2))
-    for i in range(len(v)):
-        normal = Vector(v[i, 3:6])
+    for i in (range(len(v)) if sample is None else sample):
+        normal = Vector(normals[i])
         if normal.length < .1:
             continue
         origin = Vector(rest[i])+normal*.013
@@ -187,6 +187,46 @@ def smooth_normals(v, tri, shared):
     out = np.stack([np.bincount(indices, np.repeat(x, 3), minlength=len(v))
                     for x in raw.T], axis=1)
     return unit(out[shared])
+
+
+def eyelid_light(v, tri, d, hat, output):
+    # Covered skin emerges from the fold as it travels over the globe.
+    # Recast both visibility radii on the moving surface, using the same
+    # posed normals as the runtime. Keep the transition inside the orbit.
+    opening = .31*d[0]
+    neutral = visibility(v, tri, opening, v[:, 3:6], hat)
+    output.write(struct.pack('<I', len(neutral)))
+    output.write(neutral.tobytes())
+
+    def edge(distance, radius, feather):
+        x = np.clip((radius-distance)/feather, 0., 1.)
+        return x*x*(3.-2.*x)
+
+    s = np.abs(v[:, 9]-.5)
+    y = v[:, 10]
+    w = edge(np.abs(s-.121), .054, .014)*edge(np.abs(y-.374), .06, .022)
+    w *= v[:, 0] > 7.5
+    # Give the two vertex smoothing passes a border beyond the falloff.
+    sample = np.flatnonzero((s > .04) & (s < .21) & (y > .26) & (y < .49))
+    shared = np.unique(v[:, :3], axis=0, return_inverse=True)[1].reshape(-1)
+    rest = smooth_normals(v[:, :3], tri, shared)
+    layers = []
+    for delta in d[20:22]:
+        slope = smooth_normals(v[:, :3]+delta, tri, shared)-rest
+        normals = unit(v[:, 3:6]+slope)
+        pose = visibility(v, tri, opening+delta, normals, hat, sample)
+        mix = neutral+w[:, None]*(pose.astype(float)-neutral)
+        layers.append(np.rint(mix).astype('u1'))
+    moving = np.flatnonzero(np.any((layers[0] != neutral) | (layers[1] != neutral), axis=1))
+    if len(moving) < 100 or len(v) > 65535:
+        raise ValueError('Check moving eyelid illumination and fitted skin topology')
+    records = np.empty(len(moving), dtype=[('index', '<u2'), ('half', 'u1', 2), ('closed', 'u1', 2)])
+    records['index'] = moving
+    records['half'] = layers[0][moving]
+    records['closed'] = layers[1][moving]
+    output.write(struct.pack('<I', len(records)))
+    output.write(records.tobytes())
+    print('Baked two eyelid lighting poses for', len(records), 'wedges', flush=True)
 
 
 def encode(output, v, tri, actions):
@@ -217,13 +257,13 @@ def encode(output, v, tri, actions):
 def fit(slot, samples):
     from io import BytesIO
     out = BytesIO()
-    out.write(struct.pack('<II', 0x31435441, len(samples[0][3])))
+    if any(len(shape[3]) != 24 for shape in samples):
+        raise ValueError('Re-export the 24 finalist actions, including the eyelid poses.')
+    out.write(struct.pack('<II', 0x32435441, len(samples[0][3])))
     for i, ((vertices, faces), shape) in enumerate(zip(athlete(slot), samples)):
         d = fit_actions(vertices, shape)
         if i == 0:
-            mask = visibility(vertices, faces, d[0], slot == 'Home')
-            out.write(struct.pack('<I', len(mask)))
-            out.write(mask.tobytes())
+            eyelid_light(vertices, faces, d, slot == 'Home', out)
         encode(out, vertices, faces, d)
     path = players/(slot+'.act')
     path.write_bytes(out.getvalue())

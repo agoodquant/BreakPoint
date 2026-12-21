@@ -85,6 +85,7 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
     // relative to the eye midpoint. All motion uses the original rest shape.
     SkinSection=Face;
     Lids.Bind(Head,Face,Rig.Ready());
+    for (const auto& Point:Lids.Contact) Rig.Face.Moving[Point.Index]=true;
     for (const auto& V:Head->GetProcMeshSection(Face)->ProcVertexBuffer) Skin.Add(V.Position);
     // A globe centre is not an optical axis. Calibrate each eye to its
     // own lid aperture at rest, keeping a small overlap of the upper
@@ -112,7 +113,7 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         // both rims by a fixed distance would cross them at the corners.
         const double Mask=FMath::SmoothStep(8.13,8.94,P.X)*(1-FMath::SmoothStep(.88,1.57,EyeX));
         const double LidMask=Mask*FMath::SmoothStep(-.91,.01,P.Z)*(1-FMath::SmoothStep(.93,1.74,P.Z));
-        const FVector Blink=Lids.CloseAt(P,Skin);
+        const FVector Blink=Rig.Ready() ? FVector::ZeroVector : Lids.CloseAt(P,Skin);
         const double Jaw=FMath::SmoothStep(6.0,9.5,P.X)*FMath::SmoothStep(6.0,7.1,-P.Z)
                         *(1-FMath::SmoothStep(10.4,11.8,-P.Z));
         const double Brow=BrowWeight(P);
@@ -126,9 +127,6 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
             *(1-FMath::SmoothStep(.22,1.34,FMath::Abs(P.Z+3.47)));
         const double Side=FMath::Sign(P.Y);
         const double Upper=LidMask*FMath::SmoothStep(-.47,.81,P.Z);
-        const double Lower=FMath::SmoothStep(8.1,9.2,P.X)*
-            (1-FMath::SmoothStep(.93,1.55,EyeX))*(1-FMath::SmoothStep(.15,.75,FMath::Abs(P.Z+.16)));
-        const double Follow=.91*Upper+.404*Lower;
         const FVector Effort(-.061*Jaw+.032*Cheek,Side*.033*Nose,-.131*Jaw+.052*Cheek);
         const FVector Breath(-.031*Jaw,Side*.042*Nose,-.073*Jaw-.025*Corner);
         const FVector Smile(-.061*Corner+.057*Cheek,Side*(.097*Corner+.014*Cheek),
@@ -147,9 +145,9 @@ void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Le
         const double Soft=Pad*Pad;
         const FVector Falloff=Local*Scale*(-4.*Pad);
         if (Neck>0 || !Blink.IsNearlyZero() || !Effort.IsNearlyZero() || Corner>0 || Nose>0 || Brow>0 ||
-            (Rig.Ready() && (Rig.Face.Moving[Index] || Follow>0 || Soft>0)))
+            (Rig.Ready() && (Rig.Face.Moving[Index] || Soft>0)))
             Controls.Add({Index,P,Blink,Effort,V.Normal,Breath,Smile,Disappointment,Neck,
-                          Harbour::NeckExtension::Travel(P.X,Neck),Upper,Brow,Follow,Soft,Falloff});
+                          Harbour::NeckExtension::Travel(P.X,Neck),Upper,Brow,Soft,Falloff});
     }
     // Wide shots only deform the neck. Keep indices into the same bind
     // pose so a camera cut can still restore every face vertex at once.
@@ -173,13 +171,13 @@ void FHarbourExpression::FinishSkin(UProceduralMeshComponent* Head)
     if (Rig.Ready())
         for (int32 I=0;I<Skin.Num();++I)
             if (Skin[I].Z<2.25) Mask[I]=1.f;
-    Features.Bind(Head,SkinSection,Mask,Rig.Ready(),Rig.Ready());
+    Features.Bind(Head,SkinSection,Mask,Rig.Ready(),Rig.Ready() ? &Rig : nullptr);
     UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_SKIN face=%d neck=%d source=%d"),
            Features.Indices.Num(),Collar.Indices.Num(),Skin.Num());
 }
 
 void FHarbourExpression::FSkinPatch::Bind(UProceduralMeshComponent* Head,int32 Base,TConstArrayView<float> Weights,
-                                          bool RotateNormals,bool MovingLight)
+                                          bool RotateNormals,FFinalistRig* LightRig)
 {
     const auto* Source=Head->GetProcMeshSection(Base);
     check(Source && Weights.Num()==Source->ProcVertexBuffer.Num());
@@ -212,8 +210,10 @@ void FHarbourExpression::FSkinPatch::Bind(UProceduralMeshComponent* Head,int32 B
     check(Moving.ProcIndexBuffer.Num()+Remainder.ProcIndexBuffer.Num()==Index.Num());
     Points.SetNumUninitialized(Indices.Num());
     if (RotateNormals) Directions.SetNumUninitialized(Indices.Num());
-    if (MovingLight)
+    if (LightRig)
     {
+        for (auto& Fold:LightRig->LidLight) Fold.Index=Remap[Fold.Index];
+        LightRig->LidLight.RemoveAll([](const auto& Fold){return Fold.Index==INDEX_NONE;});
         Visibility.Reserve(Indices.Num());
         for (const auto& V:Moving.ProcVertexBuffer) Visibility.Add(V.UV1);
         Shade.SetNumUninitialized(Visibility.Num());
@@ -384,9 +384,6 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
                                       (1.+FVector::DotProduct(V.Falloff,Lag)));
                 }
                 Normal=Normal.GetSafeNormal();
-                // A looking-up eye carries both lids. Keep the lower one
-                // on the limbus instead of exposing a strip of white.
-                P.Z+=V.Follow*Focus.LidFollow*(1.-Shut);
             }
             Normals[V.Index]=Normal;
         }
@@ -428,7 +425,7 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
         }
         Skin[V.Index]=P;
     });
-    if (FaceUpdate && Close) Lids.Light(Normals,Blink);
+    if (Close && Rig.Ready()) Lids.Seal(Skin,Shut);
     if (FaceUpdate) EyesAt(Head,Blink,Evening);
     if (Close) Lids.Update(Head,Skin,Focus.Blink+Focus.Squint*(1.-Focus.Blink));
     TOptional<FHarbourFaceLight> Contact;
@@ -441,5 +438,10 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
                           Close ? Focus.Actions : Harbour::StrokeExpression{},Light);
     }
     else Collar.Update(Head,Skin,Normals);
-    if (FaceUpdate) Features.Update(Head,Skin,Normals,Light);
+    if (FaceUpdate)
+    {
+        if (Rig.Ready() && Features.Section!=INDEX_NONE)
+            Rig.ShadeLids(Features.Visibility,Close ? Focus.Actions : Harbour::StrokeExpression{});
+        Features.Update(Head,Skin,Normals,Light);
+    }
 }

@@ -7,6 +7,6 @@ enum class FaceAction
 {
     Open, Blow, Stretch, Lift, Clench, Seal, Flare, Frown, Focus,
     Question, Delight, Dismay, Breath, Swallow, BraceL, BraceR, Shift, Curl,
-    TightenL, TightenR, Count
+    TightenL, TightenR, HalfBlink, CloseEyes, LookUp, LookDown, Count
 };
 }

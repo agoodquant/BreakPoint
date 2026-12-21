@@ -116,9 +116,10 @@ def fit(slot, shape):
     (v, tri), _ = athlete(slot)
     d = fit_actions(v, shape)
     names = ('Open Blow Stretch Lift Clench Seal Flare Frown Focus Question Delight '
-             'Dismay Breath Swallow BraceL BraceR Shift Curl TightenL TightenR').split()
+             'Dismay Breath Swallow BraceL BraceR Shift Curl TightenL TightenR '
+             'HalfBlink CloseEyes LookUp LookDown').split()
     if len(d) != len(names):
-        raise ValueError('Run the 20-action bake before fitting the skin')
+        raise ValueError('Run the 24-action bake before fitting the skin')
     action = dict(zip(names, d))
     # A fitted control should pull the cheek on the same side as the
     # texture lobe. Guard against left/right mirroring at import time.

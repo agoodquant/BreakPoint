@@ -93,6 +93,33 @@ void CheckSkinMoisture()
     Check(std::abs(paused.SurfaceTime-(1.f+.25f*Dt))<.00001f,"replay samples sub-frame skin time");
 }
 
+void CheckLidMotion()
+{
+    using Key=FaceAction;
+    StrokeExpression pose{};
+    pose[Key::Clench]=.48f;
+    for (float pitch : {-.28f,0.f,.17f})
+    for (float squint : {0.f,.14f,.46f})
+    for (int i=0;i<=120;++i)
+    {
+        const float blink=i/120.f;
+        pose.Lids(blink,squint,pitch);
+        const float half=pose[Key::HalfBlink],full=pose[Key::CloseEyes];
+        const float up=pose[Key::LookUp],down=pose[Key::LookDown];
+        const float shut=squint+blink*(1-squint);
+        Check(half>=0 && full>=0 && half+full<=1.00001f && std::abs(.5f*half+full-shut)<.00001f,
+              "the lid follows the sampled arc through half closure");
+        Check(std::min(up,down)==0 && up+down<=(1.f-shut)*.48f+.00001f,
+              "a blink releases the look-up and look-down controls");
+        Check(pose[Key::Clench]==.48f,"eyelid pose leaves exertion intact");
+    }
+    pose.Lids(.5f,0.f,.17f);
+    Check(pose[Key::HalfBlink]==1.f && pose[Key::CloseEyes]==0.f && pose[Key::LookUp]>.1f,
+          "the mid-blink surface supports an upward gaze");
+    pose.Lids(0.f,0.f,-.28f);
+    Check(pose[Key::LookDown]>.22f && pose[Key::LookUp]==0.f,"both margins follow a downward glance");
+}
+
 void CheckFaceSample()
 {
     FaceSample last;
@@ -165,6 +192,7 @@ void CheckCoolingDown(const Rig& rig)
 
 void CheckExpressions(const Rig& rig)
 {
+    CheckLidMotion();
     CheckFaceSample();
     CheckCoolingDown(rig);
     CheckLipLight();

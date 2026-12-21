@@ -128,6 +128,18 @@ bool Apply(FRigInstance& Rig,const TMap<FString,uint16>& Controls,FaceAction Sha
         Set(FString(TEXT("mouthUpperLipRaise"))+Side,.104f);
         break;
     }
+    case FaceAction::HalfBlink:
+    case FaceAction::CloseEyes:
+        // Separate samples keep the upper lid outside the cornea
+        // halfway through closure and capture the crease as it unfolds.
+        Pair({{TEXT("eyeBlink"),Shape==FaceAction::CloseEyes ? 1.f : .5f}});
+        break;
+    case FaceAction::LookUp:
+        Pair({{TEXT("eyeLookUp"),.68f},{TEXT("eyeUpperLidUp"),.79f},{TEXT("eyeLowerLidUp"),.49f}});
+        break;
+    case FaceAction::LookDown:
+        Pair({{TEXT("eyeLookDown"),.65f},{TEXT("eyeLowerLidDown"),.69f},{TEXT("eyeBlink"),.34f}});
+        break;
     default: return false;
     }
     return Valid;

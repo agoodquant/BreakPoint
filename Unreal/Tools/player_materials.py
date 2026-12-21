@@ -430,7 +430,7 @@ def make_eyes():
                   default_value=.074)
     normal = node(ue.MaterialExpressionPixelNormalWS, -1450, 576)
     view = node(ue.MaterialExpressionCameraVectorWS, -1450, 745)
-    for name in ('EyeUV', 'Pigment', 'Aperture', 'NormalWS', 'Observer', 'Sclera', 'IrisMap', 'Rim'):
+    for name in ('EyeUV', 'Pigment', 'Aperture', 'NormalWS', 'Observer', 'Sclera', 'IrisMap', 'Rim', 'Position'):
         item = ue.CustomInput()
         item.set_editor_property('input_name', name)
         pins.append(item)
@@ -477,6 +477,7 @@ def make_eyes():
     pin(radius, iris, 'Aperture')
     pin(normal, iris, 'NormalWS')
     pin(view, iris, 'Observer')
+    pin(node(ue.MaterialExpressionWorldPosition, -1420, 1940), iris, 'Position')
     color = node(ue.MaterialExpressionComponentMask, -333, -113, r=True, g=True, b=True, a=False)
     pin(iris, color, 'Input')
     # A shadow on the iris must not extinguish an opening reflected in the tear film.

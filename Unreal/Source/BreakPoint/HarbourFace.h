@@ -26,7 +26,7 @@ struct FHarbourExpression
         int32 Index;
         FVector Rest,Blink,Effort,Normal;
         FVector Breath,Smile,Disappointment;
-        double Neck,ThroatTravel,Lid,Brow,Follow,Soft;
+        double Neck,ThroatTravel,Lid,Brow,Soft;
         FVector Falloff;
     };
     Harbour::PlayerFocus Focus;
@@ -53,7 +53,7 @@ struct FHarbourExpression
         TArray<FVector> Points,Directions;
         TArray<FVector2D> Visibility,Shade;
         void Bind(UProceduralMeshComponent* Head,int32 Source,TConstArrayView<float> Weights,bool RotateNormals,
-                  bool MovingLight=false);
+                  FFinalistRig* LightRig=nullptr);
         void Gather(TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals);
         void Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,TConstArrayView<FVector> Normals,
                     const FHarbourFaceLight* Light=nullptr);

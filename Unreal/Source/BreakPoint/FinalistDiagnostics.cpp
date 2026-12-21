@@ -44,6 +44,51 @@ constexpr FCourtMark FitCues[]={
 };
 static_assert(UE_ARRAY_COUNT(PortraitCues)==UE_ARRAY_COUNT(FitCues));
 
+// Consecutive deltas on each introduction clock, in simulation ticks.
+// Include the closing ramp, the seal and the slower opening ramp.
+constexpr FCourtMark EyeCues[]={
+    {0,-1,34,-12},{0,-1,9,-12},{0,-1,2,-12},{0,-1,2,-12},{0,-1,2,-12},
+    {0,-1,2,-12},{0,-1,2,-12},{0,-1,2,-12},{0,-1,4,-12},{0,-1,4,-12},{0,-1,7,-12},
+    {1,-1,13,-25},{1,-1,9,-25},{1,-1,2,-25},{1,-1,2,-25},{1,-1,2,-25},
+    {1,-1,2,-25},{1,-1,2,-25},{1,-1,2,-25},{1,-1,4,-25},{1,-1,4,-25},{1,-1,7,-25}
+};
+static_assert(UE_ARRAY_COUNT(PortraitCues)==UE_ARRAY_COUNT(EyeCues));
+
+bool CheckAperture(const FHarbourExpression& Face,int32 Stage)
+{
+    const double Blink=Face.Focus.Blink;
+    const auto& Keys=Face.Rig.LidLight;
+    if (Keys.Num()<100) return false;
+    double Change=0.;
+    for (const auto& Fold:Keys)
+    {
+        if (!Face.Features.Visibility.IsValidIndex(Fold.Index)) return false;
+        const FVector2D Moved=Face.Features.Visibility[Fold.Index]-Fold.Open;
+        if (Moved.ContainsNaN()) return false;
+        Change=FMath::Max(Change,Moved.Size());
+    }
+    if (Blink>.95 && Change<.18) return false;
+    double Lo=10.,Hi=-10.;
+    for (const auto& Lid:Face.Lids.Eyes)
+    {
+        if (Lid.Upper.Indices.Num()<8 || Lid.Lower.Indices.Num()<8) return false;
+        for (double Y=2.32;Y<4.01;Y+=.12)
+        {
+            const auto Top=Lid.Upper.Sample(Y,Face.Skin);
+            const auto Bottom=Lid.Lower.Sample(Y,Face.Skin);
+            const double Gap=10.*(Top.Z-Bottom.Z);
+            if (!FMath::IsFinite(Gap)) return false;
+            Lo=FMath::Min(Lo,Gap);
+            Hi=FMath::Max(Hi,Gap);
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("BP_LIDS %d %.3f gap %.3f..%.3f mm"),Stage,Blink,Lo,Hi);
+    const int32 Step=Stage%11;
+    if (Step==5 && Blink<.95) return false;
+    if ((Step==0 || Step==10) && (Blink>.01 || Hi<3.5)) return false;
+    return Lo>-.72 && (Blink<.982 || Hi<.56);
+}
+
 void InspectFit(const FCourtMark& Mark,const Harbour::Player& Player,const Harbour::Rig& Rig,
                 const FTransform& World,FVector& Aim,FVector& Look,float& Fov)
 {
@@ -189,12 +234,13 @@ void AHarbourGameMode::RunFinalistTest()
     constexpr int32 Hold=6;
     const int32 Stage=FinalistFrame/Hold,Frame=FinalistFrame%Hold;
     const bool Fit=FParse::Param(FCommandLine::Get(),TEXT("BPFitStudy"));
+    const bool Eyes=FParse::Param(FCommandLine::Get(),TEXT("BPEyeStudy"));
     if (Stage==UE_ARRAY_COUNT(PortraitCues))
     {
         FinishDiagnostics(true,TEXT("FINALISTS"));
         return;
     }
-    const auto& Mark=Fit ? FitCues[Stage] : PortraitCues[Stage];
+    const auto& Mark=Eyes ? EyeCues[Stage] : Fit ? FitCues[Stage] : PortraitCues[Stage];
     const int32 Who=Mark.Player;
     auto& Match=Tennis.Game;
     if (Frame==0)
@@ -232,7 +278,7 @@ void AHarbourGameMode::RunFinalistTest()
     Tennis.ReplaySeek=Frame==0;
     Present(0);
     if (!Heads[Who] || !View->Expressions[Who].Rig.Ready() || !View->Expressions[Who].Focus.Initialized ||
-        View->Expressions[Who].Lids.Folds.IsEmpty() ||
+        View->Expressions[Who].Lids.Contact.IsEmpty() ||
         Match.Players[Who].Identity!=(Who ? 7 : 0))
     {
         FinishDiagnostics(false,TEXT("FINALISTS"));
@@ -242,6 +288,12 @@ void AHarbourGameMode::RunFinalistTest()
     {
         const auto& Expression=View->Expressions[Who];
         const auto& Pose=Expression.Focus.Actions;
+        if (Eyes && !CheckAperture(Expression,Stage))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS eye opening at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
         if (Mark.Hits>0 && !Expression.Sample.Reused())
         {
             UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS held face rebuilt at %d"),Stage);
@@ -312,7 +364,12 @@ void AHarbourGameMode::RunFinalistTest()
     FVector Look=Orientation.RotateVector(FRotator(-5.,Mark.Azimuth,0.).Vector());
     FVector Aim=Skull+Orientation.RotateVector(FVector(6.,0.,-3.4))-FVector(0.,0.,Wide ? 21. : 0.);
     float Fov=Wide ? 30.4f : 12.8f;
-    if (Fit)
+    if (Eyes)
+    {
+        Aim=Skull+Orientation.RotateVector(FVector(9.,0.,.48));
+        Fov=5.15f;
+    }
+    else if (Fit)
         InspectFit(Mark,Match.Players[Who],View->Athlete.rig,Bodies[Who]->GetComponentTransform(),Aim,Look,Fov);
     const FVector Eye=Aim+Look*308.;
     auto* Lens=TV->GetCameraComponent();

@@ -28,12 +28,12 @@ struct FCourtLids
     TArray<FVector> Points,Normals;
     int32 Section=INDEX_NONE;
 
-    struct FFold {int32 Index; FVector Shift;};
-    TArray<FFold> Folds;
+    struct FMargin {int32 Index; double Weight;};
+    TArray<FMargin> Contact;
 
     void Bind(UProceduralMeshComponent* Head,int32 Face,bool Fitted);
-    void FitNormals(const FProcMeshSection& Surface,const TArray<FVector>& Rest);
-    void Light(TArray<FVector>& SkinNormals,float Blink) const;
+    void FitContact(const FProcMeshSection& Surface);
+    void Seal(TArray<FVector>& Skin,double Shut) const;
     FVector CloseAt(const FVector& Rest,TConstArrayView<FVector> Skin) const;
     void Pose(TConstArrayView<FVector> Skin,double Closure);
     void Update(UProceduralMeshComponent* Head,TConstArrayView<FVector> Skin,double Closure);

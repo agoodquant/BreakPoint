@@ -565,9 +565,16 @@ void CheckPlayerLens(const Rig& rig)
         CheckJawClearance(rig,tape,lens,k,side);
         for (int tick=k;tick<std::min(k+33,tape.Count()-1);++tick)
         {
-            const auto before=lens.Performance(float(tick)).Orientation();
-            const auto after=lens.Performance(float(tick+1)).Orientation();
-            Check(before.front.Dot(after.front)>std::cos(6.35f/120.f),
+            const auto before=lens.Performance(float(tick));
+            const auto after=lens.Performance(float(tick+1));
+            Check(std::abs(after.LidFollow-before.LidFollow)<.095f,"no single frame jump in the upper eyelid");
+            if (tick>=k+10 && before.Blink<.15f)
+            {
+                const float opening=before.LidFollow+before.EyesY;
+                Check(opening>-.035f && opening<.19f && before.Squint<.18f,
+                      "the moving upper rim keeps pace with the departing ball");
+            }
+            Check(before.Orientation().front.Dot(after.Orientation().front)>std::cos(6.35f/120.f),
                   "combined pitch and yaw ease out of fixation without a snap");
         }
         for (int tick:{k,k+21})

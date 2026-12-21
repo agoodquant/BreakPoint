@@ -80,6 +80,33 @@ struct ContactGaze
         return vertical+.74f*ready*(.17f-vertical);
     }
 
+    struct LidAim
+    {
+        float Follow,Speed,Relax;
+    };
+
+    // As the gaze leaves the strings it can rise through the entire
+    // aperture in a tenth of a second. Let the lid travel with the iris
+    // and ease the lower rim during pursuit. The blink remains independent.
+    static LidAim Aperture(const Player& p,float yaw,float pitch,float seconds,bool tracking)
+    {
+        const bool serve=tracking && !p.Feeding && p.Motion==0;
+        const float stay=std::clamp(-pitch,-.28f,.17f);
+        const float rest=serve ? TossLids(stay,seconds) : stay;
+        if (!tracking || p.Feeding || p.Motion<0) return {rest,19.f,1.f};
+        // Let the high toss settle before switching to pursuit. Both eyes
+        // can pass the horizon in a single frame on an isolated serve seek.
+        const float pickUp=serve ? Ease(.037f,.092f,seconds) : Ease(-.50f,-.184f,seconds);
+        const float live=pickUp*(1-Ease(.263f,.483f,seconds));
+        // The two fitted eyes have different neutral lid heights.
+        const float lifted=p.Identity==7 ? .092f : .051f;
+        const float wide=.031f*Ease(.04f,.31f,std::abs(yaw));
+        const float release=.02f*Ease(.03f,.115f,seconds)*(1-Ease(.186f,.29f,seconds));
+        const float follow=std::clamp(lifted+wide+release-pitch*(pitch>0 ? .91f : 1.f),-.28f,.326f);
+        const float ease=.238f+.10f*Ease(-.239f,.135f,-pitch);
+        return {rest+live*(follow-rest),19.f+103.f*live,1.f-ease*live};
+    }
+
     static float Narrow(float effort,float fixation,float pitch)
     {
         // The fitted cheek and orbital muscles already raise the lower

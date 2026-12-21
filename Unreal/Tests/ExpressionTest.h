@@ -98,7 +98,7 @@ void CheckLidMotion()
     using Key=FaceAction;
     StrokeExpression pose{};
     pose[Key::Clench]=.48f;
-    for (float pitch : {-.28f,0.f,.17f})
+    for (float pitch : {-.28f,0.f,.17f,.326f})
     for (float squint : {0.f,.14f,.46f})
     for (int i=0;i<=120;++i)
     {
@@ -118,6 +118,40 @@ void CheckLidMotion()
           "the mid-blink surface supports an upward gaze");
     pose.Lids(0.f,0.f,-.28f);
     Check(pose[Key::LookDown]>.22f && pose[Key::LookUp]==0.f,"both margins follow a downward glance");
+}
+
+void CheckLidPursuit()
+{
+    for (int id : {0,7})
+    {
+        auto player=Player::Select(id);
+        player.Motion=2;
+        float lid=-.28f;
+        for (int i=0;i<=12;++i)
+        {
+            // Move the line of sight from the strings up to the departing ball.
+            const float pitch=.30f-.05f*i;
+            const auto aim=ContactGaze::Aperture(player,.14f,pitch,.085f+i*Dt,true);
+            const float previous=lid;
+            lid+=(aim.Follow-lid)*(1.f-std::exp(-aim.Speed*Dt));
+            Check(lid>previous && lid-previous<.155f && aim.Relax>.60f && aim.Relax<.84f,
+                  "the upper lid opens progressively without losing the cheek brace");
+            Check(lid+pitch>-.039f && lid+pitch<.17f,"the upper lid follows a fast rising gaze");
+        }
+        Check(lid>.279f,"the lid clears the iris on the high exit");
+        const auto rest=ContactGaze::Aperture(player,.14f,-.31f,.5f,true);
+        const auto off=ContactGaze::Aperture(player,.14f,-.31f,.1f,false);
+        player.Feeding=true;
+        const auto feed=ContactGaze::Aperture(player,.14f,-.31f,.1f,true);
+        for (const auto& state:{rest,off,feed})
+            Check(state.Follow==.17f && state.Relax==1.f && state.Speed==19.f,
+                  "a feed, a portrait and a completed stroke retain their resting response");
+        player.Feeding=false;
+        player.Motion=0;
+        const auto serve=ContactGaze::Aperture(player,.10f,.21f,-.062f,true);
+        Check(serve.Follow==ContactGaze::TossLids(-.21f,-.062f) && serve.Relax==1.f,
+              "keep the calibrated opening on a high toss before contact");
+    }
 }
 
 void CheckFaceSample()
@@ -193,6 +227,7 @@ void CheckCoolingDown(const Rig& rig)
 void CheckExpressions(const Rig& rig)
 {
     CheckLidMotion();
+    CheckLidPursuit();
     CheckFaceSample();
     CheckCoolingDown(rig);
     CheckLipLight();

@@ -272,11 +272,17 @@ base=lerp(base,float3(.012,.057,.014),stamp*saturate(.91+.17*r-.35*tuft));
 float3 halo=lerp(float3(.21,.19,.056),float3(.124,.12,.112),seam);
 return saturate(base+halo*Grazing*(1.+tuft*.45));
 """)
-    m.connect(ink,port.MP_BASE_COLOR)
-    m.connect(m.custom('Felt scatter',dict(C=ink),'return .044*C;',x=-247,y=82),port.MP_EMISSIVE_COLOR)
     pressure=m.node(ue.MaterialExpressionScalarParameter,-1555,432,parameter_name='Compression',default_value=0.)
     world=m.node(ue.MaterialExpressionWorldPosition,-1405,638)
     centre=m.node(ue.MaterialExpressionObjectPositionWS,-1320,845)
+    held=m.node(ue.MaterialExpressionScalarParameter,-1264,-705,parameter_name='InHand',default_value=0.)
+    pads={f'Pad{i}': m.swatch(f'Pad{i}',(0.,0.,0.),-1580,-920-187*i) for i in range(12)}
+    shaders=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())) / 'Tools' / 'AthleteShaders'
+    shade=m.custom('Moving shadows from the tossing hand',
+                   dict(Wool=ink,World=world,Centre=centre,Held=held,**pads),
+                   (shaders/'PalmShade.hlsl').read_text(encoding='utf-8'),x=-282,y=-705)
+    m.connect(shade,port.MP_BASE_COLOR)
+    m.connect(m.custom('Felt scatter',dict(C=shade),'return .044*C;',x=-247,y=82),port.MP_EMISSIVE_COLOR)
     offset=m.custom('Court-normal impact',dict(World=world,Centre=centre,Squash=pressure),"""
 float3 D=World-Centre;
 float height=max(0.,D.z+3.35);

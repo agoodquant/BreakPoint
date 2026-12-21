@@ -14,6 +14,7 @@
 #include "../Source/BreakPoint/ArmSurface.h"
 #include "../Source/BreakPoint/LegSurface.h"
 #include "../Source/BreakPoint/GripLight.h"
+#include "../Source/BreakPoint/PalmLight.h"
 #include "../Source/BreakPoint/CourtGroom.h"
 #include "../Source/BreakPoint/SkinMoisture.h"
 #include "../Source/BreakPoint/PlayerLayers.h"

@@ -60,6 +60,9 @@ void CheckTossGrip(const Rig& rig)
                   "match the athlete's own wrist axes on both sides");
             if (v.Segment==11 && v.Weight>0.f) fingers.push_back(v);
         }
+        PalmLight light;
+        light.Bind(fingers);
+        std::vector<Vec> surface(fingers.size());
         for (int end:{0,1})
         {
             Rally game;
@@ -85,17 +88,34 @@ void CheckTossGrip(const Rig& rig)
                 const float side=end ? -1.f : 1.f;
                 const Vec centre{(b.X-p.X)*side*p.Hand,b.Y,(b.Z-p.Z)*side};
                 float gap=2.f;
-                for (const auto& v:fingers)
+                Vec pad{},facing{};
+                for (int k=0;k<int(fingers.size());++k)
                 {
-                    Vec point,normal;
-                    v.Sample(body,point,normal);
-                    gap=std::min(gap,(point*p.Scale()-centre).Length()-BallMotion::Radius);
+                    Vec normal;
+                    auto& point=surface[k];
+                    fingers[k].Sample(body,point,normal);
+                    const float distance=(point*p.Scale()-centre).Length()-BallMotion::Radius;
+                    if (distance<gap) { gap=distance; pad=point; facing=normal; }
                 }
+                light.Measure(centre*(1.f/p.Scale()),p.Scale(),[&](int k){return surface[k];});
+                if (gap>.065f)
+                    Check(!light.Active && light.Shade(.18f,pad,facing)==.18f,
+                          "restore the hand and felt lighting on release");
                 closest=std::min(closest,gap);
                 if (p.Routine.Flying() || (game.State==Phase::Toss && game.Toss()>ServePath::Release))
                     ++flight;
                 else
                 {
+                    int near=0;
+                    for (Vec site:light.Pads)
+                    {
+                        const float radius=site.Length()*p.Scale();
+                        Check(radius==0.f || (radius>.040f && radius<.096f),
+                              "each fitted light sample stays outside the ball");
+                        if (radius>.04f && radius<.065f) ++near;
+                    }
+                    Check(light.Active && near>=3 && light.Shade(.1f,pad,facing)>.26f,
+                          "the held ball and the fingers cast shadows on one another");
                     farthest=std::max(farthest,gap);
                     ++held;
                 }

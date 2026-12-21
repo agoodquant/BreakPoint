@@ -811,6 +811,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         for (int32 I=0;I<2;++I)
         {
             if (Only!=INDEX_NONE && I!=Only) continue;
+            auto& Binding=View->Bodies[I];
+            Binding.Palm.Active=false;
+            Binding.WorldBall=(Paired && I==1 ? PartnerBall : Ball)->GetComponentLocation();
             if (View->Portrait && I!=Featured && Bodies[I]->GetNumSections()) continue;
             const auto& P=M.Players[I];
             const Harbour::Vec Offset{P.X-float(Eye.Y*.01),1.25f-float(Eye.Z*.01),P.Z-float(Eye.X*.01)};
@@ -825,10 +828,6 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     // subject first, then test the other player against the actual lens.
     const bool FrameFirst=(Courtside || StudyPlayer) && !TightReaction && FinalistFrame==INDEX_NONE;
     const bool HeadFirst=!FrameFirst && (TightReaction || IntroShot>0) && !Lobby && !Studio && FinalistFrame==INDEX_NONE;
-    if (!FrameFirst)
-        DrawPlayers(FVector::ZeroVector,FVector::ZeroVector,0.f,HeadFirst ? Subject : INDEX_NONE);
-    const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
-    PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
     auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot,Harbour::Vec Shift)
     {
         const auto& Path=Shot.Ball;
@@ -848,6 +847,11 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         Ball->SetWorldLocation(FVector(Server.Z+(Hold.z+Lift.z)*Dir,
                                       Server.X+Dir*Server.Hand*(Hold.x+Lift.x),Hold.y+Lift.y)*100);
     }
+
+    if (!FrameFirst)
+        DrawPlayers(FVector::ZeroVector,FVector::ZeroVector,0.f,HeadFirst ? Subject : INDEX_NONE);
+    const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
+    PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
 
     FVector Origin=FVector::ZeroVector;
     FVector Focus=FVector::ZeroVector;
@@ -1061,13 +1065,13 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     Ball->SetWorldScale3D(FVector(2.f*Radius));
     if (auto* Cover=Cast<UMaterialInstanceDynamic>(Ball->GetMaterial(0)))
         Cover->SetScalarParameterValue(TEXT("Compression"),Compress);
-    UpdateBallCover(FVector::Distance(Eye,Ball->GetComponentLocation()),Compress,!Lobby,false,&Pocket);
+    UpdateBallCover(FVector::Distance(Eye,Ball->GetComponentLocation()),Compress,!Lobby,false,&Pocket,ScreenAngle(Fov));
     if (Paired)
     {
         const float Flatten=Companion->Response.Landing.Compression();
         if (auto* Cover=Cast<UMaterialInstanceDynamic>(PartnerBall->GetMaterial(0)))
             Cover->SetScalarParameterValue(TEXT("Compression"),Flatten);
-        UpdateBallCover(FVector::Distance(Eye,PartnerBall->GetComponentLocation()),Flatten,true,true,&OtherPocket);
+        UpdateBallCover(FVector::Distance(Eye,PartnerBall->GetComponentLocation()),Flatten,true,true,&OtherPocket,ScreenAngle(Fov));
     }
     else if (PartnerBall->IsVisible() || (PartnerCover && PartnerCover->IsVisible()))
         UpdateBallCover(0.,0.f,false,true);

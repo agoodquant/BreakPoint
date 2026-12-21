@@ -5,6 +5,7 @@
 #include "ArmSurface.h"
 #include "LegSurface.h"
 #include "GripLight.h"
+#include "PalmLight.h"
 #include "CourtDetail.h"
 #include "RacketFlex.h"
 #include "MatchKit.h"
@@ -46,6 +47,8 @@ struct FHarbourView
         TArray<Harbour::LegSurface::Site> LegSites;
         TArray<int32> Pads;
         Harbour::GripLight Grip;
+        Harbour::PalmLight Palm;
+        FVector WorldBall{};
         void BindLimbs(const Harbour::BodyMesh& Source);
         void LightLimbs(const Harbour::Pose& Pose,const Harbour::BodyPose& Body,const Harbour::Player& Player);
         FClubGeometry Geometry,Accessories,Clothing;

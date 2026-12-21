@@ -1,5 +1,6 @@
 #include "HarbourGameMode.h"
 #include "BallCover.h"
+#include "HarbourCourt.h"
 #include "RacketFlex.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -9,11 +10,11 @@
 // Only allocate the close-up mesh on the first inspection. The gameplay
 // ball and every contact query continue to use the simulation radius.
 void AHarbourGameMode::UpdateBallCover(double Distance,float Compress,bool Visible,bool Secondary,
-                                        const Harbour::BallPocket* Pocket)
+                                        const Harbour::BallPocket* Pocket,float HorizontalFov)
 {
     auto& Detail=Secondary ? PartnerCover : FineBall;
     auto& Model=Secondary ? PartnerBall : Ball;
-    const bool Macro=Visible && Distance<(Detail && Detail->IsVisible()?340.:300.);
+    const bool Macro=Visible && Harbour::BallCover::Resolved(Distance,HorizontalFov,Detail && Detail->IsVisible());
     auto Original=[]()->const Harbour::BallCover&
     {
         static const Harbour::BallCover Mesh;
@@ -94,6 +95,32 @@ void AHarbourGameMode::UpdateBallCover(double Distance,float Compress,bool Visib
             Restore=Deform;
         }
         if (auto* Felt=Cast<UMaterialInstanceDynamic>(Detail->GetMaterial(0)))
+        {
             Felt->SetScalarParameterValue(TEXT("Compression"),Compress);
+            const bool WasHeld=HandTint[int(Secondary)];
+            bool Held=false;
+            for (int32 I=0;I<2;++I)
+            {
+                // In the comparison studio each player owns a separate
+                // ball. In a match both players share the main ball.
+                if ((View->Paired && I==1)!=Secondary) continue;
+                const auto& Palm=View->Bodies[I].Palm;
+                if (!Palm.Active || !Bodies[I]) continue;
+                const auto& Frame=Bodies[I]->GetComponentTransform();
+                static const FName PadNames[]={TEXT("Pad0"),TEXT("Pad1"),TEXT("Pad2"),TEXT("Pad3"),
+                    TEXT("Pad4"),TEXT("Pad5"),TEXT("Pad6"),TEXT("Pad7"),
+                    TEXT("Pad8"),TEXT("Pad9"),TEXT("Pad10"),TEXT("Pad11")};
+                static_assert(UE_ARRAY_COUNT(PadNames)==Harbour::PalmLight::Count);
+                for (int32 J=0;J<Harbour::PalmLight::Count;++J)
+                {
+                    const auto Off=Frame.TransformVector(Convert(Palm.Pads[J])*100.);
+                    Felt->SetVectorParameterValue(PadNames[J],FLinearColor(float(Off.X),float(Off.Y),float(Off.Z)));
+                }
+                Held=true;
+                break;
+            }
+            if (Held!=WasHeld) Felt->SetScalarParameterValue(TEXT("InHand"),Held ? 1.f : 0.f);
+            HandTint[int(Secondary)]=Held;
+        }
     }
 }

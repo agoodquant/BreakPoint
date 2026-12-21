@@ -49,6 +49,17 @@ class BallCover
     }
     static int Grid(int x,int y) { return (y+HalfRows)*Columns+(x+Columns)%Columns; }
 public:
+    static bool Resolved(double rangeCm,float fov,bool showing)
+    {
+        // Preserve the near camera's real silhouette. A telephoto
+        // replay resolves the same pile much farther down the court.
+        // The overlap keeps a slow zoom from toggling the mesh.
+        if (rangeCm<(showing ? 340. : 300.)) return true;
+        const float angle=std::clamp(fov,1.f,175.f)*Pi/360.f;
+        const double span=2.*rangeCm*std::tan(angle);
+        return span<(showing ? 215. : 184.);
+    }
+
     struct Sample
     {
         Vec Position,Normal;

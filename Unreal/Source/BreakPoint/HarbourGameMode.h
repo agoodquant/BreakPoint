@@ -88,8 +88,8 @@ private:
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> PartnerCover;
     UPROPERTY() TObjectPtr<UMaterialInterface> NearFelt;
     void UpdateBallCover(double Distance,float Compress,bool Visible,bool Secondary=false,
-                         const Harbour::BallPocket* Pocket=nullptr);
-    bool Squeezed[2]{};
+                         const Harbour::BallPocket* Pocket=nullptr,float HorizontalFov=90.f);
+    bool Squeezed[2]{},HandTint[2]{};
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arena;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Ground;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Display;

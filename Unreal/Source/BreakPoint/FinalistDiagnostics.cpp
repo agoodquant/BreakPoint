@@ -3,6 +3,7 @@
 #include "MatchCamera.h"
 #include "BroadcastLook.h"
 #include "ProceduralMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "UnrealClient.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/Material.h"
@@ -391,6 +392,12 @@ void AHarbourGameMode::RunFinalistTest()
     else if (Fit || Hands)
         InspectFit(Mark,Match.Players[Who],View->Athlete.rig,Bodies[Who]->GetComponentTransform(),Aim,Look,Fov);
     const FVector Eye=Aim+Look*308.;
+    if (Mark.Area==EFitArea::Palm)
+    {
+        // The inspection lens replaces the broadcast lens after
+        // Present, so evaluate the ball at the new magnification.
+        UpdateBallCover(FVector::Distance(Eye,Ball->GetComponentLocation()),0.f,true,false,nullptr,Fov);
+    }
     auto* Lens=TV->GetCameraComponent();
     Lens->SetFieldOfView(Fov);
     BroadcastLook::SubjectLens(Lens->PostProcessSettings,Fov,308.,0.,true);

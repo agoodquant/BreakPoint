@@ -303,6 +303,7 @@ void FHarbourView::FBodyBinding::BindLimbs(const Harbour::BodyMesh& Source)
     Geometry.SurfaceUV.Init(FVector2D::ZeroVector,Count);
     Geometry.Colors.Init(FColor(128,0,0,255),Count);
     ArmSites.Reserve(Count);
+    Palm.Bind(Source.Vertices);
     for (int32 I=0;I<Count;++I)
     {
         const auto& V=Source.Vertices[I];
@@ -341,8 +342,10 @@ void FHarbourView::FBodyBinding::LightLimbs(const Harbour::Pose& Pose,const Harb
         const auto& Site=ArmSites[I];
         const auto& P=Geometry.Points[Site.Index];
         const auto& N=Geometry.Normals[Site.Index];
-        const auto Value=Light.At(Site,{float(P.Y*.01),float(P.Z*.01),float(P.X*.01)},
-                                        {float(N.Y),float(N.Z),float(N.X)});
+        const Harbour::Vec Point{float(P.Y*.01),float(P.Z*.01),float(P.X*.01)};
+        const Harbour::Vec Normal{float(N.Y),float(N.Z),float(N.X)};
+        auto Value=Light.At(Site,Point,Normal);
+        if (Site.Side==0 && Site.Along>1.67f) Value.Shadow=Palm.Shade(Value.Shadow,Point,Normal);
         // The last byte carries distance from the moving fabric. Range
         // is -40 to +60 mm, well under half a millimetre per step.
         Geometry.Colors[Site.Index]=FColor(Pack(.5f+.5f*Site.Front),Pack(Value.Shadow),
@@ -431,7 +434,21 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
         const auto& V=Buffer.Points[I];
         return Harbour::Vec{float(V.Y*.01),float(V.Z*.01),float(V.X*.01)};
     });
-    if (!Binding.ArmSites.IsEmpty()) Binding.LightLimbs(Pose,Body,P);
+    if (!Binding.ArmSites.IsEmpty())
+    {
+        if (P.ServingStance && !Portrait)
+        {
+            const auto Local=Model->GetComponentTransform().InverseTransformPosition(Binding.WorldBall)*.01;
+            const Harbour::Vec Centre{float(Local.Y),float(Local.Z),float(Local.X)};
+            if ((Centre-Body.Parts[12].Origin).Length()<.31f)
+                Binding.Palm.Measure(Centre,P.Scale(),[&](int I)
+                {
+                    const auto& Pos=Buffer.Points[I];
+                    return Harbour::Vec{float(Pos.Y*.01),float(Pos.Z*.01),float(Pos.X*.01)};
+                });
+        }
+        Binding.LightLimbs(Pose,Body,P);
+    }
     const int32 Index=int32(Athlete.parts.size())+1;
     if (Initial)
     {

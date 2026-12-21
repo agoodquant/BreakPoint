@@ -3,6 +3,11 @@
 
 void CheckCover()
 {
+    Check(BallCover::Resolved(287,52,false) && BallCover::Resolved(645,12,false) &&
+          !BallCover::Resolved(645,48,false),"use the detailed felt when a long lens resolves the ball");
+    Check(!BallCover::Resolved(620,18,false) && BallCover::Resolved(620,18,true),
+          "retain the detail between the two zoom thresholds");
+    Check(!BallCover::Resolved(1800,16,true),"keep the match ball light on the high camera");
     const BallCover ball;
     const int core=BallCover::Shell;
     const int fibres=int(ball.Points.size()-core)/3;

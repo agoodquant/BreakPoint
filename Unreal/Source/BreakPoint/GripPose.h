@@ -131,13 +131,27 @@ struct GripPose
 
     void Apply(Vec open,Vec& point,Vec& normal) const
     {
-        // The thumb clears the near bevel before the four fingertips
-        // sweep around the far side. A linear curl cuts through the grip.
+        if (Spread<=0 && Hold<=0) return;
+        const float thumb=Ease(.030f,.054f,open.y)*Ease(.023f,.042f,open.z)*
+            (1-Ease(.094f,.115f,open.x));
         if (Spread>0)
         {
-            const float thumb=Ease(.033f,.057f,open.z)*(1-Ease(.098f,.115f,open.x));
+            // The four fingertips reach past the far bevel. Pivot the
+            // opposed thumb around its base as a single unit so the
+            // middle joint opens with the tip and retains its volume.
             const float pads=Ease(.074f,.122f,open.x+.47f*open.z);
-            point.x+=Spread*pads*(.045f*Ease(.087f,.148f,open.x)-.0455f*thumb);
+            point.x+=Spread*(1-thumb)*pads*.045f*Ease(.087f,.148f,open.x);
+            const float turn=Spread*thumb;
+            if (turn>0)
+            {
+                constexpr float diagonal=.70710678f;
+                const float x=point.x-.028f,z=point.z-.031f;
+                const float lift=.018f*(1-Ease(.36f,.82f,Curl.Amount));
+                point.x+=turn*(diagonal*(x-z)-x-lift);
+                point.z+=turn*(diagonal*(x+z)-z);
+                normal=Mix(normal,{diagonal*(normal.x-normal.z),normal.y,
+                                   diagonal*(normal.x+normal.z)},turn).Unit();
+            }
         }
         if (Hold<=0.f) return;
         const float press=Hold*Ease(.003f,.05f,point.x+.48f*point.z);
@@ -146,7 +160,9 @@ struct GripPose
         offset.y*=1.f-Stack;
         // The heel and first knuckles stay planted. Let the finger pads
         // give a little, with the greatest freedom at the last joint.
-        const float give=Relax*Ease(.089f,.161f,open.x+.39f*open.z);
+        // Let the thumb float with the middle pad when pressure drops.
+        const float lever=open.x+.39f*open.z;
+        const float give=Relax*std::max(Ease(.089f,.161f,lever),1.29f*thumb*Ease(.07f,.109f,lever));
         const float radius=RacketGeometry::HandleRadius(Height+offset.y)-.00013f;
         const Vec radial{offset.x,0,offset.z};
         const float r2=radial.Dot(radial);

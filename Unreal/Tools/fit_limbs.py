@@ -65,6 +65,28 @@ grasp={
 }
 
 
+def clear_wrap(x,centre):
+    # The 17.2 mm overgrip yields by 0.15 mm under pressure.
+    radial=(x-centre)*[1.,0.,1.]
+    x+=unit(radial)*np.maximum(.01705-np.linalg.norm(radial,axis=1),0.)[:,None]
+
+
+def oppose_thumb(p,names,hand,normal):
+    # Oppose the thumb across the upper bevel, keeping the tip above
+    # the middle finger. Turn the links together around the proximal
+    # pad before the skin solve so the crease at the knuckle can relax.
+    thumb=np.char.startswith(names,'thumb_')
+    if thumb.any():
+        active=ease(.018,.052,p[thumb,0]+.24*p[thumb,2])[:,None]
+        pivot=np.array([.038,.048,.053])
+        c,s=np.cos(.28),np.sin(.28)
+        turn=np.array([[c,0,-s],[0,1,0],[s,0,c]])
+        shift=np.array([.0066,.0034,-.0073])
+        v=hand[thumb]-pivot
+        hand[thumb]+=active*(v@turn.T+shift-v)
+        normal[thumb]=unit(normal[thumb]+active*(normal[thumb]@turn.T-normal[thumb]))
+
+
 def separate_pads(x,names,weld,centre,spread):
     """Resolve neighbouring finger pads in the closed hand, including UV splits."""
     digits=[np.unique(weld[np.char.startswith(names,name+'_')]) for name in grasp]
@@ -95,8 +117,7 @@ def separate_pads(x,names,weld,centre,spread):
         if np.max(np.abs(move))<.00003:
             break
         x+=.28*move+.21*spread(move)
-        radius=(x-centre)*[1.,0.,1.]
-        x+=unit(radius)*np.maximum(.01705-np.linalg.norm(radius,axis=1),0.)[:,None]
+        clear_wrap(x,centre)
 
 
 def curl_hand(p,n,bones,names,tri):
@@ -152,6 +173,7 @@ def curl_hand(p,n,bones,names,tri):
         closed+=mid*((second-joint)*(1-tip)+(distal-pad)*tip)
         hand[which]=closed
         normal[which]=unit(detail)
+    oppose_thumb(p,names,hand,normal)
     return settle_grip(p,n,hand,normal,tri,names)
 
 
@@ -193,9 +215,19 @@ def settle_grip(p,n,h,nn,tri,names):
         if iteration%2==0:
             lap=distribute(x)-x
             x+=.33*lap*ease(.00010,.0023,np.linalg.norm(lap,axis=1))[:,None]*(count>1)
-        r=(x-c)*[1.,0.,1.]
-        x+=unit(r)*np.maximum(.01705-np.linalg.norm(r,axis=1),0.)[:,None]
+        clear_wrap(x,c)
     separate_pads(x,names,weld,c,distribute)
+    # Compression against the handle can fold the thumb web on itself.
+    # Relax sharp folds locally and keep the contact patch on the wrap.
+    thumb=np.zeros((len(x),1))
+    thumb[weld[np.char.startswith(names,'thumb_')]]=1.
+    for _ in range(3):
+        thumb+=.4*(distribute(thumb)-thumb)
+    for _ in range(10):
+        lap=distribute(x)-x
+        crease=ease(.00010,.00082,np.linalg.norm(lap,axis=1))[:,None]
+        x+=.42*lap*crease*thumb*(count>1)
+        clear_wrap(x,c)
     # Transport detail from the phalanges and add the curvature of the
     # solved surface. The left and right wrist bases have opposite parity.
     def normal_at(points):

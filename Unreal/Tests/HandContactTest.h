@@ -17,6 +17,20 @@ void CheckHandMotion()
         if (step==20)
             Check((p-Mix(open,fist,.5f)).Length()>.026f,"the pad curls outside the chord");
     }
+    // On release the middle of the thumb moves with the tip. Bending
+    // just the pad can fold the skin even if both ends clear the tape.
+    GripPose hand;
+    hand.Curl=FingerArc(1);
+    hand.Spread=1;
+    const Vec knuckle{.045f,.051f,.047f},pad{.053f,.035f,.062f};
+    Vec middle=knuckle,tip=pad,baseNormal=outside,tipNormal=outside;
+    hand.Apply({.060f,.059f,.047f},middle,baseNormal);
+    hand.Apply({.090f,.065f,.061f},tip,tipNormal);
+    Check(middle.x<knuckle.x-.01f && tip.x<pad.x-.02f &&
+          std::abs((middle-tip).Length()-(knuckle-pad).Length())<.00001f,
+          "the thumb unhooks as a single link");
+    Check(baseNormal.z>.5f && tipNormal.Dot(baseNormal)>.999f,
+          "carry the pad highlights through release");
     WristMount mount;
     mount.Fitted=true;
     Vec prior{};

@@ -276,6 +276,30 @@ void CheckPlayerLens(const Rig& rig)
     }
     Check(reactionFrames>=144 && reactionFrames<=162,
           "show the winner releasing tension for the remainder of the two-second restart");
+    // Keep the bounce on screen for a tight line call. A clean
+    // return winner deserves the same time on the winner's face as
+    // the long rally, even though there is no lead-in stroke to cut to.
+    for (int k=0;k<3200 && !air.Highlight.Active();++k) air.Update({},Session::Step);
+    const auto& nextPoint=air.Game;
+    Check(air.Highlight.Active() && nextPoint.Hits==2 && nextPoint.LastWinner!=winnerSide &&
+          !air.AtPlayer() && nextPoint.Clock>=.79f && nextPoint.Clock<.81f,
+          "go straight to the clean return winner after the second serve routine");
+    int replySound=0;
+    const auto live=nextPoint.Clock;
+    for (int k=0;k<1000 && air.Highlight.Active();++k)
+    {
+        const auto cue=air.Update({},Session::Step);
+        if (cue.ReplayHit) ++replySound;
+        Check(nextPoint.Clock==live,"keep live timing parked on the return");
+    }
+    int otherFrames=0;
+    while (otherFrames<300 && air.ReactionSide()==nextPoint.LastWinner)
+    {
+        ++otherFrames;
+        air.Update({},Session::Step);
+    }
+    Check(replySound==1 && otherFrames==reactionFrames && nextPoint.Points[0]==1 && nextPoint.Points[1]==1,
+          "equal reaction time, one return sound and the level score");
     const auto click=[&](MenuAction action)
     {
         MenuLayout view(match,1280,720);

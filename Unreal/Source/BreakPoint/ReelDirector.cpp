@@ -234,9 +234,10 @@ struct FHarbourReel
         if (TransitionOnly) return game.State==Harbour::Phase::Ready && game.Clock>=.12f;
         // Retain the score, walk and real service change between points.
         // This clock pauses for a replay. Never end inside the replay.
+        const float endTime=Solana && ImpactReplay ? 2.04f : 1.86f;
         if (NextPoint)
-            return game.Points[0]+game.Points[1]>=2 && game.State==Harbour::Phase::Point && game.Clock>=1.86f;
-        if (ImpactReplay) return game.State==Harbour::Phase::Point && game.Clock>=(Solana ? 2.04f : 1.86f);
+            return game.Points[0]+game.Points[1]>=2 && game.State==Harbour::Phase::Point && game.Clock>=endTime;
+        if (ImpactReplay) return game.State==Harbour::Phase::Point && game.Clock>=endTime;
         if (IsStudy()) return Frame>=StudyFrames;
         if (Shot().Line) return Frame>=149;
         return Window.Player==INDEX_NONE ? After>=210 : Playback.Finished(Shot(),Window);

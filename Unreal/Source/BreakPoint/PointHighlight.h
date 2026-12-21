@@ -71,9 +71,10 @@ public:
         if (!Pending()) return false;
         // The live clock parks for the replay. On a clear Solana winner
         // leave time for the close-up as the winner calls out and relaxes.
-        // For a mark on the line, stay with the bounce and decision.
+        // This includes the return of serve. For an ace or a mark
+        // on the line, stay with the bounce and decision.
         const bool clearWinner=g.ClayFinal && g.AutoNear && g.State==Phase::Point &&
-            !g.Fault && landing<0 && g.Hits>=4 && g.LastWinner==Subject;
+            !g.Fault && landing<0 && g.Hits>=2 && g.LastWinner==Subject;
         if (g.Clock<(clearWinner?.79f:1.39f)) return false;
         if ((g.State!=Phase::Point && g.State!=Phase::Finished) || !tape.Available())
         {

@@ -20,6 +20,7 @@ inline void AtCourtDistance(const BodyMesh& full,BodyMesh& low,float density=1.f
         p=p*density;
         return j;
     });
+    low.Arms=full.Arms;
     low.BindMuscles();
 }
 inline void AtCourtDistance(const CourtWear& full,CourtWear& low,float density=1.f)

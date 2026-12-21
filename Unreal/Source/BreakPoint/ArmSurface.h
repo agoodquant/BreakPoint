@@ -17,16 +17,12 @@ public:
         int Index,Side;
         float Along,Across,Front;
 
-        static Site Bind(int index,const BodyVertex& v)
+        static Site Bind(int index,const BodyVertex& v,const ArmSections& arms)
         {
-            const bool forearm=v.Segment==11 || v.Segment==14;
-            const Vec p=forearm ? v.PositionA : Mix(v.PositionA,v.PositionB,v.Weight);
-            const Vec n=forearm ? v.NormalA : Mix(v.NormalA,v.NormalB,v.Weight);
-            const float u=(forearm ? 1.f : v.Weight)-p.y;
-            // Project the two sides instead of unwrapping an angle.
-            // A triangle crossing the inner arm has no polar seam.
-            const Vec radial=Vec{p.x+.036f*n.x,0,p.z+.036f*n.z}.Unit();
-            return {index,int(v.Segment>=13),std::clamp(u,0.f,2.2f),radial.x,radial.z};
+            // Mirror the material along with the anatomical binding. The
+            // thumb side is positive on both the guide and hitting arm.
+            const auto s=arms.Locate(v);
+            return {index,s.Side,s.Along,s.Radial.x*(s.Side ? 1.f : -1.f),s.Radial.z};
         }
     };
 

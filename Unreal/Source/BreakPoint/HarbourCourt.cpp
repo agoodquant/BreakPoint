@@ -307,7 +307,7 @@ void FHarbourView::FBodyBinding::BindArms(const Harbour::BodyMesh& Source)
     {
         const auto& V=Source.Vertices[I];
         if (V.Segment<10) continue;
-        const auto Site=Harbour::ArmSurface::Site::Bind(I,V);
+        const auto Site=Harbour::ArmSurface::Site::Bind(I,V,Source.Arms);
         ArmSites.Add(Site);
         Geometry.SurfaceUV[I]=FVector2D(Site.Along,Site.Across);
     }

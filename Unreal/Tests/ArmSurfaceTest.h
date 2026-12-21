@@ -1,7 +1,34 @@
 #pragma once
 
+void CheckElbowVolume()
+{
+    ElbowVolume bend;
+    float previous=-1.f;
+    for (int angle=0;angle<=155;++angle)
+    {
+        const float a=angle*Pi/180.f,c=std::cos(a),s=std::sin(a);
+        bend.Set(Frame{},{Vec{1,0,0},Vec{0,c,-s},Vec{0,s,c}});
+        Check(bend.Depth>=previous && bend.Depth<.012f,"elbow support increases with bend");
+        if (angle<42) Check(bend.Depth==0,"straight arm leaves elbow alone");
+        if (angle==135) Check(bend.Depth>.0104f,"bent elbow retains the point of the ulna");
+        if (previous>=0) Check(bend.Depth-previous<.00028f,"no snap in elbow volume");
+        previous=bend.Depth;
+        for (float front:{-1.f,1.f})
+        {
+            ElbowVolume::Binding site{};
+            site.Fit({1,1.006f,{0,0,front}});
+            Vec point{},normal=bend.Hinge.front*front;
+            site.Apply(bend,point,normal);
+            const float depth=front<0 ? bend.Depth : 0.f;
+            Check(std::abs(point.Length()-depth)<1.e-6f && std::abs(normal.Length()-1.f)<.0001f,
+                  "preserve the outer elbow without filling the inner fold");
+        }
+    }
+}
+
 void CheckArmSurface(const BodyMesh& mesh,const Rig& rig)
 {
+    CheckElbowVolume();
     // The atlas does not depend on the number or order of the wedges.
     std::vector<ArmSurface::Site> sites;
     std::vector<float> along(mesh.Vertices.size());
@@ -9,13 +36,23 @@ void CheckArmSurface(const BodyMesh& mesh,const Rig& rig)
     {
         const auto& v=mesh.Vertices[i];
         if (v.Segment<10) continue;
-        const auto s=ArmSurface::Site::Bind(i,v);
+        const auto s=ArmSurface::Site::Bind(i,v,mesh.Arms);
         sites.push_back(s);
         along[i]=s.Along;
         Check(s.Along>=0 && s.Along<=2.21f && s.Across*s.Across+s.Front*s.Front<=1.0001f,
               "finite fitted arm coordinates");
     }
     Check(sites.size()>1000,"detailed arm surface");
+    int elbows[2]{};
+    for (const auto& shape:mesh.Shapes)
+    {
+        if (shape.Elbow.Height<=0) continue;
+        const auto i=shape.Vertex;
+        Check(shape.Bone>=10 && shape.Bone<=14 && std::abs(along[i]-1.006f)<.185f,
+              "support stays on the elbow");
+        if (shape.Elbow.Height>.76f) ++elbows[shape.Bone>=13];
+    }
+    Check(elbows[0]>6 && elbows[1]>6,"both fitted elbows have volume support");
     for (size_t i=0;i<mesh.Indices.size();i+=3)
     for (size_t k=0;k<3;++k)
         Check(std::abs(along[mesh.Indices[i+k]]-along[mesh.Indices[i+(k+1)%3]])<.25f,

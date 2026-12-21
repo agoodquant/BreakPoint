@@ -44,6 +44,7 @@ struct BodyMesh
     std::vector<BodyVertex> Vertices;
     std::vector<int32_t> Indices;
     std::vector<MuscleShape> Shapes;
+    ArmSections Arms;
     struct Edge {int From,To;};
     std::vector<Edge> Cuff[2];
     std::vector<int> Wrist[2];
@@ -57,7 +58,7 @@ struct BodyMesh
         {
             MuscleShape shape;
             const auto& v=Vertices[index];
-            if (shape.Bind(index,v)) Shapes.push_back(shape);
+            if (shape.Bind(index,v,Arms)) Shapes.push_back(shape);
             // The forearm straddles two bind segments. Keep both sides of
             // the blend and stop at the palm before the fingers articulate.
             const int j=int(v.Segment);
@@ -144,6 +145,7 @@ struct BodyMesh
         auto& wrist=body.Parts[12];
         wrist.Origin=wrist.Origin+shift;
         body.Parts[11].Segment(pose.joint[11],wrist.Origin,pose.ElbowAxis[0]);
+        body.Elbows[0].Set(body.Parts[10].Normal,body.Parts[11].Normal);
     }
 
     void FitSleeve(int arm)
@@ -236,6 +238,7 @@ struct BodyMesh
         for (int arm:{10,13}) body.FitSleeve(arm);
         for (int leg:{4,7}) body.FitLeg(leg);
         for (auto& i:body.Indices) if (!data.Take(i) || i<0 || i>=n) return false;
+        body.Arms.Fit(body.Vertices);
         body.BindMuscles();
         *this=std::move(body);
         return true;

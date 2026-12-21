@@ -1,5 +1,6 @@
 #pragma once
 #include "GripPose.h"
+#include "ElbowVolume.h"
 
 namespace Harbour
 {
@@ -28,6 +29,7 @@ struct BodyPose
 {
     LimbBasis Parts[16];
     ArmGuide Guides[2];
+    ElbowVolume Elbows[2];
     float Close[16]{};
     GripPose Fingers[2];
     static constexpr Vec Handle=GripPose::Handle;
@@ -114,6 +116,7 @@ struct BodyPose
         Vec x=pose.ElbowAxis[int(racket)];
         Parts[j].Segment(shoulder,elbow,x.Unit());
         Parts[j+1].Segment(elbow,wrist,x.Unit());
+        Elbows[slot].Set(Parts[j].Normal,Parts[j+1].Normal);
         Parts[j+2]={wrist,hand,hand};
         Close[j+1]=close;
     }

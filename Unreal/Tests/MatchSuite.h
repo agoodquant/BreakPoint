@@ -9,6 +9,7 @@
 #include "../Source/BreakPoint/MouthLight.h"
 #include "../Source/BreakPoint/FaceLight.h"
 #include "../Source/BreakPoint/ArmSurface.h"
+#include "../Source/BreakPoint/GripLight.h"
 #include "../Source/BreakPoint/CourtGroom.h"
 #include "../Source/BreakPoint/SkinMoisture.h"
 #include "../Source/BreakPoint/PlayerLayers.h"

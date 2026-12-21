@@ -26,9 +26,60 @@ void CheckElbowVolume()
     }
 }
 
+void CheckGripLight(const BodyMesh& mesh,const Rig& rig)
+{
+    std::vector<int> fingers;
+    for (int i=0;i<int(mesh.Vertices.size());++i)
+        if (GripLight::Finger(mesh.Vertices[i])) fingers.push_back(i);
+    Check(fingers.size()>500,"finger samples cover the fitted grip");
+    GripLight tape;
+    const auto around=[&](float y)
+    {
+        float sum=0;
+        for (int j=0;j<32;++j)
+        {
+            const auto a=2.f*Pi*j/32;
+            const Vec x{.017f*std::cos(a),y,.017f*std::sin(a)};
+            const float shade=tape.Shadow(x);
+            Check(shade>=0 && shade<=1.00001f &&
+                  std::abs(shade-tape.Shadow(GripLight::Sample(j,x)))<.00001f,
+                  "handle shading agrees with cached samples");
+            sum+=shade;
+        }
+        return sum/32;
+    };
+    float guide=0;
+    for (int hands:{2,1})
+    {
+        auto p=Player::Select(hands==1 ? 0 : 7);
+        p.Motion=hands;
+        p.Backhand=hands==2;
+        p.MotionTime=0;
+        p.Preparation=1;
+        p.Swing=Stroke::Drive;
+        Pose pose;
+        pose.Sample(rig,p);
+        BodyPose body(pose,p);
+        auto read=[&](int i)
+        {
+            Vec point,n;
+            mesh.Vertices[i].Sample(body,point,n);
+            return point;
+        };
+        tape.Measure(pose,fingers,read);
+        const float low=around(0),high=around(.081f);
+        Check(low>.34f,"lower grip carries pressure in both strokes");
+        if (hands==2) guide=high;
+        else Check(guide>high+.225f,"the upper hand leaves the tape on a forehand");
+        tape.Measure(pose,std::vector<int>{},read);
+        Check(around(0)==0 && around(.083f)==0,"no ghost pressure after seeking");
+    }
+}
+
 void CheckArmSurface(const BodyMesh& mesh,const Rig& rig)
 {
     CheckElbowVolume();
+    CheckGripLight(mesh,rig);
     // The atlas does not depend on the number or order of the wedges.
     std::vector<ArmSurface::Site> sites;
     std::vector<float> along(mesh.Vertices.size());

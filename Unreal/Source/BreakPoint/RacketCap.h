@@ -9,6 +9,45 @@ namespace Harbour
 struct RacketCap
 {
     static constexpr int Sides=16;
+    // The old grip spans the entire hand with two rows. Interpolate
+    // the middle of that cylinder at finger-pad spacing. The flared heel
+    // and the trim at the top keep their original material boundaries.
+    static void DivideGrip(Section& chalk,Vec centre,float bottom,float radius)
+    {
+        constexpr float top=.122f;
+        size_t write=0;
+        for (size_t i=0;i<chalk.indices.size();i+=3)
+        {
+            const auto& a=chalk.vertices[chalk.indices[i]];
+            const auto& b=chalk.vertices[chalk.indices[i+1]];
+            const auto& c=chalk.vertices[chalk.indices[i+2]];
+            const float low=std::min({a.point.y,b.point.y,c.point.y});
+            const float high=std::max({a.point.y,b.point.y,c.point.y});
+            if (a.primary==16 && low<centre.y && high>centre.y) continue;
+            for (int k=0;k<3;++k) chalk.indices[write++]=chalk.indices[i+k];
+        }
+        if (write==chalk.indices.size()) return;
+        chalk.indices.resize(write);
+        constexpr int rows=28;
+        const int base=int(chalk.vertices.size());
+        for (int j=0;j<=rows;++j)
+        for (int i=0;i<Sides;++i)
+        {
+            const float a=i*(2.f*Pi/Sides);
+            const Vec radial{std::cos(a),0,std::sin(a)};
+            SkinVertex vertex;
+            vertex.point=centre+radial*radius+Vec{0,bottom+(top-bottom)*j/rows,0};
+            vertex.normal=j==0 ? (radial+Vec{0,.208f,0}).Unit() : radial;
+            vertex.primary=16;
+            chalk.vertices.push_back(vertex);
+            if (j==0) continue;
+            const int prior=base+(j-1)*Sides+i;
+            const int next=base+(j-1)*Sides+(i+1)%Sides;
+            chalk.indices.insert(chalk.indices.end(),
+                {prior,prior+Sides,next,next,prior+Sides,next+Sides});
+        }
+    }
+
     // In Player.bin the contact solve is measured from the middle of
     // the gripping hand. Move only the unused tail, leaving the hoop,
     // the string pocket and both hands in precisely the same place.
@@ -33,6 +72,7 @@ struct RacketCap
             v.point=centre+radial*r+Vec{0,y,0};
             v.normal=lip ? radial : (radial+Vec{0,.208f,0}).Unit();
         }
+        DivideGrip(model.parts[4],centre,neck,shaft);
         if (model.parts.size()<=9) return;
         // The winding shares its grey paint with the tennis strings.
         // Compress the old overlap down to the new bevel at the heel.

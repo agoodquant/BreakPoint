@@ -88,6 +88,22 @@ bool MatchesShirt(UProceduralMeshComponent* Body,int32 Part,const FClubGeometry&
     return true;
 }
 
+bool MatchesHandle(UProceduralMeshComponent* Model,bool Detailed)
+{
+    const auto* Surface=Model->GetProcMeshSection(4);
+    const auto* Material=Model->GetMaterial(4);
+    if (!Surface || !Material || !Material->GetMaterial() ||
+        Material->GetMaterial()->GetName()!=TEXT("M_Carbon")) return false;
+    int32 Covered=0,Clear=0;
+    for (const auto& V:Surface->ProcVertexBuffer)
+    {
+        if (V.Color.A!=0) continue;
+        if (V.Color.R<196) ++Covered;
+        if (V.Color.R>245) ++Clear;
+    }
+    return Clear>12 && (!Detailed || Covered>28);
+}
+
 bool MatchesGroom(UProceduralMeshComponent* Head,const FHarbourExpression& Face)
 {
     if (Face.HairSection==INDEX_NONE) return false;
@@ -233,6 +249,12 @@ void AHarbourGameMode::RunFinalistTest()
             return;
         }
         const auto& Athlete=View->Bodies[Who];
+        if (!MatchesHandle(Bodies[Who],Athlete.Detail==Harbour::KitDetail::CloseUp))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS overgrip illumination mismatch at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
         if (Athlete.Detail==Harbour::KitDetail::CloseUp &&
             (Athlete.ArmSites.IsEmpty() || Athlete.Geometry.SurfaceUV.Num()!=Athlete.Geometry.Points.Num() ||
              Athlete.Geometry.Colors.Num()!=Athlete.Geometry.Points.Num()))

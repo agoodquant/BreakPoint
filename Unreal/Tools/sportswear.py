@@ -50,7 +50,8 @@ class Material:
                          parameter_name=name,default_value=ue.LinearColor(*tint,1))
 
     def finish(self,roughness,spec):
-        self.connect(self.node(C,-381,306,r=roughness),port.MP_ROUGHNESS)
+        finish=self.node(C,-381,306,r=roughness) if isinstance(roughness,(float,int)) else roughness
+        self.connect(finish,port.MP_ROUGHNESS)
         self.connect(self.node(C,-375,427,r=spec),port.MP_SPECULAR)
         if not assets.save_loaded_asset(self.mat,False):
             raise RuntimeError('Cannot save '+self.name)
@@ -290,8 +291,18 @@ def make_hardware():
     # A separate material keeps deformation enabled on the racquet
     # without a velocity pass on the stadium's static painted surfaces.
     m=Material('M_Carbon',False)
-    m.connect(m.swatch('Color',(1.,1.,1.),-720,36),port.MP_BASE_COLOR)
-    m.finish(.392,.346)
+    color=m.swatch('Color',(1.,1.,1.),-830,36)
+    lighting=m.node(ue.MaterialExpressionVertexColor,-830,217)
+    coating=m.node(ue.MaterialExpressionMultiply,-397,72)
+    rough=m.node(ue.MaterialExpressionLinearInterpolate,-397,275,const_a=.655,const_b=.392)
+    # White on the frame, strings and fittings. The overgrip uses
+    # vertex RGB for contact and a matte finish under the palm.
+    for source,channel,target,pin in ((color,'',coating,'A'),(lighting,'',coating,'B'),
+                                      (lighting,'A',rough,'Alpha')):
+        if not edit.connect_material_expressions(source,channel,target,pin):
+            raise RuntimeError('Missing overgrip input '+pin)
+    m.connect(coating,port.MP_BASE_COLOR)
+    m.finish(rough,.346)
 
 
 # Both the court builder and the player workshop can replace the limb material.

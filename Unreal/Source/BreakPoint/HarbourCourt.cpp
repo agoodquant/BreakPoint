@@ -309,6 +309,7 @@ void FHarbourView::FBodyBinding::BindArms(const Harbour::BodyMesh& Source)
         if (V.Segment<10) continue;
         const auto Site=Harbour::ArmSurface::Site::Bind(I,V,Source.Arms);
         ArmSites.Add(Site);
+        if (Harbour::GripLight::Finger(V)) Pads.Add(I);
         Geometry.SurfaceUV[I]=FVector2D(Site.Along,Site.Across);
     }
 }
@@ -316,6 +317,11 @@ void FHarbourView::FBodyBinding::BindArms(const Harbour::BodyMesh& Source)
 void FHarbourView::FBodyBinding::LightArms(const Harbour::Pose& Pose,const Harbour::BodyPose& Body)
 {
     const Harbour::ArmSurface Light(Pose,Body,Tension,Sleeves);
+    Grip.Measure(Pose,Pads,[&](int I)
+    {
+        const auto& P=Geometry.Points[I];
+        return Harbour::Vec{float(P.Y*.01),float(P.Z*.01),float(P.X*.01)};
+    });
     FPlayerWork::ForEach(ArmSites.Num(),2150,[&](int32 I)
     {
         const auto& Site=ArmSites[I];
@@ -342,6 +348,7 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
     {
         Buffer={};
         Binding.ArmSites.Reset();
+        Binding.Pads.Reset();
         if (Harbour::StrokeExpression::Fitted(P.Identity) && Binding.Detail==Harbour::KitDetail::CloseUp)
             Skin=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HarbourPlayers/M_FinalistBody.M_FinalistBody"),nullptr,LOAD_NoWarn);
         const bool Arms=Skin!=nullptr;
@@ -421,6 +428,22 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
     if (auto* Instance=Cast<UMaterialInstanceDynamic>(Model->GetMaterial(Index)))
         Instance->SetScalarParameterValue(TEXT("Exertion"),Binding.Tension.Heat);
     return true;
+}
+
+void FHarbourView::FPlayerPart::ShadeTape(const Harbour::GripLight* Grip)
+{
+    if (Tape.IsEmpty()) return;
+    for (const auto& Site:Tape)
+    {
+        const float Cover=Grip ? Grip->Shadow(Site) : 0.f;
+        // Grip alpha selects the matte coating on M_Carbon. The
+        // untouched frame, strings and trims keep their original gloss.
+        const auto Light=[Cover](float Falloff)
+        {
+            return uint8(FMath::RoundToInt(255.f-Falloff*Cover));
+        };
+        Buffer.Colors[Site.Index]=FColor(Light(177.f),Light(191.f),Light(197.f),0);
+    }
 }
 
 void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshComponent* Head,const Harbour::Player& Player,bool Away,UMaterialInterface* Paint,UMaterialInterface* Skin,UMaterialInterface* Fabric,UMaterialInterface* KitMaterial,
@@ -536,7 +559,14 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
                 if (Harbour::IsFabric(Part))
                     Buffer.UV.Emplace((V.point.x+V.point.z*.34f)*3.f,V.point.y*3.f);
                 else Buffer.UV.Emplace(V.u,1.f-V.v);
+                if (V.primary==16 && (Part==4 || Part==Harbour::StringBed::Part))
+                {
+                    const auto Local=V.point-Athlete.rig.bind[16];
+                    if (Local.y<.13f && Local.y>=Harbour::RacketGeometry::Butt-.0001f)
+                        Binding.Tape.Emplace(Buffer.UV.Num()-1,Local);
+                }
             }
+            if (!Binding.Tape.IsEmpty()) Buffer.Colors.Init(FColor::White,Count);
         }
         UE_LOG(LogTemp,Display,TEXT("BREAKPOINT_RIG player=%d visible=%d source=%d kit=%d"),int32(Away),Visible,Total,int32(Tailored));
     }
@@ -546,6 +576,8 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
         FClubGeometry& Buffer=Binding.Buffer;
         if (Binding.Indices.empty()) continue;
         const auto& Source=Athlete.parts[Part];
+        if (!Binding.Tape.IsEmpty() && (Rebuild || !BindingForView.Pads.IsEmpty()))
+            Binding.ShadeTape(Body && !BindingForView.Pads.IsEmpty() ? &BindingForView.Grip : nullptr);
         const bool Bending=Flex.Active() && (Part==4 || Part==7 || Part==8 || Part==Harbour::StringBed::Part);
         const bool CoverCords=Part==Harbour::StringBed::Part && !InspectingStrings;
         for (int32 I=0;I<Buffer.Points.Num();++I)
@@ -574,7 +606,15 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
                 Tint=Head ? (Away ? FLinearColor(.60f,.52f,.48f) : FLinearColor(.54f,.43f,.38f)) : FLinearColor::White;
                 Buffer.Build(Model,Part,Skin,Tint);
             }
-            else Buffer.Build(Model,Part,Fabric && Harbour::IsFabric(Part) ? Fabric : Paint,Tint);
+            else
+            {
+                // The unmodified white section contains both apparel and
+                // the overgrip. Once the separate kit, head and body are
+                // fitted there is only a racquet in that draw call.
+                const bool TapeOnly=Part==4 && Body && Head && Tailored;
+                const bool Cloth=Fabric && Harbour::IsFabric(Part) && !TapeOnly;
+                Buffer.Build(Model,Part,Cloth ? Fabric : Paint,Tint);
+            }
         }
         else Buffer.UpdatePlayer(Model,Part,WriteVelocity);
     }

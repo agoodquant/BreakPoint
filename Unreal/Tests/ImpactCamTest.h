@@ -104,6 +104,20 @@ void CheckWeave(const Athlete& source)
     Check(StringBed::Fit(model),"fit the woven racket");
     CheckRacketCap(model);
     const Vec grip=model.rig.bind[16];
+    int faces=0;
+    const auto& tape=model.parts[4];
+    for (size_t i=0;i<tape.indices.size();i+=3)
+    {
+        const auto& a=tape.vertices[tape.indices[i]];
+        // The three long badge strokes sit below the tape on the end cap.
+        if (a.primary!=16 || a.point.y>grip.y+.13f || a.point.y<grip.y+RacketGeometry::Butt-.0001f) continue;
+        const Vec x=tape.vertices[tape.indices[i+1]].point-a.point;
+        const Vec y=tape.vertices[tape.indices[i+2]].point-a.point;
+        Check(x.Cross(y).Dot(a.normal)>0 && x.Length()<.02f && y.Length()<.02f,
+              "outward tape triangles without a gap under the hand");
+        ++faces;
+    }
+    Check(faces>=800,"grip resolves the individual finger pads");
     int heel=0;
     for (size_t i=0;i<source.parts[4].vertices.size();++i)
     {

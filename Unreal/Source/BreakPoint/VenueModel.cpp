@@ -1,5 +1,6 @@
 #include "VenueModel.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshDescriptionBuilder.h"
@@ -160,7 +161,13 @@ UInstancedStaticMeshComponent* FVenueModel::Place(USceneComponent* Parent,UMater
     Options.bMarkPackageDirty=false;
     Options.bFastBuild=true;
     if (!Mesh->BuildFromMeshDescriptions({&Description},Options)) return nullptr;
-    auto* Batch=NewObject<UInstancedStaticMeshComponent>(Owner);
+    // Each seating group shares a character across all four stands.
+    // Build its spatial hierarchy once so an entire side behind the
+    // current camera can drop out without changing the animation.
+    auto* Group=Transforms.Num()>=8 ? NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner) : nullptr;
+    if (Group) Group->bAutoRebuildTreeOnInstanceChanges=false;
+    UInstancedStaticMeshComponent* Batch=Group;
+    if (!Batch) Batch=NewObject<UInstancedStaticMeshComponent>(Owner);
     Owner->AddInstanceComponent(Batch);
     Batch->SetupAttachment(Parent);
     Batch->SetMobility(EComponentMobility::Movable);
@@ -176,6 +183,7 @@ UInstancedStaticMeshComponent* FVenueModel::Place(USceneComponent* Parent,UMater
         Batch->SetCustomDataValue(I,0,float(Direction.X),false);
         Batch->SetCustomDataValue(I,1,float(Direction.Y),false);
     }
+    if (Group) Group->BuildTreeIfOutdated(false,true);
     Batch->SetBoundsScale(1.08f);
     Batch->RegisterComponent();
     return Batch;

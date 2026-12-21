@@ -706,6 +706,12 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const bool Track=Baseline && Tennis.Camera==Harbour::BaselineLens::Tracking;
     const int32 Quality=Tennis.Options[Harbour::Preferences::Quality];
     if (bClaySun!=(!bNight && Tennis.Game.Surface==1)) LightArena();
+    // The high camera already clips the first 21 m. One map covers
+    // both baselines and clears the far wall before it fades. Restore
+    // the full split range on the cut to a player or the line camera.
+    const bool HighStand=Quality==0 && FromStand && bClaySun;
+    Sun->SetDynamicShadowCascades(HighStand ? 1 : 4);
+    Sun->SetDynamicShadowDistanceMovableLight(HighStand ? 6480.f : 7520.f);
     if (bClaySun)
     {
         LightClay(M.Afternoon);

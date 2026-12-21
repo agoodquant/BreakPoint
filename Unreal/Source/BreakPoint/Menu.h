@@ -11,7 +11,7 @@ enum class MenuAction
     Camera, NextHit, Stats, Restart, Quit, Rate, Bounce, Timeline, FrameBack, FrameForward,
     ResetView, Configure, PreferencesList, Defaults, Draw, ResumeCup, ShotMap, PrevFilter,
     NextFilter, Chart, Roster, PickHome, PickVisitor, Gallery, Studio, PriorShot, FollowingShot,
-    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Solana, Preset30, ImpactCam, PlayerCam, Framing, Count
+    Trace, Panels, Compare, CompareShot, Watch, Broadcast, Solana, Preset30, ImpactCam, PlayerCam, Framing, HandCam, Count
 };
 
 struct MenuRect
@@ -65,6 +65,7 @@ struct MenuTarget
         case MenuAction::ImpactCam: keys.ImpactCam=true; break;
         case MenuAction::PlayerCam: keys.PlayerCam=true; break;
         case MenuAction::Framing: keys.Framing=true; break;
+        case MenuAction::HandCam: keys.HandCam=true; break;
         case MenuAction::Compare: keys.SwitchPlayer=true; break;
         case MenuAction::CompareShot: keys.CompareShot=true; break;
         case MenuAction::Panels: keys.Panels=true; break;
@@ -222,9 +223,10 @@ public:
             put(Action::Rate,{left+718,base,114,53});
             if (play.Studio.PlayerCam)
             {
-                put(Action::NextHit,{left+840,base,145,53});
-                put(Action::Framing,{left+993,base,149,53});
-                put(Action::Camera,{left+1150,base,190,53});
+                put(Action::NextHit,{left+840,base,119,53});
+                put(Action::Framing,{left+967,base,112,53});
+                put(Action::HandCam,{left+1087,base,104,53});
+                put(Action::Camera,{left+1199,base,141,53});
             }
             else
             {
@@ -329,7 +331,11 @@ public:
                 }
                 if (!play.History.LineView() && play.History.NearestStroke()>=0)
                     put(Action::PlayerCam,{W-426,H-130,149,42});
-                if (play.AtPlayer()) put(Action::Framing,{W-583,H-130,149,42});
+                if (play.AtPlayer())
+                {
+                    put(Action::Framing,{W-583,H-130,149,42});
+                    put(Action::HandCam,{W-740,H-130,149,42});
+                }
                 put(Action::Pause,{W-543,32,153,49});
                 if (play.History.HasContact()) put(Action::NextHit,{W-382,32,165,49});
                 if (play.History.HasCall()) put(Action::Bounce,{W-209,32,173,49});

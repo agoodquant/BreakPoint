@@ -1,4 +1,5 @@
 #pragma once
+#include "HandLensTest.h"
 
 // Cast a ray from the eyes towards the selected seat, checking both
 // halves of the tossing arm independently of the camera cost function.
@@ -540,8 +541,23 @@ void CheckPlayerLens(const Rig& rig)
     Check(match.AtPlayer() && !match.Highlight.Active() && tape.Frozen() && match.PlayerContact()==reply,
           "inspect the reply at the current time");
     const auto beforeView=tape.Position();
+    CheckHandButtons(match);
+    tape.Lens.Move(.47f,.19f,2.f);
+    const auto prior=tape.Lens;
+    click(MenuAction::HandCam);
+    Check(tape.Lens.Hands && tape.Lens.Zoom==1 && !tape.Lens.Orbit && beforeView==tape.Position() &&
+          tape.Frozen() && match.ReplaySeek,"cut to hands on the same paused frame");
+    tape.Lens.Move(-.24f,.15f,3.f);
+    const auto gripZoom=tape.Lens.Zoom;
+    Controls hands;
+    hands.HandCam=true;
+    match.Update(hands,0);
+    Check(!tape.Lens.Hands && tape.Lens.Zoom==prior.Zoom && tape.Lens.Orbit==prior.Orbit &&
+          tape.Lens.Tilt==prior.Tilt && tape.Position()==beforeView,"restore the custom portrait orbit");
+    click(MenuAction::HandCam);
+    Check(tape.Lens.Hands && tape.Lens.Zoom==gripZoom && tape.Lens.Orbit<0,"keep a separate hand orbit");
     click(MenuAction::Framing);
-    Check(tape.Lens.FramesRacket() && tape.Lens.Zoom==ReplayLens::MinZoom && tape.Frozen() &&
+    Check(!tape.Lens.Hands && tape.Lens.FramesRacket() && tape.Lens.Zoom==ReplayLens::MinZoom && tape.Frozen() &&
           beforeView==tape.Position() && match.AtPlayer(),"widen the paused replay without moving the ball");
     click(MenuAction::Framing);
     Check(!tape.Lens.FramesRacket() && tape.Lens.Zoom>1.f && beforeView==tape.Position(),
@@ -555,11 +571,23 @@ void CheckPlayerLens(const Rig& rig)
     for (int i=0;i<5;++i) match.Update(zoom,0);
     const float chosen=match.Studio.Lens.Zoom;
     Check(chosen>1.83f && chosen<1.86f,"five steps of portrait zoom");
+    CheckHandButtons(match);
+    click(MenuAction::HandCam);
+    click(MenuAction::NextHit);
+    match.Studio.StepBy(-6);
+    match.Studio.Lens.Move(.32f,.18f,1);
+    const auto handZoom=match.Studio.Lens.Zoom;
+    click(MenuAction::Rate);
+    const float rate=match.Studio.Rate();
     const auto edition=match.Studio.Edition;
     click(MenuAction::FollowingShot);
     Check(match.Studio.PlayerCam && match.Studio.Subject!=who && match.Studio.Edition!=edition &&
           match.Inspection.Number()==match.Inspection.Count(),"follow the finish in the selected angle");
-    Check(match.Studio.Lens.Zoom==chosen,"maintain the framing when comparing hitters");
+    Check(match.Studio.Lens.Hands && match.Studio.Lens.Zoom==handZoom && !match.Studio.Lens.Orbit &&
+          match.Studio.Paused && match.Studio.Rate()==rate && match.Studio.Position()==match.Studio.Impact-6,
+          "hold the hands 50 ms before impact on the new hitter");
+    match.Update(hands,0);
+    Check(!match.Studio.Lens.Hands && match.Studio.Lens.Zoom==chosen,"maintain the framing when comparing hitters");
     Controls reset;
     reset.ResetLens=true;
     match.Update(reset,0);
@@ -587,7 +615,7 @@ void CheckPlayerLens(const Rig& rig)
     Check(match.AtPlayer() && match.CameraPlayer()!=who && match.PlayerContact()==winner,"follow the next hitter");
 
     CloseUpLens lens;
-    int moments=0;
+    int moments=0,grips=0,previous=-1;
     std::vector<float> atContact,afterContact;
     for (int k=0;k<tape.Count();++k)
     {
@@ -597,6 +625,16 @@ void CheckPlayerLens(const Rig& rig)
         const float size=tape.Recorded(k).Players[side].Scale();
         lens.Prepare(tape,k,side,rig);
         CheckContactView(lens,rig,tape.Recorded(k),side,k);
+        const int begin=previous<0 ? 0 : (previous+k)/2+1;
+        int end=tape.Count()-1;
+        for (int i=k+1;i<tape.Count();++i)
+            if (tape.Recorded(i).Note.Hitter>=0) {end=(i+k)/2;break;}
+        for (int tick=begin;tick<=end;++tick)
+        {
+            CheckHandView(lens,rig,tape.Recorded(tick),side,tick,k);
+            ++grips;
+        }
+        previous=k;
         CheckBillClearance(rig,tape,lens,k,side);
         CheckJawClearance(rig,tape,lens,k,side);
         for (int tick=k;tick<std::min(k+33,tape.Count()-1);++tick)
@@ -630,6 +668,7 @@ void CheckPlayerLens(const Rig& rig)
         }
         const auto key=lens.Performance(k+.25f);
         const auto shot=lens.Compose(k+.25f,size,false);
+        const auto grip=lens.HandsAt(k+.25f,size);
         Check(lens.Active() && !lens.Changed(k,side) && key.Initialized,"pre-roll the eyes for each close-up");
         for (int a=std::max(0,k-36);a<=std::min(tape.Count()-1,k+46);++a)
             CheckPlayerClearance(rig,tape.Recorded(a).Players[side],lens.Performance(float(a)));
@@ -650,11 +689,15 @@ void CheckPlayerLens(const Rig& rig)
         Check(!lens.Active() && lens.Changed(k,side),"discard camera state on cut");
         lens.Prepare(tape,k,side,rig);
         const auto same=lens.Performance(k+.25f);
+        Check((grip.Eye-lens.HandsAt(k+.25f,size).Eye).Length()<.00001f,"same grip angle on a fractional seek");
         Check((shot.Eye-lens.Compose(k+.25f,size,false).Eye).Length()<.00001f && same.Yaw==key.Yaw &&
               same.Actions.Weights==key.Actions.Weights && same.Blink==key.Blink,"repeatable after scrubbing");
     }
     click(MenuAction::PlayerCam);
     Check(!match.AtPlayer() && tape.Frozen(),"leave the facial shot without advancing time");
+    Check(grips==tape.Count(),"check each replay frame exactly once");
+    match.Update(hands,0);
+    Check(!match.AtPlayer() && !tape.Lens.Hands,"H stays local to manual close-ups");
     click(MenuAction::Replay);
     Check(!tape.Active() && !match.AtPlayer() && match.Game.Clock==parked,"back to the parked score");
     for (int id:{0,7})
@@ -671,13 +714,30 @@ void CheckPlayerLens(const Rig& rig)
         Controls tight;
         tight.PlayerCam=true;
         desk.Update(tight,0);
+        desk.Update(hands,0);
+        Check(desk.Studio.PlayerCam && desk.Studio.Lens.Hands,"open the hand camera in solo practice");
+        desk.Studio.Contact();
+        desk.Studio.StepBy(3);
         for (int n=0;n<StrokeStudio::Count;++n)
         {
             auto& shot=desk.Studio;
+            Check(shot.Lens.Hands && shot.Paused && shot.Position()==shot.Impact+3,
+                  "solo studies compare the same frame past contact");
             Check(shot.Measured() && shot.PlayerCam && shot.Index==n && shot.Identity()==id &&
                   lens.Changed(shot.Impact,shot.Subject,shot.Edition),"new face track for every study");
             lens.Study(shot,rig);
             CheckContactView(lens,rig,shot.Snapshot(shot.Impact),shot.Subject,shot.Impact);
+            const int contact=shot.Impact;
+            const auto before=shot.Measure(contact-1).Handle;
+            const auto after=shot.Measure(contact+1).Handle;
+            const float speed=(after-before).Length()*(.5f*RacketTrack::Hz*3.6f);
+            Check(speed>0 && std::abs(speed-shot.HandleSpeed(contact))<.001f,
+                  "hand speed is in court km/h, independent of playback rate");
+            for (int i=0;i<=shot.End();++i)
+            {
+                CheckHandView(lens,rig,shot.Snapshot(i),shot.Subject,i,contact);
+                ++grips;
+            }
             const bool serve=shot.Reply().Players[shot.Subject].Motion==0;
             int toss=0,blocked=0;
             for (int tick=0;tick<=shot.End();tick+=3)
@@ -704,6 +764,7 @@ void CheckPlayerLens(const Rig& rig)
                 }
             }
             if (serve) Check(toss>=20 && blocked*4<toss,"clear line of sight through the serve toss");
+            shot.Clock=shot.Impact+3.f;
             Controls next;
             next.Row=1;
             desk.Update(next,0);
@@ -714,6 +775,7 @@ void CheckPlayerLens(const Rig& rig)
         desk.Update(tight,0);
         Check(desk.Comparing() && !desk.Studio.PlayerCam,"paired pictures keep the shared camera");
     }
+    std::printf("Hand camera passed at %d replay and studio frames\n",grips);
     const auto middle=[](std::vector<float>& values)
     {
         Check(!values.empty(),"measured player sight lines");

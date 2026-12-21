@@ -72,6 +72,22 @@ Impact Cam**. The camera shows the approach, the contact patch, then the
 finish. **Space** skips it. **R** pauses at the same moment in the full
 point. **G** opens the shot controls and returns to the automatic replay.
 
+## Watch the grip
+
+In **F4**, choose a solo stroke and press **Q**, then **H**. Press
+**N** to stop at impact. Use the arrows to step one match tick at a
+time. The top right gives two speeds in km/h. The first tracks the
+handle in the hitting hand, the second the centre of the strings.
+Both include the player’s movement across the court. Neither changes
+when you slow the replay. The ball’s launch speed appears below.
+
+Try Vale’s topspin forehand. Step back four ticks, about 33 ms. The
+handle and strings travel at similar speeds. As you step forward, the
+handle slows while the strings accelerate. On Rios’s two-handed drive
+both readings climb in the last four ticks. Press **H** again for the
+player’s expression on that same frame. The wheel and mouse drag set
+the magnification and orbit separately for each view.
+
 ## Compare backhands
 
 Select **Nico Vale** against **Malik Dossou** in the player picker. Open

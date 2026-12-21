@@ -609,7 +609,10 @@ void FMatchCanvas::Replay()
         Play.Courtside && !Play.AtPlayer() ? TEXT("C   Full court") : TEXT("C   Courtside"),11);
     Button(Action::ResetView,TEXT("Home   Reset"),11);
     if (Play.AtPlayer())
+    {
         Button(Action::Framing,Tape.Lens.FramesRacket() ? TEXT("F    Face") : TEXT("F    Racket"),11);
+        Button(Action::HandCam,Tape.Lens.Hands ? TEXT("H    Back") : TEXT("H    Hands"),11,Tape.Lens.Hands);
+    }
     Button(Action::NextHit,TEXT("N    Next hit"),12);
     Button(Action::Bounce,TEXT("B    Bounce"),12,LineCall);
     Button(Action::Trace,TEXT("T    Paths"),11,Play.Analysis.Active());
@@ -636,7 +639,7 @@ void FMatchCanvas::Replay()
     if (Play.Analysis.Active())
         Type(TEXT("N   Next hit      /      Arrows   Step      /      T   Hide paths"),W*.5f,H-117,11,White,true,false,true);
     else if (Play.AtPlayer())
-        Type(TEXT("Drag to orbit      /      Scroll to zoom"),W*.42f,H-117,11,White,true,false,true);
+        Type(TEXT("Drag to orbit    /    Scroll to zoom"),W*.5f-215,H-117,11,White,true,false,true);
     else if (Play.Courtside || LineCall)
         Type(TEXT("Drag to orbit      /      Scroll to zoom      /      Arrows step through frames"),W*.5f,H-117,11,White,true,false,true);
     Rect(W-260,H-110,5,12,White);

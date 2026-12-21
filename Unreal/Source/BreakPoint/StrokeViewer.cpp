@@ -233,6 +233,12 @@ void FMatchCanvas::Strokes()
                 FString::Printf(TEXT("Ball speed   %d km/h"),FMath::RoundToInt(Lab.Speed));
             Type(Metric,Info+17,Top+109,13,White,false,false,true);
         }
+        else if (Lab.PlayerCam && Lab.Lens.Hands)
+        {
+            const auto Speeds=FString::Printf(TEXT("Grip  %d    /    Strings  %d km/h"),
+                FMath::RoundToInt(Lab.HandleSpeed(Now)),FMath::RoundToInt(Lab.RacketSpeed(Now)));
+            Type(Speeds,Info+17,Top+109,12,White,false,false,true);
+        }
         else Type(Cue.Action,Info+17,Top+109,13,White,false,false,true);
         Type(TEXT("DRAG   Orbit      /      WHEEL   Zoom"),Info+17,Top+144,10,Cool);
     }
@@ -339,10 +345,14 @@ void FMatchCanvas::Strokes()
     constexpr const TCHAR* Rates[]={TEXT("1/8 x"),TEXT("1/4 x"),TEXT("1/2 x"),TEXT("1 x")};
     constexpr const TCHAR* EditRates[]={TEXT("1/2 x"),TEXT("1 x"),TEXT("2 x"),TEXT("4 x")};
     Button(Action::Rate,FString(TEXT("V     "))+(Director.Enabled ? EditRates[Director.Speed] : Rates[Lab.SpeedIndex]),12);
-    Button(Action::NextHit,TEXT("N     CONTACT"),12);
+    Button(Action::NextHit,TEXT("N   CONTACT"),Lab.PlayerCam ? 11 : 12);
     if (Lab.PlayerCam)
-        Button(Action::Framing,Lab.Lens.FramesRacket() ? TEXT("F    FACE") : TEXT("F    RACKET"),12);
+    {
+        Button(Action::Framing,Lab.Lens.FramesRacket() ? TEXT("F   FACE") : TEXT("F   RACKET"),11);
+        Button(Action::HandCam,Lab.Lens.Hands ? TEXT("H   BACK") : TEXT("H   HANDS"),11,Lab.Lens.Hands);
+    }
     constexpr const TCHAR* Angles[]={TEXT("THREE-QUARTER"),TEXT("SIDE"),TEXT("REAR"),TEXT("FRONT")};
     const auto Cam=Director.WholeSwing ? TEXT("FULL SWING") : TEXT("AUTO CUT");
-    Button(Action::Camera,FString(TEXT("C      "))+(Lab.PlayerCam ? TEXT("FULL SWING") : Director.Enabled ? Cam : Angles[Lab.Camera]),12);
+    if (Lab.PlayerCam) Button(Action::Camera,TEXT("C   FULL SWING"),11);
+    else Button(Action::Camera,FString(TEXT("C      "))+(Director.Enabled ? Cam : Angles[Lab.Camera]),12);
 }

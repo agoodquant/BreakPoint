@@ -119,8 +119,9 @@ to skip straight to the first serve.
 On selected long points, the first replay follows the hitter who set up
 the finish. The next angle shows the winner. To see a different stroke,
 press **R** for replay, then **Q** or click **Close-up**. Press **N** to
-advance to the next hit. **Q** pulls back to courtside. During live play
-**Q** still selects the tracking camera.
+advance to the next hit. **H** follows the grip. Press it again to return
+to the same angle on the player. **Q** pulls back to courtside. During
+live play **Q** selects the tracking camera and **H** hits flat.
 
 Watch the wide shots. The outside shoe skids into the stop, bears
 weight as the hips reverse, then rolls free for the first recovery
@@ -232,6 +233,22 @@ in one shot. Press **F** again for the face. Both views use the same
 frame, so you can compare the eyes and the strings at contact. This also
 works in a **Q** close-up during a manual replay. Scroll or use **+** and
 **−** for finer control. **Home** restores the original angle and zoom.
+
+**H** or the **Hands** button follows the grip. Drag to orbit and use the
+wheel to zoom. Press **H** again to return to your previous view. Each
+angle remembers its own zoom and orbit. The stroke viewer shows the
+speeds of the handle and the centre of the strings in km/h. Both come
+from the recorded swing and stay the same at any playback speed.
+Try Rios’s backhand drive. Press **N** for contact, step back with
+**Shift + Left**, then move forward a frame at a time. Watch his upper
+hand settle and the racket head accelerate past the handle.
+
+In a paused **Q** close-up, use **W/S** or the stroke arrows to compare
+the same moment on the next shot. Step back six ticks, for example,
+to see both players 50 ms before impact. During playback each new
+stroke starts at its windup. You can also use this in a point replay
+by opening the stroke with **G** and choosing **Q**.
+
 Press **B** to compare a pair of shots by the same player. Start with the
 flat forehand and topspin. **Tab** compares the two players in your lineup
 on the same stroke. Press the active comparison key again for one player.
@@ -256,6 +273,8 @@ extends one arm. Dossou rotates through the ball with both hands.
 | Control | Stroke viewer |
 | --- | --- |
 | **Q** | Frame the player or pull back to the full stroke |
+| **F** | Switch between face and full racket in a close-up |
+| **H** | See the grip in a close-up or return to the previous angle |
 | **B** | Compare two shots by one player |
 | **Tab** | Compare the same stroke by both players |
 | **N** | Pause at impact |
@@ -485,7 +504,8 @@ The fit study checks the clothes and equipment through the swing.
   for Rios's return, or use 3 for Vale's one-handed backhand. Add `-CourtOnly`
   for a clean picture. With `-StrokeCloseUp`, use `-ZoomSteps 5` for
   five clicks toward the face, or `-ZoomSteps -6` to include the racket
-  at contact. Add `-NextPoint` to a full point with `-ImpactReplay` to
+  at contact. Use `-StrokeCloseUp 2 -Hands` for a grip close-up.
+  Add `-NextPoint` to a full point with `-ImpactReplay` to
   include the walk back, next serve and second point.
   Use a separate result folder for each capture.
   The replay extracts have synced audio and no live Contacts.csv.
@@ -537,7 +557,7 @@ The fit study checks the clothes and equipment through the swing.
 | Stroke viewer | StrokeStudio.h, StudioRun.h, StrokeViewer.cpp, ViewerDiagnostics.cpp |
 | Point viewer and playable finishes | WatchPoints.h, PointRecorder.h, PointView.h, ShotFocus.h, PlayFinish.h, ReplyStudy.h |
 | Match recording and close-ups | MatchFootage.h, ShotPlayback.h, ReelDirector.cpp, AudioTrack.h |
-| Swing measurements and replay | RacketTrack.h, ReplayStroke.h, StrokeReview.cpp |
+| Swing measurements and replay | RacketTrack.h, PlayerSpace.h, HandLens.h, ReplayStroke.h, StrokeReview.cpp |
 | Character presentation | HarbourFace.cpp, HarbourExpression.cpp, FittedStrands.cpp, CourtBody.h, MatchKit.h |
 | Facial performance | FinalistBake.cpp, Tools/fit_actions.py, FinalistRig.cpp, StrokeExpression.h, StrokeBreath.h |
 | Gaze and neck | PlayerFocus.h, ContactGaze.h, JawClearance.h, HarbourNeck.cpp, NeckMuscle.h |

@@ -269,6 +269,37 @@ public:
     }
     const Moment& Reply() const {return Frames[Impact];}
     const Moment& Snapshot(int i) const {return Frames[i];}
+    // A paused close-up compares the same instant on successive
+    // strokes. Playback starts a fresh windup. A new camera seat needs
+    // its own orbit, but both magnifications belong to the viewer.
+    struct PlayerCut
+    {
+        bool Active,Hold;
+        int Speed;
+        float Offset;
+        ReplayLens View;
+
+        explicit PlayerCut(const StrokeStudio& from)
+            : Active(from.Active() && from.PlayerCam),Hold(from.Paused),Speed(from.SpeedIndex),
+              Offset(from.Position()-from.Impact),View(from.Lens) {}
+
+        void Apply(StrokeStudio& to) const
+        {
+            if (!Active || !to.Measured()) return;
+            to.PlayerCam=true;
+            to.SpeedIndex=Speed;
+            to.Lens={};
+            to.Lens.Hands=View.Hands;
+            to.Lens.Zoom=View.Zoom;
+            to.Lens.OtherZoom=View.OtherZoom;
+            if (Hold)
+            {
+                to.Paused=true;
+                to.Clock=std::clamp(to.Impact+Offset,0.f,float(to.End()));
+            }
+        }
+    };
+
     void TogglePlayer()
     {
         PlayerCam=!PlayerCam;

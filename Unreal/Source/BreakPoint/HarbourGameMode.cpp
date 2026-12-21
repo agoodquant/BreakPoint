@@ -114,6 +114,8 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
         K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_FaceButton_Top);
         K.ResetLens=Tap(EKeys::Home);
         K.Framing=Tap(EKeys::F);
+        K.HandCam=Tap(EKeys::H);
+        K.Flat=false;
         K.Pause|=Tap(EKeys::SpaceBar);
         K.PlaybackRate=Tap(EKeys::V) || Tap(EKeys::Gamepad_FaceButton_Left);
         K.FrameStep=K.Adjust*(Down(EKeys::LeftShift)?6:1);
@@ -671,6 +673,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const int32 CloseContact=StudyPlayer ? Tennis.Studio.Impact :
         Tennis.AtPlayer() ? Tennis.PlayerContact() : INDEX_NONE;
     const bool CloseUp=CloseContact>=0 && Subject>=0 && Heads[Subject];
+    const bool GripShot=CloseUp && (StudyPlayer ? Tennis.Studio.Lens.Hands :
+                                    !Tennis.Highlight.Active() && Tennis.History.Lens.Hands);
     const unsigned Edition=StudyPlayer ? Tennis.Studio.Edition : 0;
     const bool NewAngle=CloseUp ? CloseUpRig.Changed(CloseContact,Subject,Edition) : CloseUpRig.Active();
     if (!CloseUp) CloseUpRig.Clear();
@@ -927,8 +931,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             const auto Front=ToCourt(Heads[Subject]->GetForwardVector());
             return ReactionRig.Portrait(P,Subject,Head,Front,MotionDelta,Reset);
         };
-        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer(),
-            Zoom,StudyPlayer ? !Tennis.Studio.Hidden : !Tennis.CourtOnly) :
+        const bool Panels=StudyPlayer ? !Tennis.Studio.Hidden : !Tennis.CourtOnly;
+        const auto Shot=GripShot ? CloseUpRig.HandsAt(TapeTick,P.Scale(),Panels) :
+            CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer(),Zoom,Panels) :
             TightReaction ? Portrait() :
             Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
             CloseRig.Update(P,Subject,Serving,High,MotionDelta,Reset);
@@ -979,7 +984,7 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             FRotator Orbit=(Origin-Focus).Rotation();
             Orbit.Yaw+=FMath::RadiansToDegrees(double(Optic.Orbit));
             Orbit.Pitch+=FMath::RadiansToDegrees(double(Optic.Tilt));
-            if (!Studio && (Tennis.Analysis.Active() || (Tennis.Viewing.Active() && !Tennis.Viewing.Hidden)))
+            if (!Studio && !GripShot && (Tennis.Analysis.Active() || (Tennis.Viewing.Active() && !Tennis.Viewing.Hidden)))
             {
                 // Leave a clear strip under the landing step for the
                 // replay timeline. Manual zoom still works from here.
@@ -1134,7 +1139,16 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             }
         }
     }
-    if (CloseUp || TightReaction || (Tennis.Introducing() && Tennis.InFinal() && Subject>=0 && Heads[Subject]))
+    if (GripShot)
+    {
+        // Look ahead with the camera but pull focus to the tape itself.
+        const auto Grip=CloseUpRig.GripAt(TapeTick);
+        const auto AtGrip=FVector(Grip.z,Grip.x,Grip.y)*100.;
+        FX.DepthOfFieldFocalDistance=float(FVector::DotProduct(AtGrip-Eye,(Focus-Eye).GetSafeNormal()));
+        FX.DepthOfFieldSensorWidth=32.f;
+        FX.DepthOfFieldFstop=6.25f;
+    }
+    else if (CloseUp || TightReaction || (Tennis.Introducing() && Tennis.InFinal() && Subject>=0 && Heads[Subject]))
     {
         // Focus on the corneal plane rather than the centre of the
         // composition. On a tilted return these differ by several cm.

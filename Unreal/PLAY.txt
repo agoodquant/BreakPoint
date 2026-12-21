@@ -92,6 +92,9 @@ PLAYER CLOSE-UP
   Press F4, then Q or click Close-up. F5 hides the controls.
   Press F or click Racket to see the face, arm and strings together.
   Press F again for the face. The switch keeps your place in the stroke.
+  Press H or click Hands for the grip. H again restores your previous view.
+  Try Rios's backhand drive. The upper right shows how fast the handle
+  and the centre of the strings travel. The lower panel shows ball speed.
   Use the mouse wheel or + and - to zoom. Home resets the view.
   Press N at any time to see contact. Hold Shift and use Left or Right
   to move in steps of 50 ms. Watch the jaw brace on the turn and the
@@ -101,6 +104,8 @@ PLAYER CLOSE-UP
   In a match press R to replay a point. Use Q to switch between the
   face and courtside. N advances to the next hit. G loops one shot.
   In that view Q frames the player, W and S change strokes and G goes back.
+  Pause the player close-up before switching shots to stay the same
+  number of frames before or after impact. Try N, Shift + Left, then S.
 
 STROKE VIEWER
   Press F4 in setup or the player picker. Try a flat drive beside a
@@ -233,6 +238,7 @@ REPLAY
   T    Trace a swing             N     Next contact
   Q    Hitter close-up or return to courtside
   F    Switch between the racket and face in a hitter close-up
+  H    Follow the grip or return to the last angle in a hitter close-up
   B    Next bounce and line call
   V    Cycle replay speed        C     Courtside or full court
   P    Freeze or resume          Home  Reset the close camera

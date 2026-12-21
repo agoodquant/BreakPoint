@@ -1,5 +1,5 @@
 #pragma once
-#include "CourtsideLens.h"
+#include "HandLens.h"
 #include "Review.h"
 #include "PlayerFocus.h"
 
@@ -21,24 +21,7 @@ class CloseUpLens
     unsigned Edition=0;
     static constexpr float Throw=5.86f;
 
-    static Vec Direction(const Player& p,int end,Vec d)
-    {
-        const float c=std::cos(p.WalkYaw),s=std::sin(p.WalkYaw);
-        const float sign=end?-1.f:1.f;
-        return {sign*(c*d.x*p.Hand+s*d.z),d.y,sign*(c*d.z-s*d.x*p.Hand)};
-    }
-    // Minimise obstruction at the eyes and mouth, not just at the
-    // centre of the skull. Ignore a segment behind the sight plane.
-    static float Cover(Vec a,Vec b,Vec axis,float radius)
-    {
-        const float from=a.Dot(axis),to=b.Dot(axis);
-        if (std::max(from,to)<-.02f) return 0;
-        const Vec u=a-axis*from;
-        const Vec v=b-axis*to-u;
-        const float t=std::clamp(-u.Dot(v)/std::max(1.e-6f,v.Dot(v)),0.f,1.f);
-        const float gap=(u+v*t).Length();
-        return Ease(-.03f,.043f,from+(to-from)*t)*(1-Ease(radius,radius+.118f,gap));
-    }
+    HandLens Hands;
 
     static Vec Mount(Vec mark,Vec axis)
     {
@@ -48,30 +31,30 @@ class CloseUpLens
         return seat;
     }
 
-    static float Cost(const Player& p,const Pose& pose,int who,Vec axis)
+    static float Cost(const Player& p,const Pose& pose,const PlayerSpace& space,Vec axis)
     {
         const auto& head=pose.bone[3];
-        const auto front=Direction(p,who,head.front);
+        const auto front=space.Direction(head.front);
         const Vec eye=pose.joint[3]+head.front*.096f;
-        const auto d=[&](Vec q){return Direction(p,who,q-eye);};
-        const Vec mouth=Direction(p,who,head.up*.06f);
+        const auto d=[&](Vec q){return space.Direction(q-eye);};
+        const Vec mouth=space.Direction(head.up*.06f);
         const auto block=[&](Vec a,Vec b,float r)
         {
-            return Cover(a,b,axis,r)+.75f*Cover(a+mouth,b+mouth,axis,r);
+            return CourtsideLens::Cover(a,b,axis,r)+.75f*CourtsideLens::Cover(a+mouth,b+mouth,axis,r);
         };
         const float facing=front.Dot(axis);
         // A brim hides the eyes when viewed from above the player's
         // brow line. Judge that angle in the moving skull frame, not
         // against the horizon. An uncovered face has more room to tilt.
         const bool visor=p.Description().Hair==Haircut::Cap;
-        const float slope=Direction(p,who,head.up).Dot(axis);
+        const float slope=space.Direction(head.up).Dot(axis);
         const float pitch=std::atan2(slope,std::max(.18f,facing));
         float covered=visor ? 1.92f*Ease(.254f,.453f,pitch) : .38f*Ease(.235f,.682f,pitch);
         if (visor && p.Motion!=0 && !p.Overhead)
         {
             // The bill curves down at the sides. Protect the eye
             // nearest the lower edge as well as the bridge of the nose.
-            const float side=Direction(p,who,head.right).Dot(axis);
+            const float side=space.Direction(head.right).Dot(axis);
             const float lateral=std::abs(side)/std::max(.15f,std::hypot(side,facing));
             covered=4.f*Ease(.291f,.431f,slope+lateral*(.065f+.125f*lateral));
         }
@@ -125,6 +108,7 @@ private:
         Edition=edition;
         Frames.clear();
         Frames.reserve(end-Start+1);
+        Hands.Begin(end-Start+1);
         // Allow a low courtside mount below a visor and a raised seat
         // looking across the follow-through. Pick one for the entire hit.
         constexpr int lateral=19;
@@ -133,6 +117,7 @@ private:
         float scores[count]{};
         Vec axes[count];
         const auto& strike=read(tick).Players[who];
+        const PlayerSpace court(strike,who);
         const bool high=strike.Motion==0 || strike.Overhead;
         const bool cap=strike.Description().Hair==Haircut::Cap;
         // A fast wrap across the face is best seen over the upper
@@ -143,7 +128,7 @@ private:
         {
             const float yaw=(j%lateral-lateral/2)*.123f;
             const float height=pitches[j/lateral];
-            axes[j]=Direction(strike,who,{std::sin(yaw),height,std::cos(yaw)}).Unit();
+            axes[j]=court.Direction({std::sin(yaw),height,std::cos(yaw)}).Unit();
             scores[j]=1.17f*std::abs(std::abs(yaw)-.51f)+
                 (high ? 16.f : wrap ? 27.f : 9.f)*std::abs(height-ideal);
         }
@@ -160,7 +145,9 @@ private:
             if (i<Start) continue;
             PlayerFocus::SeatHead(pose,gaze.Brace);
             const Vec face=pose.joint[3]+pose.bone[3].front*.076f;
-            const Vec world=Vec{p.X,0,p.Z}+Direction(p,who,face)*p.Scale();
+            const PlayerSpace space(p,who);
+            Hands.Add(space,pose);
+            const Vec world=space.Point(face);
             Frames.push_back({gaze,world,{}});
             const bool serve=strike.Motion==0;
             const int relative=i-tick;
@@ -176,7 +163,7 @@ private:
                     // A low mount can reach the court before reaching
                     // the requested angle. Score the available sightline.
                     const Vec axis=cap && !high ? (Mount(world,axes[j])-world).Unit() : axes[j];
-                    scores[j]+=weight*Cost(p,pose,who,axis);
+                    scores[j]+=weight*Cost(p,pose,space,axis);
                 }
             }
         }
@@ -193,6 +180,7 @@ private:
             Vec offset=sum*.01f-Frames[i].Face;
             Frames[i].Aim=Frames[i].Face+offset*std::min(1.f,.033f/std::max(.001f,offset.Length()));
         }
+        Hands.Fit(tick-Start,strike,who);
         FitContact(read(tick),rig);
     }
 
@@ -208,7 +196,8 @@ private:
         const auto tight=Compose(float(Contact),scale,false);
         Pose pose;
         pose.Sample(rig,p);
-        const auto world=[&](Vec v){return Vec{p.X,0,p.Z}+Direction(p,Subject,v)*scale;};
+        const PlayerSpace space(p,Subject);
+        const auto world=[&](Vec v){return space.Point(v);};
         const auto& j=pose.joint;
         const Vec strings=world(pose.StringCentre());
         const Vec ball{moment.Ball.X,moment.Ball.Y,moment.Ball.Z};
@@ -247,6 +236,11 @@ private:
     }
 
 public:
+    Vec GripAt(float tick) const {return Hands.GripAt(Cursor(tick));}
+    CourtsideLens HandsAt(float tick,float scale,bool panels=false) const
+    {
+        return Hands.Compose(Cursor(tick),scale,panels);
+    }
     PlayerFocus Performance(float tick) const
     {
         const float at=Cursor(tick);

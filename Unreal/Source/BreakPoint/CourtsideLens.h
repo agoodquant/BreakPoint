@@ -32,6 +32,19 @@ struct CourtsideLens
         return std::clamp(keep,.01f,1.f);
     }
 
+    // Project a limb or racket segment into a sight plane centred at
+    // the subject. Ignore parts behind the subject, with a soft edge.
+    static float Cover(Vec a,Vec b,Vec axis,float radius)
+    {
+        const float from=a.Dot(axis),to=b.Dot(axis);
+        if (std::max(from,to)<-.02f) return 0;
+        const Vec u=a-axis*from;
+        const Vec v=b-axis*to-u;
+        const float t=std::clamp(-u.Dot(v)/std::max(1.e-6f,v.Dot(v)),0.f,1.f);
+        const float gap=(u+v*t).Length();
+        return Ease(-.03f,.043f,from+(to-from)*t)*(1-Ease(radius,radius+.118f,gap));
+    }
+
     // Test only the horizontal frustum planes. A 6.5 metre sphere
     // around the chest covers the reach of the racket and the shadow
     // cast by an overhead at the lowest afternoon sun. A near-vertical

@@ -150,9 +150,21 @@ struct ReplayLens
 {
     static constexpr float MinZoom=.54f;
     float Orbit{},Tilt{},Zoom=1;
-    bool FramesRacket() const {return Zoom<.68f;}
+    bool Hands=false;
+    // Give the grip its own orbit and magnification. Revisiting either
+    // view should restore the exact picture at the current replay time.
+    float OtherOrbit{},OtherTilt{},OtherZoom=1;
+    bool FramesRacket() const {return (Hands ? OtherZoom : Zoom)<.68f;}
+    void SwitchHands()
+    {
+        Hands=!Hands;
+        std::swap(Orbit,OtherOrbit);
+        std::swap(Tilt,OtherTilt);
+        std::swap(Zoom,OtherZoom);
+    }
     void SwitchFraming()
     {
+        if (Hands) SwitchHands();
         // The contact fit uses the original sideline view. Discard a
         // user orbit too, so switching angles always recovers the shot.
         Orbit=Tilt=0;

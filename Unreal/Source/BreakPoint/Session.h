@@ -46,7 +46,7 @@ struct Controls : ShotButtons
     int Row{},Adjust{};
     bool Lighting{},Fullscreen{},Quit{},Stats{},Restart{};
     bool Accept{},Pause{},Review{},NextHit{},Camera{},Back{},Help{},Sound{},Track{};
-    bool PlaybackRate{},NextBounce{},ResetLens{},PlayerCam{},Framing{};
+    bool PlaybackRate{},NextBounce{},ResetLens{},PlayerCam{},Framing{},HandCam{};
     float Scrub=-1.f,Orbit{},Tilt{},Zoom{};
     int FrameStep{};
     bool Configure{},Defaults{},Preset30{},Draw{},ResumeCup{},ShotMap{};
@@ -408,7 +408,13 @@ public:
             Studio.Paused=stopped;
             return {};
         }
-        if (keys.Row) {LoadStroke(Studio.Index+keys.Row,Mode());return {};}
+        if (keys.Row)
+        {
+            const StrokeStudio::PlayerCut cut(Studio);
+            LoadStroke(Studio.Index+keys.Row,Mode());
+            cut.Apply(Studio);
+            return {};
+        }
         if (keys.ImpactCam && !Comparing())
         {
             Studio.ToggleDirector();
@@ -428,6 +434,7 @@ public:
         }
         if (keys.Camera) {Studio.Angle();ReplaySeek=true;}
         if (keys.ResetLens) {Studio.Lens={};ReplaySeek=true;}
+        else if (keys.HandCam && Studio.PlayerCam) {Studio.Lens.SwitchHands();ReplaySeek=true;}
         else if (keys.Framing && Studio.PlayerCam) {Studio.Lens.SwitchFraming();ReplaySeek=true;}
         Studio.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);
         if (keys.PlaybackRate)
@@ -653,6 +660,7 @@ public:
                     return cues;
                 }
                 if (keys.ResetLens) { History.ResetView(); ReplaySeek=true; }
+                else if (keys.HandCam && AtPlayer()) { History.Lens.SwitchHands(); ReplaySeek=true; }
                 else if (keys.Framing && AtPlayer()) { History.Lens.SwitchFraming(); ReplaySeek=true; }
                 if (keys.PlaybackRate) History.ChangeRate();
                 if (Courtside || History.LineView())
@@ -665,6 +673,7 @@ public:
             }
             else if (HasCourtside && keys.Trace)
             {
+                if (PlayerCam && History.Lens.Hands) History.Lens.SwitchHands();
                 PlayerCam=false;
                 if (Analysis.Active()) Analysis.Close();
                 else if (Analysis.Open(History,MotionRig)) Courtside=true;

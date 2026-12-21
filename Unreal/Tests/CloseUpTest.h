@@ -59,6 +59,47 @@ void CheckPlayerClearance(const Rig& rig,const Player& p,const PlayerFocus& gaze
           "the high grip stays outside the shirt during a change of wing");
 }
 
+// The arm bones can miss the face while the raised seam still cuts
+// through it. Fit the actual shirt and check inside the lower lip and
+// chin in the player's moving head frame, including between film frames.
+void CheckJawClearance(const Rig& rig,const ReviewBuffer& tape,const CloseUpLens& lens,int impact,int side)
+{
+    MatchKit kit;
+    Vec previous{};
+    const int first=std::max(0,impact-36);
+    for (int tick=first;tick<=std::min(tape.Count()-1,impact+46);++tick)
+    {
+        const auto& p=tape.Recorded(tick).Players[side];
+        const auto gaze=lens.Performance(float(tick));
+        Pose pose;
+        pose.Sample(rig,p);
+        const Frame head=gaze.Orientation();
+        pose.bone[3]=head;
+        PlayerFocus::SeatHead(pose,gaze.Brace);
+        const auto& chest=pose.bone[1];
+        const Vec base=pose.joint[1]+chest.up*.331f+chest.front*.026f;
+        const Vec pivot=pose.joint[3]-PlayerFocus::Socket(head)-base;
+        const Vec local{pivot.Dot(head.right),pivot.Dot(head.up),pivot.Dot(head.front)};
+        Check(pivot.Length()<.1071f && pivot.y>.048f,"stay supported by the neck during the drive");
+        if (tick>first)
+            Check((local-previous).Length()<.010f,"the jaw settles without popping as the shoulder rolls through");
+        previous=local;
+
+        const auto load=MuscleLoad::From(pose,p);
+        kit.Fit(pose,side!=0,tick/120.f,std::max(p.Run,p.Effort),p.Identity,p.Cloth,gaze.Perspiration,load);
+        const Vec lip=pose.joint[3]+head.front*.0983f-head.up*.0763f;
+        const Vec chin=pose.joint[3]+head.front*.091f-head.up*.1045f;
+        float upper=1.f,lower=1.f;
+        for (int i=MatchKit::Underarm*MatchKit::Around;i<MatchKit::ShirtCount;++i)
+        {
+            const auto& point=kit.Vertices[i].Position;
+            upper=std::min(upper,(point-lip).Length());
+            lower=std::min(lower,(point-chin).Length());
+        }
+        Check(upper>.021f && lower>.0125f,"mouth and chin stay outside the collar and sleeves");
+    }
+}
+
 void CheckNeckExtension()
 {
     for (int k=0;k<=120;++k)
@@ -454,6 +495,7 @@ void CheckPlayerLens(const Rig& rig)
         lens.Prepare(tape,k,side,rig);
         CheckContactView(lens,rig,tape.Recorded(k),side,k);
         CheckBillClearance(rig,tape,lens,k,side);
+        CheckJawClearance(rig,tape,lens,k,side);
         for (int tick=k;tick<std::min(k+33,tape.Count()-1);++tick)
         {
             const auto before=lens.Performance(float(tick)).Orientation();

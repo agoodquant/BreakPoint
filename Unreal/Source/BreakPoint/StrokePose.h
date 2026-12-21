@@ -23,7 +23,7 @@ struct Pose
 {
     Vec joint[18]{};
     Vec ElbowAxis[2]{};
-    float HeadClearance{};
+    float HeadClearance{},HighReach{};
     Frame bone[17]{};
     Vec StringCentre() const
     {
@@ -90,7 +90,7 @@ struct Pose
 
     void Sample(const Rig& rig,const Player& p,bool advance=false)
     {
-        HeadClearance=0.f;
+        HeadClearance=HighReach=0.f;
         if (p.Gather>0)
         {
             TakePosition(rig,p,advance);
@@ -184,6 +184,7 @@ struct Pose
         const OverheadPose overhead(p,timing);
         overhead.Apply(joint,hips,chest);
         HeadClearance=overhead.Clearance();
+        HighReach=overhead.Weight;
         const ReadyStep anticipation(p,engage);
         anticipation.Body(joint);
         const Locomotion runPose(p,t);

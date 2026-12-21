@@ -1,6 +1,7 @@
 #pragma once
 #include "StrokeExpression.h"
 #include "ContactGaze.h"
+#include "JawClearance.h"
 
 namespace Harbour
 {
@@ -35,7 +36,7 @@ struct PlayerFocus
     static Vec EyeOrigin(const Pose& pose,const Frame& head,float brace)
     {
         const auto& chest=pose.bone[1];
-        const Vec base=pose.joint[1]+chest.up*.331f+chest.front*.026f;
+        const Vec base=JawClearance::Base(pose);
         const Vec pivot=Socket(head);
         const Vec animated=pose.joint[3]-pivot-base;
         // Looking up rolls the skull back about the ears. Keep the
@@ -59,7 +60,8 @@ struct PlayerFocus
         const float seat=Ease(.049f,.084f,neck.y)*(1-up);
         const float lower=std::min(.0198f*seat,std::max(0.f,neck.y-.0501f));
         neck=neck+forward*(.0097f*seat)-Vec{0,lower,0};
-        return base+neck+pivot+(forward*.011f-Vec{0,.011f,0})*(brace*(1-up));
+        neck=neck+(forward*.011f-Vec{0,.011f,0})*(brace*(1-up));
+        return base+JawClearance::Seat(pose,head,neck,brace)+pivot;
     }
 
     static void SeatHead(Pose& pose,float brace=0)

@@ -73,7 +73,7 @@ class CloseUpLens
             // nearest the lower edge as well as the bridge of the nose.
             const float side=Direction(p,who,head.right).Dot(axis);
             const float lateral=std::abs(side)/std::max(.15f,std::hypot(side,facing));
-            covered=3.4f*Ease(.291f,.431f,slope+lateral*(.065f+.125f*lateral));
+            covered=4.f*Ease(.291f,.431f,slope+lateral*(.065f+.125f*lateral));
         }
         float score=covered+4.93f*std::max(0.f,.724f-facing)+std::abs(.939f-facing);
         for (int i:{10,13})

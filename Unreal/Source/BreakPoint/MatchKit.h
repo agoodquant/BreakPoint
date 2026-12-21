@@ -1,5 +1,6 @@
 #pragma once
 #include "StrokePose.h"
+#include "JawClearance.h"
 #include "MuscleLoad.h"
 #include "ShirtDrape.h"
 #include "ShirtOcclusion.h"
@@ -234,7 +235,7 @@ template<KitDetail Detail> struct PlayerKit
         const float twist=spine.front.Dot(hips.right);
         const ShirtDrape cloth{breath,twist,effort,(id+id/3)%3,Profile(id).Width};
         const Vec neck=pose.joint[3]+Vec{0,-.160f,-.037f};
-        const Vec neckBase=pose.joint[1]+spine.up*.331f+spine.front*.026f;
+        const Vec neckBase=JawClearance::Base(pose);
         // The neck opening follows the trapezius as the shoulders
         // tilt. It stays on the jersey when the eyes track a high toss.
         const float toss=Ease(.11f,.63f,pose.bone[3].front.y);
@@ -246,11 +247,12 @@ template<KitDetail Detail> struct PlayerKit
         shift=shift+spine.front*(std::clamp(collarDepth,-.030f,.015f)-collarDepth);
         const float sink=shift.Dot(spine.up);
         shift=shift+spine.up*std::max(0.f,-.008f-sink);
-        const Vec collar=neckBase+shift+spine.up*(.0041f*load.Expansion+.0028f*load.Brace);
+        const bool fittedNeck=StrokeBreath::Fitted(id);
+        Vec collar=neckBase+shift+spine.up*(.0041f*load.Expansion+.0028f*load.Brace);
+        if (fittedNeck) collar=collar-spine.up*JawClearance::Compression(pose,collar);
         Collar=collar;
         // Approximate the part of the sky occluded by the chin. A lowered
         // head shadows the collar on the side the player is looking at.
-        const bool fittedNeck=StrokeBreath::Fitted(id);
         if constexpr (Close) Tension.resize(fittedNeck ? ShirtCount : 0);
         const Vec jaw=pose.joint[3]+pose.bone[3].front*.067f-pose.bone[3].up*.084f;
         // Interpolate a moving coordinate frame for each horizontal

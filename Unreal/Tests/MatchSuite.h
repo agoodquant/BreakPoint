@@ -7,6 +7,7 @@
 #include "../Source/BreakPoint/MatchKit.h"
 #include "../Source/BreakPoint/PlayerFocus.h"
 #include "../Source/BreakPoint/NeckExtension.h"
+#include "../Source/BreakPoint/NeckMuscle.h"
 #include "../Source/BreakPoint/MouthLight.h"
 #include "../Source/BreakPoint/FaceLight.h"
 #include "../Source/BreakPoint/FaceSample.h"

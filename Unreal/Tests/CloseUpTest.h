@@ -100,6 +100,38 @@ void CheckJawClearance(const Rig& rig,const ReviewBuffer& tape,const CloseUpLens
     }
 }
 
+void CheckNeckMuscle()
+{
+    // Numerical slopes in bind space should agree with both components
+    // of the shading gradient, even where the two bands meet.
+    constexpr double h=.0001;
+    for (double depth:{5.9,8.31,11.95,13.67,15.85,17.86})
+    for (double turn:{-1.13,-.31,0.,.66,1.21})
+    for (int i=-94;i<=94;++i)
+    {
+        const double angle=i*.033;
+        const auto read=[&](double x,double d){return NeckMuscle(x,d).Sample(turn,.51,.79,.16);};
+        const auto v=read(angle,depth);
+        const auto flip=NeckMuscle(-angle,depth).Sample(-turn,.51,.16,.79);
+        const double across=(read(angle+h,depth).Height-read(angle-h,depth).Height)/(2*h);
+        const double up=(read(angle,depth-h).Height-read(angle,depth+h).Height)/(2*h);
+        Check(std::abs(v.Across-across)<.00002 && std::abs(v.Up-up)<.00002,
+              "moving neck relief and both shading slopes agree");
+        Check(std::abs(v.Height-flip.Height)<1.e-5 && std::abs(v.Across+flip.Across)<1.e-5 &&
+              std::abs(v.Up-flip.Up)<1.e-5 && std::abs(v.Recess-flip.Recess)<1.e-5,
+              "neck load mirrors smoothly through a shoulder change");
+        Check(v.Height>-.21 && v.Height<.69 && v.Recess>=0. && v.Recess<1.,
+              "skin thickness and shadows remain bounded through the turn");
+    }
+    const NeckMuscle upper(-1.732,5.9),low(-.616,15.2);
+    const auto held=upper.Sample(.89,.1,1.,0.);
+    Check(held.Height==upper.Sample(-.89,.1,1.,0.).Height &&
+          held.Height>upper.Sample(.89,.1,0.,1.).Height+.3,
+          "the muscle braces against the same point behind the ear");
+    Check(low.Sample(0.,.1,1.,0.).Height>low.Sample(.89,.1,1.,0.).Height+.3,
+          "the lower attachment slides with the collarbone");
+}
+
 void CheckNeckExtension()
 {
     for (int k=0;k<=120;++k)
@@ -123,6 +155,38 @@ void CheckNeckExtension()
           "a whole-body lean and a lowered chin leave the throat at rest");
     Check(NeckExtension::Travel(4.,0.)==0. && NeckExtension::Travel(2.,1.)==0. &&
           NeckExtension::Travel(-5.,.5)==0.,"preserve the mandible, nape and collar");
+
+    const Frame lowered=Frame::Torso(0,.82f);
+    Check(NeckExtension::Tuck(Frame{},reaching,8.)==0. &&
+          NeckExtension::Tuck(lowered,lowered,8.)==0. &&
+          NeckExtension::Tuck(Frame{},lowered,0.)==0. &&
+          NeckExtension::Tuck(Frame{},lowered,8.)>2. &&
+          NeckExtension::Throat(-4.)==0. && NeckExtension::Throat(3.)==1.,
+          "only a tucked chin above an advancing collar draws down the throat");
+
+    // The skin can turn independently of the binding. Check both
+    // sides, including the undersized rings on the inside of a turn.
+    for (double w:{0.,.42,.76,1.})
+    for (double z:{-4.,-2.,0.,2.,6.})
+    for (double angle:{0.,.73,2.2,3.14})
+    {
+        double prior=-1.;
+        for (int i=0;i<=200;++i)
+        {
+            const double r=i*.05,x=r*std::cos(angle),y=r*std::sin(angle);
+            const double push=NeckExtension::CollarSupport(x,y,z,w);
+            const double radius=r*(1.+push);
+            Check(radius>prior && radius>=r && radius<r+1.5 &&
+                  std::abs(push-NeckExtension::CollarSupport(x,-y,z,w))<1.e-12,
+                  "the binding fills in without reversing the radial order");
+            const double h=NeckExtension::AboveBinding(x,z);
+            if (r<=.7 || r>=6.9 || w==0. || h<=-4. || h>=5.8)
+                Check(push==0.,"collar support stays local");
+            prior=radius;
+        }
+    }
+    Check(5.*(1.+NeckExtension::CollarSupport(0.,5.,0.,1.))>5.68,
+          "skin meets the shirt on the compressed side");
 
     // In the low serve view these samples run from the jaw towards
     // the shirt. An unconstrained joint blend swells midway down.
@@ -350,6 +414,7 @@ void CheckContactView(const CloseUpLens& lens,const Rig& rig,const Moment& m,int
 void CheckPlayerLens(const Rig& rig)
 {
     CheckNeckExtension();
+    CheckNeckMuscle();
     CheckVolleyRelease();
     Session match;
     match.MotionRig=&rig;

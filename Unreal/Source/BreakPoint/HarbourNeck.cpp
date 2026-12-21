@@ -25,30 +25,10 @@ FHarbourNeck::FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32
         const double Radius=FMath::Max(3.,FVector(P.X+3.86,P.Y,0.).Size());
         const FVector Across(-FMath::Abs(Out.Y),FMath::Sign(P.Y)*Out.X,0.);
         const double Angle=FMath::Atan2(FMath::Abs(Out.Y),Out.X);
-        // Two slips run from behind the ear towards the sternum and
-        // clavicle. Their relief changes with the left and right brace
-        // actions. Bake the heights and their derivatives in bind space.
+        // Keep the signed angle. As the shoulders rotate, the root of
+        // a muscle can travel past the resting midline of the throat.
+        const Harbour::NeckMuscle Band(FMath::Atan2(Out.Y,Out.X),Depth);
         const double Gain=FMath::SmoothStep(0.,.19,W)*(1.-FMath::SmoothStep(15.5,18.22,Depth));
-        // In flexion the closely spaced rings under the chin have room
-        // for a single soft ridge. Save the split profile for extension.
-        const double Line=Angle-(1.76-.107*(Depth-5.5));
-        const double Band=.173*FMath::Exp(-FMath::Square(Line/.232));
-        const double Recessed=-.079*FMath::Exp(-FMath::Square((Line-.312)/.205));
-        const double Broad=Band+Recessed;
-        const double Compression=-2.*(Line*Band/(.232*.232)+(Line-.312)*Recessed/(.205*.205));
-        const double Root=FMath::SmoothStep(0.,.195,W)*(1.-FMath::SmoothStep(15.27,18.16,Depth));
-        const FVector Compressed=Out*(Root*Broad);
-        const FVector CompressedSlope=(Across/Radius-FVector::UpVector*.107)*(Root*Compression);
-        constexpr double Tilt=.123;
-        const double Arc=Angle-(1.70-Tilt*(Depth-5.5));
-        const double Inner=Arc/.212,Outer=(Arc-.303)/.268,Hollow=(Arc-.589)/.271;
-        const double Valley=FMath::Exp(-Hollow*Hollow);
-        const double Sternal=.251*FMath::Exp(-Inner*Inner);
-        const double Clavicular=.105*FMath::Exp(-Outer*Outer);
-        const double Dip=-.082*Valley;
-        const double Slope=-2.*(Sternal*Inner/.212+Clavicular*Outer/.268+Dip*Hollow/.271);
-        const FVector Raise=Out*(Gain*(Sternal+Clavicular+Dip));
-        const FVector Gradient=(Across/Radius-FVector::UpVector*Tilt)*(Gain*Slope);
 
         // The centre of the throat stays on the midline as the two
         // sides pull differently. Blend across the seam below the jaw.
@@ -56,10 +36,9 @@ FHarbourNeck::FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32
         const double Height=.173*Gain*FMath::Exp(-U*U-D*D);
         const FVector Peak=Out*Height;
         const FVector Falloff=(Across*(U/(Radius*.204))-FVector::UpVector*(D/1.19))*(-2.*Height);
-        const double Side=FMath::SmoothStep(-2.38,2.38,P.Y);
-        const double Recess=Valley+.76*FMath::Exp(-FMath::Square((Arc+.261)/.183))+
-                            .26*FMath::Exp(-FMath::Square(U)-FMath::Square((Depth-15.09)/.938));
-        Sites.Add({Compressed,CompressedSlope,Raise,Gradient,Peak,Falloff,V.Tangent.TangentX,V.UV1,W,Gain,Recess,Side,
+        const double Recess=.113*FMath::Exp(-FMath::Square(U)-FMath::Square((Depth-15.09)/.938));
+        const FVector Around(-Out.Y,Out.X,0.);
+        Sites.Add({Band,Out,Around/Radius,Peak,Falloff,V.Tangent.TangentX,V.UV1,W,Gain,Recess,
                    Harbour::NeckExtension::Relaxation(Depth,W,Out.X),W*Harbour::NeckExtension::Swallow(Depth,Angle),
                    Weld,V.Tangent.bFlipTangentY});
     }
@@ -107,44 +86,54 @@ void FHarbourNeck::Settle(TArray<FVector>& Points)
     }
 }
 
+FQuat FHarbourNeck::SkinRotation(const FQuat& Torso)
+{
+    // The collar anchors the centre of the neck. Carry most of its
+    // tilt but let the skin slide around it as the shoulders turn.
+    // Applying the full twist also folds the skin under the jaw.
+    FQuat Swing,Twist;
+    Torso.ToSwingTwist(FVector::UpVector,Swing,Twist);
+    return FQuat::FastLerp(FQuat::Identity,Swing,.74).GetNormalized()*
+           FQuat::FastLerp(FQuat::Identity,Twist,.375).GetNormalized();
+}
+
 void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<FVector>& Points,
-                           TArray<FVector>& Normals,const FQuat& Torso,const FVector& Anchor,
+                           TArray<FVector>& Normals,const FQuat& Torso,const FQuat& Bend,const FVector& Anchor,
                            const Harbour::StrokeExpression& Expression,const FHarbourFaceLight* Light)
 {
     using Key=Harbour::FaceAction;
     if (Light) Settle(Points);
     const double Left=Expression[Key::BraceL],Right=Expression[Key::BraceR];
+    // Only pass on the part of shoulder rotation the skin did not
+    // already carry. The upper attachments stay with the head.
+    const FQuat Slip=Bend.Inverse()*Torso;
+    const double Roll=Slip.GetTwistAngle(FVector::UpVector);
     const double Lift=.79+.31*Expression[Key::Clench]+.21*Expression[Key::Swallow];
     const double Extension=FMath::SmoothStep(.14,.44,Torso.RotateVector(FVector::UpVector).X);
     for (int32 I=0;I<Sites.Num();++I)
     {
         const auto& S=Sites[I];
-        const double Brace=FMath::Lerp(Left,Right,S.Side);
-        const double Pull=.421+.85*Brace;
-        const FQuat Turn=FQuat::FastLerp(FQuat::Identity,Torso,S.Blend).GetNormalized();
+        const FQuat Turn=FQuat::FastLerp(FQuat::Identity,Bend,S.Blend).GetNormalized();
         auto& P=Points[I];
-        // Share the blend between the displacement and its derivative.
-        // A braced throat at contact has a different shape to the two
-        // stretched slips under a high toss.
-        const double Flex=.24+.98*Brace;
+        const auto Band=S.Band.Sample(Roll,Extension,Left,Right);
         const double Throat=Lift*(.41+.59*Extension);
-        const FVector Form=FMath::Lerp(S.Compressed*Flex,S.Raise*Pull,Extension)+S.Peak*Throat;
-        const FVector Slope=FMath::Lerp(S.CompressedSlope*Flex,S.Gradient*Pull,Extension)+S.Falloff*Throat;
+        const FVector Form=S.Out*(S.Gain*Band.Height)+S.Peak*Throat;
+        const FVector Slope=(S.Across*Band.Across+FVector::UpVector*Band.Up)*S.Gain+S.Falloff*Throat;
         const double Rise=S.Swallow*Expression[Key::Swallow];
         P+=Turn.RotateVector(Form+FVector::UpVector*Rise);
-        Normals[I]=(Normals[I]-Turn.RotateVector(Slope)*1.22).GetSafeNormal();
+        Normals[I]=(Normals[I]-Turn.RotateVector(Slope)*1.08).GetSafeNormal();
         Tangents[I]=FProcMeshTangent(Turn.RotateVector(S.RestTangent),S.Flip);
 
         // Shade against the moving collar in chest space, and against
         // the underside of the jaw in skull space. Both finalists wear
         // a crew neck with a 34 mm drop at the front.
         const FVector Local=Torso.UnrotateVector(P-Anchor);
-        const double Clearance=Local.Z+FMath::Clamp(Local.X*.556,-.36,3.4);
+        const double Clearance=Harbour::NeckExtension::AboveBinding(Local.X,Local.Z);
         const double Collar=1.-FMath::SmoothStep(.22,3.29,Clearance);
         const double UnderChin=FMath::SmoothStep(-2.97,3.72,P.X)*
             (1.-FMath::SmoothStep(10.25,17.18,-P.Z));
         const double Occlusion=FMath::SmoothStep(.0,.11,S.Blend)*
-            (.68*Collar+.463*UnderChin)+S.Gain*S.Recess*(.166+.263*Pull);
+            (.68*Collar+.463*UnderChin)+S.Gain*(S.Recess+Band.Recess);
         Shade[I]=S.Visibility;
         Shade[I].Y+=(1.-Shade[I].Y)*FMath::Min(1.,Occlusion);
     }

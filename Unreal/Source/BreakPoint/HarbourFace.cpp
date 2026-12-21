@@ -12,7 +12,7 @@ namespace
 // Preserve the two lines between mastoid and clavicle when extending a
 // cropped head into a moving collar. Use the same radial derivative for
 // the shading normal, including the shallow hollow behind each tendon.
-void ShapeThroat(FVector& P,FVector& Normal,double Jaw)
+void ShapeThroat(FVector& P,FVector& Normal,double Jaw,bool Fitted)
 {
     const double Depth=-P.Z;
     const double Gain=(1.-Jaw)*FMath::SmoothStep(5.21,9.17,Depth)*(1.-FMath::SmoothStep(15.8,19.1,Depth));
@@ -26,8 +26,11 @@ void ShapeThroat(FVector& P,FVector& Normal,double Jaw)
     const double Angle=FMath::Atan2(FMath::Abs(Ray.Y),Ray.X);
     const double Path=1.76-.107*(Depth-5.5);
     const double U=(Angle-Path)/.191,V=(Angle-Path-.29)/.218;
-    const double Tendon=.296*FMath::Exp(-U*U);
-    const double Groove=-.124*FMath::Exp(-V*V);
+    // With a moving muscle the bind shape only needs a faint ridge
+    // under the ear. A second full ridge would remain fixed on a turn.
+    const double Rest=Fitted ? .27 : 1.;
+    const double Tendon=Rest*.296*FMath::Exp(-U*U);
+    const double Groove=-Rest*.124*FMath::Exp(-V*V);
     const double Slope=-2.*(Tendon*U/.191+Groove*V/.218);
     const double Throat=FMath::Exp(-FMath::Square(Angle/.29)-FMath::Square((Depth-12.4)/1.64));
     P+=Out*(Gain*(Tendon+Groove+.218*Throat));
@@ -247,7 +250,7 @@ bool HarbourFace::Create(UProceduralMeshComponent* Head,int32 Identity,UMaterial
                 P.Y=FMath::Lerp(P.Y,Radial.Y*(5.62+.74*Lower),T);
                 P.Z-=T*3.04;
                 N=FMath::Lerp(N,Radial,T*.89).GetSafeNormal();
-                ShapeThroat(P,N,Jaw);
+                ShapeThroat(P,N,Jaw,Fitted);
             }
             if (Eye) P.X-=.07;
             Part.Points[I]=P;

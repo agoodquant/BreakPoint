@@ -359,8 +359,10 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     const auto& Chest=Pose.bone[1];
     const FQuat Torso=FRotationMatrix::MakeFromXZ(CourtSpace(Chest.front),CourtSpace(Chest.up)).ToQuat();
     const FQuat Relative=Facing.Inverse()*Torso;
+    const FQuat Bend=Rig.Ready() ? FHarbourNeck::SkinRotation(Relative) : Relative;
     const double Tension=Rig.Ready() ? Harbour::NeckExtension::Tension(Chest,Frame) : 0.;
     const FVector Base=Facing.UnrotateVector(CourtSpace(NeckAnchor)-Center);
+    const double Tuck=Rig.Ready() ? Harbour::NeckExtension::Tuck(Chest,Frame,Base.X-Pivot.X) : 0.;
     const FVector Lag=Facing.UnrotateVector(CourtSpace(Focus.CheekLag));
     const double Shut=Blink+(Close?Focus.Squint:0.)*(1.-Blink);
     const int32 Count=FaceUpdate ? Controls.Num() : NeckControls.Num();
@@ -401,8 +403,9 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             // it. Mixing two full skin positions would squeeze the throat
             // shut as the shoulders turn away from the chin.
             const FVector Spine(Pivot.X,0,P.Z);
-            const FVector Anchor=Base+Relative.RotateVector(Spine-Pivot);
-            const auto Turn=FQuat::FastLerp(FQuat::Identity,Relative,V.Neck).GetNormalized();
+            FVector Anchor=Base+Relative.RotateVector(Spine-Pivot);
+            if (Tuck>0.) Anchor.Z-=Tuck*Harbour::NeckExtension::Throat(P.X);
+            const auto Turn=FQuat::FastLerp(FQuat::Identity,Bend,V.Neck).GetNormalized();
             P=FMath::Lerp(Spine,Anchor,V.Neck)+Turn.RotateVector(P-Spine);
             // Slip beneath the binding, then resolve the exposed skin
             // along the chest radius. Keep the height and twist intact.
@@ -418,7 +421,10 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
             if (Rig.Ready())
             {
                 const FVector ToAxis(Local.X-Slip.X,Local.Y-Slip.Y,0.);
-                Slip+=ToAxis*Harbour::NeckExtension::Taper(ToAxis.X,ToAxis.Y,Local.Z,V.Neck,Focus.Brace);
+                using Harbour::NeckExtension;
+                const double Taper=NeckExtension::Taper(ToAxis.X,ToAxis.Y,Local.Z,V.Neck,Focus.Brace);
+                const FVector Fitted=ToAxis*(1.-Taper);
+                Slip+=ToAxis*Taper-Fitted*NeckExtension::CollarSupport(Fitted.X,Fitted.Y,Local.Z,V.Neck);
             }
             if (!Slip.IsZero()) P-=Relative.RotateVector(Slip);
             Normals[V.Index]=Turn.RotateVector(Normal);
@@ -434,7 +440,7 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     if (Neckline && FaceUpdate)
     {
         Collar.Gather(Skin,Normals);
-        Neckline->Present(Head,Collar.Section,Collar.Points,Collar.Directions,Relative,Base,
+        Neckline->Present(Head,Collar.Section,Collar.Points,Collar.Directions,Relative,Bend,Base,
                           Close ? Focus.Actions : Harbour::StrokeExpression{},Light);
     }
     else Collar.Update(Head,Skin,Normals);

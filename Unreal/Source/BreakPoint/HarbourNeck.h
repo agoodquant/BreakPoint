@@ -3,6 +3,7 @@
 #include "ProceduralMeshComponent.h"
 #include "StrokeExpression.h"
 #include "FaceLight.h"
+#include "NeckMuscle.h"
 
 // Procedural meshes are forward, right, up in centimetres.
 struct FHarbourFaceLight
@@ -23,9 +24,10 @@ class FHarbourNeck
 {
     struct FSite
     {
-        FVector Compressed,CompressedSlope,Raise,Gradient,Peak,Falloff,RestTangent;
+        Harbour::NeckMuscle Band;
+        FVector Out,Across,Peak,Falloff,RestTangent;
         FVector2D Visibility;
-        double Blend,Gain,Recess,Side,Relax,Swallow;
+        double Blend,Gain,Recess,Relax,Swallow;
         int32 Weld;
         bool Flip;
     };
@@ -40,7 +42,9 @@ class FHarbourNeck
 
 public:
     FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32> Indices,TConstArrayView<float> Weights);
+    static FQuat SkinRotation(const FQuat& Torso);
     void Present(UProceduralMeshComponent* Head,int32 Section,TArray<FVector>& Points,TArray<FVector>& Normals,
-                 const FQuat& Torso,const FVector& Anchor,const Harbour::StrokeExpression& Expression,
+                 const FQuat& Torso,const FQuat& Bend,const FVector& Anchor,
+                 const Harbour::StrokeExpression& Expression,
                  const FHarbourFaceLight* Light);
 };

@@ -801,13 +801,14 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         return 2.f*FMath::RadiansToDegrees(FMath::Atan(Scale*FMath::Tan(FMath::DegreesToRadians(Angle*.5f))));
     };
     View->WriteVelocity=Quality>0 || Tennis.Options[Harbour::Preferences::Smoothing]!=0;
-    auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction,float Angle)
+    auto DrawPlayers=[&](const FVector& Eye,const FVector& Direction,float Angle,int32 Only)
     {
         const double Begin=FPlatformTime::Seconds();
         const auto Performance=CloseUp ? CloseUpRig.Performance(TapeTick) : Tennis.Studio.Performance();
         const auto OtherEyes=Tennis.Partner.Performance();
         for (int32 I=0;I<2;++I)
         {
+            if (Only!=INDEX_NONE && I!=Only) continue;
             if (View->Portrait && I!=Featured && Bodies[I]->GetNumSections()) continue;
             const auto& P=M.Players[I];
             const Harbour::Vec Offset{P.X-float(Eye.Y*.01),1.25f-float(Eye.Z*.01),P.Z-float(Eye.X*.01)};
@@ -818,9 +819,12 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         }
         if (TestFrame!=INDEX_NONE) SamplePose+=FPlatformTime::Seconds()-Begin;
     };
-    // Portraits and reactions use the head location to place the camera.
+    // Intro and reaction lenses follow the animated head. Sample the
+    // subject first, then test the other player against the actual lens.
     const bool FrameFirst=(Courtside || StudyPlayer) && !TightReaction && FinalistFrame==INDEX_NONE;
-    if (!FrameFirst) DrawPlayers(FVector::ZeroVector,FVector::ZeroVector,0.f);
+    const bool HeadFirst=!FrameFirst && (TightReaction || IntroShot>0) && !Lobby && !Studio && FinalistFrame==INDEX_NONE;
+    if (!FrameFirst)
+        DrawPlayers(FVector::ZeroVector,FVector::ZeroVector,0.f,HeadFirst ? Subject : INDEX_NONE);
     const bool Gallery=View->Portrait && (Tennis.Selection.Open() || RosterFrame!=INDEX_NONE);
     PlayerPortrait::Set(PortraitBackdrop,Gallery,Gallery?Heads[Featured]->GetComponentLocation():FVector::ZeroVector,Featured?-1.:1.);
     auto PlaceBall=[](UStaticMeshComponent* Model,const Harbour::Moment& Shot,Harbour::Vec Shift)
@@ -1016,7 +1020,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const float PanRate=(Tennis.History.Active() || Studio) ? 18.f : Subject==INDEX_NONE ? 4.2f : 10.f;
     FVector Eye=(DeltaSeconds>0 && !Cut && !Baseline && !Follow) ?
         FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
-    if (FrameFirst) DrawPlayers(Eye,(Focus-Eye).GetSafeNormal(),ScreenAngle(Fov));
+    if (FrameFirst || HeadFirst)
+        DrawPlayers(Eye,(Focus-Eye).GetSafeNormal(),ScreenAngle(Fov),HeadFirst ? 1-Subject : INDEX_NONE);
     if (SideLight) BounceLight(Subject);
     if (!Lobby)
     {

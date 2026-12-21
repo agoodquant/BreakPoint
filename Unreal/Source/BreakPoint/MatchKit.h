@@ -364,6 +364,8 @@ template<KitDetail Detail> struct PlayerKit
                 Vertices[Torso(i,j)]={p,{},color,6.f*i/Around,v};
                 if constexpr (Close) if (fittedNeck) Tension[Torso(i,j)]=tensionLine;
             }
+            if (fittedNeck)
+                ShirtTension::RoundYoke<Close>(z,Shoulder,[&](int j)->Vec&{return Vertices[Torso(i,j)].Position;});
         });
         // The two legs share inseam vertices. Keep them in a single
         // pass, independent of the left and right sleeves.

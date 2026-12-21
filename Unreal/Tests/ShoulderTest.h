@@ -86,6 +86,17 @@ void CheckSleeveFolds(const Rig& rig)
         for (int tick=-18;tick<=32;tick+=2)
         {
             dress(tick,.96f);
+            // A turn must not raise a shelf across the breastbone.
+            // Measure the worst bend in all the central cloth strips.
+            for (int column=MatchKit::Around/4-6;column<=MatchKit::Around/4+6;++column)
+            {
+                const auto position=[&](int row){return shirt.Vertices[MatchKit::Torso(column,row)].Position;};
+                for (int row=MatchKit::Shoulder-4;row<=MatchKit::Shoulder+5;++row)
+                {
+                    const auto a=position(row)-position(row-1),b=position(row+1)-position(row);
+                    Check(a.Unit().Dot(b.Unit())>.94f,"clavicle cloth flows into the neckline");
+                }
+            }
             for (int i=0;i<MatchKit::ShirtCount;++i)
             {
                 const auto v=shirt.Tension[i];

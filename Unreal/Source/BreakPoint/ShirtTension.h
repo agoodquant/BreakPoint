@@ -26,6 +26,31 @@ struct ShirtTension
         return {std::min(1.f,strip.Slack),strip.Roll};
     }
 
+    // Release the horizontal crease where the chest rows turn onto
+    // the clavicle. Follow one column at a time, keeping both its ends
+    // and the armhole still. Each pass reads the previous row positions
+    // symmetrically so reversing the pose does not leave a cloth history.
+    template<bool Close,class Point>
+    static void RoundYoke(float z,int shoulder,const Point& point)
+    {
+        const float weight=Ease(.66f,.895f,std::abs(z));
+        if (weight<=0.f) return;
+        constexpr int below=Close?8:5,above=8;
+        const int begin=shoulder-below,end=shoulder+above;
+        for (int pass=0;pass<(Close?16:8);++pass)
+        {
+            Vec previous=point(begin);
+            for (int j=begin+1;j<end;++j)
+            {
+                Vec& p=point(j);
+                const Vec old=p;
+                const float t=float(j-begin)/float(above+below);
+                p=p+((previous-p)+(point(j+1)-p))*(weight*1.72f*t*(1-t));
+                previous=old;
+            }
+        }
+    }
+
     // Distribute the upper trapezius into the yoke towards the neck,
     // leaving a groove above the clavicle. The sleeve already carries
     // the deltoid, so its height is not added to the shoulder again.

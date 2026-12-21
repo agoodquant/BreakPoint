@@ -67,7 +67,9 @@ struct FCapPattern
         // Tuck both ends under the temple band. The outer edge tapers
         // back into the crown and the fall of the brim eases with it.
         const double Wing=FMath::SmoothStep(.87,1.,FMath::Abs(Q));
-        const double Out=V*(1.-.86*Wing),Bend=V*(1.-.816*Wing);
+        // Spread the vertical curve over the panel. A narrow bend at
+        // the side would put an upward kink in the coloured binding.
+        const double Out=V*(1.-.86*Wing),Bend=V*(1.-.816*Q*Q*Q*Q);
         P.X+=-.55+Out*(1.25+6.38*Arc);
         P.Y+=S*(.78*Out-.09);
         P.Z+=.23-.08*S*S-.05*Bend-(.205+1.18*S*S)*Bend*Bend+.21*Bend*Bend*Bend;

@@ -441,7 +441,11 @@ struct Pose
                 const float nearby=1-Ease(.037f,.133f,(guided-steady).Length());
                 joint[12]=Mix(guided,steady,std::max(pair,.57f*support*nearby));
                 if (p.Motion<0)
+                {
+                    if (p.Backhand && !p.ServingStance && !p.Feeding)
+                        joint[12]=ArmPath::CatchGrip(freeHand,hand,joint[15]+axis*.08f,joint[12],p.RestTime);
                     joint[12]=ArmPath::Move(freeHand,joint[12],.076f,1.f,true);
+                }
             }
             else
             {

@@ -21,6 +21,25 @@ struct ArmPath
         return target-delta*((length-distance)/length*weight);
     }
 
+    // Match the moving racket before settling the second hand. Limit
+    // closing speed in the grip's frame so the arm can still swing
+    // freely on a retreat or carry both hands together into a split step.
+    static Vec CatchGrip(const ArmGuide& freeHand,const ArmGuide& hand,Vec upper,Vec target,float restTime)
+    {
+        if (!freeHand.Tracked() || !hand.Tracked()) return target;
+        const Vec prior=freeHand.Grip-hand.Grip-hand.Index*.08f;
+        const Vec next=target-upper;
+        const float gap=prior.Length();
+        const Vec delta=next-prior;
+        const float travel=delta.Length();
+        const float step=.029f+.021f*Ease(.14f,.25f,gap);
+        if (travel<=step) return target;
+        const float closing=Ease(-.015f,.015f,gap-next.Length());
+        const float live=1-Ease(.017f,.23f,restTime);
+        const float nearGrip=1-Ease(.21f,.41f,gap);
+        return target-delta*(closing*live*nearGrip*(1.f-step/travel));
+    }
+
     // When preparing a high return the grip can brush past the
     // shoulder. A small linear wrist movement would then require a
     // disproportionately large change in elbow direction. Regulate

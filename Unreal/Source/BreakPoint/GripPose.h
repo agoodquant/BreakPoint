@@ -64,6 +64,13 @@ struct GripPose
                 const float openSpace=drive*Ease(.012f,.113f,miss);
                 Reach=(1-.55f*rush*openSpace)*(1-.42f*moving*openSpace);
             }
+            // Once the arm has swung clear, pulling the palm around
+            // the shaft again would reverse its path. Fade the guide
+            // only at a distance, on the finish and on a running start.
+            const float release=Ease(.426f,.687f,player.MotionTime)*(1-Ease(.883f,1.f,player.MotionTime));
+            const float early=player.Motion<0 ? 1.f : 1-Ease(-1.f,-.64f,player.MotionTime);
+            const float sprint=Ease(.66f,.99f,player.Run)*early;
+            Reach*=1-Ease(.10f,.26f,miss)*(drive*release+(1-drive)*sprint);
         }
 
         Vec Shift(Vec shaft,bool lower,const Frame& hand) const

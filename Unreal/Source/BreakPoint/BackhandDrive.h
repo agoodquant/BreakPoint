@@ -122,7 +122,7 @@ struct BackhandDrive
         if (!p.Backhand || p.ServingStance || p.Feeding || p.Motion==0) return 0;
         const float ready=p.Motion<0 ? 1.f :
             1-Ease(-1.f,-.68f,p.MotionTime)*(1-Ease(.72f,1.f,p.MotionTime));
-        return std::max(UpperGrip(p),ready*(1-Ease(.03f,.19f,p.RestTime)));
+        return std::max(UpperGrip(p),ready*(1-Ease(.03f,.26f,p.RestTime)));
     }
 
     static float Cradle(const Player& p)

@@ -278,8 +278,34 @@ void CheckBillClearance(const Rig& rig,const ReviewBuffer& tape,const CloseUpLen
     }
 }
 
-// Use the skinned hand, including the recovery between strokes.
-// Checking just the wrist joint misses a thumb crossing the tape.
+// Check motion relative to a moving handle, independently of the
+// fitted player assets. Both hands should still travel with the racket.
+void CheckGuideApproach()
+{
+    ArmGuide upper{},lower{};
+    upper.Reach=lower.Reach={1,0,0};
+    lower.Index={0,1,0};
+    upper.Grip={.12f,.08f,0};
+    const Vec moving{0,.08f,.06f};
+    Vec hand=ArmPath::CatchGrip(upper,lower,moving,moving,0);
+    Check(std::abs(hand.x-.091f)<.0001f && hand.z==moving.z,
+          "closing speed is relative to the moving handle");
+    const Vec away=moving+Vec{.18f,0,0};
+    Check((ArmPath::CatchGrip(upper,lower,moving,away,0)-away).Length()<.0001f,
+          "no drag when swinging the arm away");
+    Player p{};
+    p.Motion=-1;
+    p.Backhand=1;
+    p.Run=1.f;
+    Pose pose{};
+    pose.joint[12]=pose.bone[16].up*.08f;
+    Check(GripPose::Pair(pose,p).Seat>.99f,"a sprint alone cannot unseat the off hand");
+    pose.joint[12].x+=.27f;
+    Check(GripPose::Pair(pose,p).Reach<.001f,"the open hand stays free on a sprint");
+    p.Run=0;
+    Check(GripPose::Pair(pose,p).Reach>.99f,"the hand can return as the player settles");
+}
+
 // A player running forward can change from a ground stroke to a
 // volley in one prediction tick. The arm gets the whole pose transition.
 void CheckVolleyRelease()
@@ -308,6 +334,7 @@ void CheckVolleyRelease()
     Check(last.Length()<.0001f,"the free hand is off the handle before the volley");
 }
 
+// Checking just the wrist joint misses a thumb crossing the tape.
 void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
 {
     std::ifstream file(LocalFile("Saved/Players/Tour07.skin"),std::ios::binary);
@@ -321,8 +348,8 @@ void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
     Check(fingers.size()>500,"upper hand has a fitted surface");
 
     int samples=0;
-    Vec prior{},step{};
-    float deepest=0,largest=0,change=0;
+    Vec prior{},step{},lastElbow{},elbowStep{};
+    float deepest=0,largest=0,change=0,elbowChange=0;
     for (int i=0;i<tape.Count();++i)
     {
         const auto& p=tape.Recorded(i).Players[1];
@@ -332,7 +359,14 @@ void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
         mesh.SettleFingertips(pose,p,body);
         const Vec wrist=body.Parts[12].Origin;
         if (i>0) largest=std::max(largest,(wrist-prior).Length());
-        if (i>1) change=std::max(change,(wrist-prior-step).Length());
+        const Vec elbow=body.Parts[11].Origin;
+        if (i>1)
+        {
+            change=std::max(change,(wrist-prior-step).Length());
+            elbowChange=std::max(elbowChange,(elbow-lastElbow-elbowStep).Length());
+        }
+        elbowStep=elbow-lastElbow;
+        lastElbow=elbow;
         step=wrist-prior;
         prior=wrist;
         // Follow the guide through the transition to a run as well as
@@ -350,10 +384,11 @@ void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
             deepest=std::max(deepest,depth);
         }
     }
-    std::printf("Upper grip %d poses, intrusion %.2f mm, peak wrist step %.2f mm, change %.2f mm\n",
-                samples,1000*deepest,1000*largest,1000*change);
+    std::printf("Upper grip %d poses, intrusion %.2f mm, peak wrist step %.2f mm, change %.2f mm, elbow change %.2f mm\n",
+                samples,1000*deepest,1000*largest,1000*change,1000*elbowChange);
     Check(samples>300 && deepest<.001f,"the upper hand clears the wrap on approach and release");
-    Check(largest<.116f && change<.089f,"no wrist snap on handover to a run");
+    Check(largest<.095f && change<.069f,"no wrist snap on handover to a run");
+    Check(elbowChange<.08f,"no kick in the elbow when the guiding hand releases");
 }
 
 // Project the actual hoop and hand independently of the bounding
@@ -418,6 +453,7 @@ void CheckPlayerLens(const Rig& rig)
     CheckNeckExtension();
     CheckNeckMuscle();
     CheckVolleyRelease();
+    CheckGuideApproach();
     Session match;
     match.MotionRig=&rig;
     match.HasCourtside=match.AutoReplays=true;

@@ -25,10 +25,13 @@ class FHarbourNeck
     {
         FVector Compressed,CompressedSlope,Raise,Gradient,Peak,Falloff,RestTangent;
         FVector2D Visibility;
-        double Blend,Gain,Recess,Side;
+        double Blend,Gain,Recess,Side,Relax,Swallow;
         int32 Weld;
         bool Flip;
     };
+    struct FEdge {int32 A,B;double Weight;};
+    TArray<FEdge> Links;
+    void Settle(TArray<FVector>& Points);
     TArray<FSite> Sites;
     TArray<FVector> Areas;
     TArray<FVector2D> Shade;

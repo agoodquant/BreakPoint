@@ -1,4 +1,5 @@
 #include "HarbourNeck.h"
+#include "NeckExtension.h"
 
 FHarbourNeck::FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32> Indices,
                            TConstArrayView<float> Weights)
@@ -58,10 +59,52 @@ FHarbourNeck::FHarbourNeck(const FProcMeshSection& Section,TConstArrayView<int32
         const double Side=FMath::SmoothStep(-2.38,2.38,P.Y);
         const double Recess=Valley+.76*FMath::Exp(-FMath::Square((Arc+.261)/.183))+
                             .26*FMath::Exp(-FMath::Square(U)-FMath::Square((Depth-15.09)/.938));
-        Sites.Add({Compressed,CompressedSlope,Raise,Gradient,Peak,Falloff,V.Tangent.TangentX,V.UV1,W,Gain,Recess,Side,Weld,
-                   V.Tangent.bFlipTangentY});
+        Sites.Add({Compressed,CompressedSlope,Raise,Gradient,Peak,Falloff,V.Tangent.TangentX,V.UV1,W,Gain,Recess,Side,
+                   Harbour::NeckExtension::Relaxation(Depth,W,Out.X),W*Harbour::NeckExtension::Swallow(Depth,Angle),
+                   Weld,V.Tangent.bFlipTangentY});
     }
     Areas.SetNumZeroed(Welds.Num());
+    TArray<double> Incident;
+    Incident.SetNumZeroed(Welds.Num());
+    Links.Reserve(Triangles.Num());
+    for (int32 T=0;T<Triangles.Num();T+=3)
+    for (int32 K=0;K<3;++K)
+    {
+        const int32 A=Triangles[T+K],B=Triangles[T+(K+1)%3];
+        if (Sites[A].Relax<=0. && Sites[B].Relax<=0.) continue;
+        const auto& Mesh=Section.ProcVertexBuffer;
+        const double Length=FVector::Distance(Mesh[A].Position,Mesh[B].Position);
+        if (Length<.0001) continue;
+        // Each interior edge contributes twice. Include both copies in
+        // the normaliser too, including edges on different UV islands.
+        const double Weight=1./FMath::Max(.12,Length);
+        Links.Add({A,B,Weight});
+        Incident[Sites[A].Weld]+=Weight;
+        Incident[Sites[B].Weld]+=Weight;
+    }
+    for (auto& Site:Sites) Site.Relax/=FMath::Max(.001,Incident[Site.Weld]);
+}
+
+void FHarbourNeck::Settle(TArray<FVector>& Points)
+{
+    // Three simultaneous spatial passes, starting from this pose each
+    // time. A reverse seek never inherits a fold from the previous frame.
+    for (int32 Pass=0;Pass<3;++Pass)
+    {
+        FMemory::Memzero(Areas.GetData(),sizeof(FVector)*Areas.Num());
+        for (const auto& E:Links)
+        {
+            const FVector Gap=(Points[E.B]-Points[E.A])*E.Weight;
+            Areas[Sites[E.A].Weld]+=Gap;
+            Areas[Sites[E.B].Weld]-=Gap;
+        }
+        for (int32 I=0;I<Sites.Num();++I)
+        {
+            const auto& S=Sites[I];
+            if (S.Relax<=0.) continue;
+            Points[I]+=(Areas[S.Weld]*S.Relax).GetClampedToMaxSize(.127);
+        }
+    }
 }
 
 void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<FVector>& Points,
@@ -69,6 +112,7 @@ void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<F
                            const Harbour::StrokeExpression& Expression,const FHarbourFaceLight* Light)
 {
     using Key=Harbour::FaceAction;
+    if (Light) Settle(Points);
     const double Left=Expression[Key::BraceL],Right=Expression[Key::BraceR];
     const double Lift=.79+.31*Expression[Key::Clench]+.21*Expression[Key::Swallow];
     const double Extension=FMath::SmoothStep(.14,.44,Torso.RotateVector(FVector::UpVector).X);
@@ -86,7 +130,8 @@ void FHarbourNeck::Present(UProceduralMeshComponent* Head,int32 Section,TArray<F
         const double Throat=Lift*(.41+.59*Extension);
         const FVector Form=FMath::Lerp(S.Compressed*Flex,S.Raise*Pull,Extension)+S.Peak*Throat;
         const FVector Slope=FMath::Lerp(S.CompressedSlope*Flex,S.Gradient*Pull,Extension)+S.Falloff*Throat;
-        P+=Turn.RotateVector(Form);
+        const double Rise=S.Swallow*Expression[Key::Swallow];
+        P+=Turn.RotateVector(Form+FVector::UpVector*Rise);
         Normals[I]=(Normals[I]-Turn.RotateVector(Slope)*1.22).GetSafeNormal();
         Tangents[I]=FProcMeshTangent(Turn.RotateVector(S.RestTangent),S.Flip);
 

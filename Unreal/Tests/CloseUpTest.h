@@ -52,6 +52,21 @@ void CheckPlayerClearance(const Rig& rig,const Player& p,const PlayerFocus& gaze
 
 void CheckNeckExtension()
 {
+    for (int k=0;k<=120;++k)
+    {
+        const double w=k/120.;
+        const auto profile=NeckExtension::Relaxation(10.,w,-1.);
+        Check(profile>=0. && profile<=.72 && NeckExtension::Relaxation(10.,w,1.)<=profile &&
+              NeckExtension::Relaxation(8.,0.,w)==0. && NeckExtension::Relaxation(16.5,w,-1.)==0.,
+              "pin the jaw and collar and retain the larynx profile");
+        const double d=18.*w;
+        const double rise=NeckExtension::Swallow(d,0.);
+        Check(rise>=0. && rise<.68 && NeckExtension::Swallow(d,1.)==0. &&
+              NeckExtension::Swallow(d,-.35)==NeckExtension::Swallow(d,.35) &&
+              std::abs(rise-NeckExtension::Swallow(d+.03,0.))<.013,
+              "local throat rise is symmetric with bounded strain");
+        if (d<=9.34 || d>=16.37) Check(rise==0.,"swallow avoids jaw and collar");
+    }
     const Frame reaching=Frame::Torso(0,-.81f);
     Check(NeckExtension::Tension(reaching,reaching)==0. &&
           NeckExtension::Tension(Frame{},Frame::Torso(0,.53f))==0.,

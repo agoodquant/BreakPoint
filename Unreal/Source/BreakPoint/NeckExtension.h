@@ -22,6 +22,23 @@ struct NeckExtension
         return 9.*neck*(1.-neck)*Ease(-3.5f,3.75f,float(front));
     }
 
+    // The most widely spaced rings sit on the side of the throat,
+    // just below the ear. Allow the intervening skin to settle while
+    // retaining both attachments and the ridge beneath the chin.
+    static double Relaxation(double depth,double neck,double forward)
+    {
+        const float free=Ease(.016f,.182f,float(neck))*(1-Ease(13.18f,16.49f,float(depth)));
+        return free*(.714-.427*Ease(.04f,.81f,float(forward)));
+    }
+
+    // The throat moves up with the swallow and returns to rest on
+    // the next intake. This field goes to zero before the jaw/collar.
+    static double Swallow(double depth,double angle)
+    {
+        const float centre=1-Ease(.043f,.83f,float(std::abs(angle)));
+        return .678*centre*Ease(9.34f,12.09f,float(depth))*(1-Ease(13.74f,16.37f,float(depth)));
+    }
+
     // The collar holds the low ring open. Above it, the throat is
     // narrowest below the angle of the jaw. Use the height above the
     // sloping collar instead of head height, which changes on a toss.

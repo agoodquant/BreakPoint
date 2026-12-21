@@ -97,12 +97,34 @@ void CheckWeave(const Athlete& source)
     Athlete model;
     model.rig=source.rig;
     model.parts.resize(StringBed::Part+1);
+    model.parts[4]=source.parts[4];
     auto& weave=model.parts.back();
     weave=source.parts[StringBed::Part];
     const int first=int(weave.vertices.size());
     Check(StringBed::Fit(model),"fit the woven racket");
     CheckRacketCap(model);
     const Vec grip=model.rig.bind[16];
+    int heel=0;
+    for (size_t i=0;i<source.parts[4].vertices.size();++i)
+    {
+        const auto& prev=source.parts[4].vertices[i];
+        const auto& now=model.parts[4].vertices[i];
+        const Vec local=now.point-grip;
+        if (prev.primary!=16 || prev.point.y>=grip.y)
+            Check((now.point-prev.point).Length()==0,"fitting the grip must leave the hoop and apparel fixed");
+        else
+        {
+            Check(local.y>=RacketGeometry::Butt-.000001f,"overgrip ends at the cap");
+            if (std::abs(local.y-RacketGeometry::Butt)<.00001f)
+            {
+                const float radial=Vec{local.x,0,local.z}.Length();
+                Check(std::abs(radial-RacketGeometry::Radius)<.00001f,"flush lip on the grip");
+                ++heel;
+            }
+        }
+    }
+    Check(heel>=16 && RacketGeometry::Butt<-.052f && RacketGeometry::Butt>-.065f,
+          "the end of the handle fits beneath the little finger");
     int crossing=0;
     for (size_t i=0;i<weave.indices.size();i+=3)
     {

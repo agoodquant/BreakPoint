@@ -55,8 +55,8 @@ struct RacketGeometry
     static constexpr float HalfWidth=.135f;
     static constexpr float HalfLength=.177f;
     static constexpr float Rim=.012f;
-    static constexpr float Butt=-.105f;
-    static constexpr float Radius=.022f;
+    static constexpr float Butt=-.056f;
+    static constexpr float Radius=.0205f;
 };
 
 struct Rig

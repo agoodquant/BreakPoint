@@ -101,6 +101,31 @@ void LateBlock(int surface)
     Check(g.Hits==4 && peak>2.65f && landing>4 && landing<7 && block<70,"short, high reply");
 }
 
+void CheckRibFolds()
+{
+    const Vec tangent{0,0,1};
+    float previous=2.f;
+    for (int n=0;n<=180;++n)
+    {
+        const float span=.266f+.001f*n;
+        const RibFolds strip({0,span,0},tangent,1,0,0,0);
+        Check(strip.Lift(0)==0 && strip.Lift(.339f)==0,"the belt and armhole stay pinned");
+        float height=0;
+        for (int y=0;y<=339;++y)
+        {
+            const float lift=strip.Lift(.001f*y);
+            Check(lift>-.009f && lift<.016f,"shirt stays close to the ribs");
+            height=std::max(height,lift);
+        }
+        Check(height<=previous+.00001f,"the flank smooths out as it lengthens");
+        previous=height;
+    }
+    const RibFolds loaded({0,.286f,0},tangent,1,0,0,0);
+    const RibFolds swept({0,.286f,.085f},tangent,1,0,0,0);
+    Check(previous<.0025f && loaded.Lift(.211f)>.009f,"compression lifts the fold off the body");
+    Check(loaded.Lift(.064f)>swept.Lift(.064f),"the hem pulls the fold sideways");
+}
+
 void CheckShirtLight()
 {
     // A forearm moves over a point on the shirt and lifts away.
@@ -831,6 +856,7 @@ void CheckMotion()
     CheckServiceLanding(rig);
     CheckServiceMargin();
     CheckShirtLight();
+    CheckRibFolds();
     CheckKit<MatchKit>(rig);
     CheckKit<TrackingKit>(rig);
     CheckKit<BroadcastKit>(rig);

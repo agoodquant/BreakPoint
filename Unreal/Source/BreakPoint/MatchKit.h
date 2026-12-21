@@ -5,6 +5,7 @@
 #include "ShirtOcclusion.h"
 #include "ShoulderDrape.h"
 #include "ShirtTension.h"
+#include "RibFolds.h"
 #include "SleeveFit.h"
 #include "SleeveSeam.h"
 #include "SleeveCap.h"
@@ -363,6 +364,24 @@ template<KitDetail Detail> struct PlayerKit
                 const float v=5.f*(h+.031f)+std::max(0,j-Shoulder)*.071f;
                 Vertices[Torso(i,j)]={p,{},color,6.f*i/Around,v};
                 if constexpr (Close) if (fittedNeck) Tension[Torso(i,j)]=tensionLine;
+            }
+            if constexpr (Close || Track)
+            {
+                if (fittedNeck)
+                {
+                    // Both anchors are in this column. Adjacent strips
+                    // can be fitted concurrently without reading a fold
+                    // another worker has already moved.
+                    const Vec seam=Vertices[Torso(i,Underarm)].Position-Vertices[Torso(i,Close?3:2)].Position;
+                    const RibFolds foldsAtWaist(seam,hips.front*x-hips.right*z,x,z,twist,pull);
+                    for (int j=1;j<Underarm;++j)
+                    {
+                        auto& v=Vertices[Torso(i,j)];
+                        const float lift=foldsAtWaist.Lift(heights[j]);
+                        v.Position=v.Position+(frame[j].right*x+frame[j].front*z)*lift;
+                        v.Color=v.Color*(1+lift*(lift<0 ? 24.f : 5.f));
+                    }
+                }
             }
             if (fittedNeck)
                 ShirtTension::RoundYoke<Close>(z,Shoulder,[&](int j)->Vec&{return Vertices[Torso(i,j)].Position;});

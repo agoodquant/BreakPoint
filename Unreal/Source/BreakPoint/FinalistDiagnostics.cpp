@@ -7,9 +7,68 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/Material.h"
 #include "Engine/Texture.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
+// Keep cues in simulation steps. A different monitor or a slow capture
+// should still show the same pose on both sides of a comparison.
+enum class EFitArea : uint8 { Face, Torso, Arm, Guide, Grip, Shorts, Shoe };
+struct FCourtMark
+{
+    int32 Player,Hits,Steps;
+    float Azimuth;
+    EFitArea Area=EFitArea::Face;
+};
+
+constexpr FCourtMark PortraitCues[]={
+    {0,-1,133,-20},{1,-1,31,-42},{1,-1,143,24},{0,-2,0,28},
+    {0,1,0,-37},{0,1,12,-17},{0,1,16,21,EFitArea::Torso},{1,1,14,16},
+    {1,2,0,32},{1,2,10,-20},{1,2,14,-23,EFitArea::Torso},{1,2,8,13},
+    {0,3,0,-18},{0,3,11,25},{0,3,6,23,EFitArea::Torso},{0,3,10,-14},
+    {1,4,11,-37},{1,4,6,-57,EFitArea::Torso},
+    {0,-3,91,18},{1,-3,0,-33},{0,-3,66,-24},{1,-3,0,54}
+};
+
+constexpr FCourtMark FitCues[]={
+    {0,-2,0,73,EFitArea::Arm},{0,-2,2,90,EFitArea::Grip},{0,-2,8,-58,EFitArea::Guide},
+    {0,1,0,95,EFitArea::Arm},{0,1,8,42,EFitArea::Arm},{0,1,16,51,EFitArea::Shorts},
+    {0,1,3,46,EFitArea::Shoe},{1,1,9,70,EFitArea::Arm},
+    {1,2,0,-52,EFitArea::Grip},{1,2,2,49,EFitArea::Arm},{1,2,8,-40,EFitArea::Guide},
+    {1,2,14,22,EFitArea::Arm},{1,2,7,-23,EFitArea::Shorts},
+    {0,3,0,-28,EFitArea::Arm},{0,3,10,35,EFitArea::Grip},{0,3,4,56,EFitArea::Arm},
+    {1,4,0,-24,EFitArea::Shoe},{1,4,18,46,EFitArea::Grip},
+    {0,5,0,45,EFitArea::Arm},{0,5,12,95,EFitArea::Arm},
+    {1,6,0,51,EFitArea::Arm},{1,6,16,85,EFitArea::Arm}
+};
+static_assert(UE_ARRAY_COUNT(PortraitCues)==UE_ARRAY_COUNT(FitCues));
+
+void InspectFit(const FCourtMark& Mark,const Harbour::Player& Player,const Harbour::Rig& Rig,
+                const FTransform& World,FVector& Aim,FVector& Look,float& Fov)
+{
+    Harbour::Pose Pose;
+    Pose.Sample(Rig,Player);
+    const auto Joint=[&](int32 I)
+    {
+        const auto& P=Pose.joint[I];
+        return World.TransformPosition(FVector(P.z,P.x,P.y)*100.);
+    };
+    const int32 Upper=Mark.Area==EFitArea::Guide ? 10 : 13;
+    Aim=Joint(Upper)*.21+Joint(Upper+1)*.52+Joint(Upper+2)*.27;
+    Fov=16.7f;
+    float Elevation=8.f;
+    switch (Mark.Area)
+    {
+    case EFitArea::Grip: Aim=Joint(15); Fov=10.4f; Elevation=14.f; break;
+    case EFitArea::Shorts: Aim=Joint(0)*.58+(Joint(5)+Joint(8))*.21; Fov=26.f; break;
+    case EFitArea::Shoe: Aim=(Joint(6)+Joint(9))*.5; Fov=32.f; Elevation=16.f; break;
+    default: break;
+    }
+    const FVector Offset=FRotator(Elevation,Mark.Azimuth,0.).Vector();
+    Look=World.TransformVector(Offset).GetSafeNormal();
+}
+
 bool MatchesShirt(UProceduralMeshComponent* Body,int32 Part,const FClubGeometry& Cloth)
 {
     auto* Material=Body->GetMaterial(Part);
@@ -97,22 +156,13 @@ void AHarbourGameMode::RunFinalistTest()
     using namespace Harbour;
     constexpr int32 Hold=6;
     const int32 Stage=FinalistFrame/Hold,Frame=FinalistFrame%Hold;
-    struct FMark { int32 Player,Hits,Steps; float Azimuth; bool Sleeve=false; };
-    // Negative indices sample the two introductions, toss and walk.
-    constexpr FMark Marks[]={
-        {0,-1,133,-20},{1,-1,31,-42},{1,-1,143,24},{0,-2,0,28},
-        {0,1,0,-37},{0,1,12,-17},{0,1,16,21,true},{1,1,14,16},
-        {1,2,0,32},{1,2,10,-20},{1,2,14,-23,true},{1,2,8,13},
-        {0,3,0,-18},{0,3,11,25},{0,3,6,23,true},{0,3,10,-14},
-        {1,4,11,-37},{1,4,6,-57,true},
-        {0,-3,91,18},{1,-3,0,-33},{0,-3,66,-24},{1,-3,0,54}
-    };
-    if (Stage==UE_ARRAY_COUNT(Marks))
+    const bool Fit=FParse::Param(FCommandLine::Get(),TEXT("BPFitStudy"));
+    if (Stage==UE_ARRAY_COUNT(PortraitCues))
     {
         FinishDiagnostics(true,TEXT("FINALISTS"));
         return;
     }
-    const auto& Mark=Marks[Stage];
+    const auto& Mark=Fit ? FitCues[Stage] : PortraitCues[Stage];
     const int32 Who=Mark.Player;
     auto& Match=Tennis.Game;
     if (Frame==0)
@@ -214,11 +264,13 @@ void AHarbourGameMode::RunFinalistTest()
     }
     const FVector Skull=Heads[Who]->GetComponentLocation();
     const FQuat Orientation=Heads[Who]->GetComponentQuat();
-    const FVector Look=Orientation.RotateVector(FRotator(-5.,Mark.Azimuth,0.).Vector());
-    const FVector Aim=Skull+Orientation.RotateVector(FVector(6.,0.,-3.4))-
-        FVector(0.,0.,Mark.Sleeve ? 21. : 0.);
+    const bool Wide=Mark.Area==EFitArea::Torso;
+    FVector Look=Orientation.RotateVector(FRotator(-5.,Mark.Azimuth,0.).Vector());
+    FVector Aim=Skull+Orientation.RotateVector(FVector(6.,0.,-3.4))-FVector(0.,0.,Wide ? 21. : 0.);
+    float Fov=Wide ? 30.4f : 12.8f;
+    if (Fit)
+        InspectFit(Mark,Match.Players[Who],View->Athlete.rig,Bodies[Who]->GetComponentTransform(),Aim,Look,Fov);
     const FVector Eye=Aim+Look*308.;
-    const float Fov=Mark.Sleeve ? 30.4f : 12.8f;
     auto* Lens=TV->GetCameraComponent();
     Lens->SetFieldOfView(Fov);
     BroadcastLook::SubjectLens(Lens->PostProcessSettings,Fov,308.,0.,true);

@@ -9,7 +9,8 @@ param(
     [ValidateRange(360,2160)][int]$Height=720,
     [ValidateRange(15,120)][int]$FrameCap=30,
     [switch]$Performance,
-    [switch]$Bootstrap
+    [switch]$Bootstrap,
+    [switch]$FitStudy
 )
 $ErrorActionPreference='Stop'
 $GameDirectory=(Resolve-Path -LiteralPath $GameDirectory).Path
@@ -30,6 +31,10 @@ $Flags=@('-BreakPointVerify','-RenderOffscreen','-ForceRes','-windowed',"-ResX=$
 $Flags+="-BPFrameCap=$FrameCap"
 if ($Performance) { $Flags+='-BPQuality=0' }
 if ($Check -ne 'Match') { $Flags+="-BreakPoint$Check" }
+if ($FitStudy) {
+    if ($Check -ne 'Finalists') { throw '-FitStudy requires -Check Finalists.' }
+    $Flags+='-BPFitStudy'
+}
 $Started=[DateTime]::UtcNow
 $Process=Start-Process -FilePath $Program -WindowStyle Hidden -WorkingDirectory $GameDirectory -ArgumentList $Flags -PassThru
 $Seconds=if ($Check -eq 'Viewer') { 540 } else { 290 }

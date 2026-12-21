@@ -117,8 +117,34 @@ void CheckSleeve(const Player& p,const Pose& pose,const BodyPose& body,const Bod
 
 // Test the final skin against the actual shaft. A palm origin at the
 // correct location doesn't prevent curled fingers from crossing the wrap.
+// Read the roll across the four upper corners of a shirt's armholes.
+// A square cut can look fine at the shared seam and leave a sharp ridge
+// one or two rows down the sleeve. Use opposite sides of the same edge.
+float ShoulderBend(const MatchKit& kit)
+{
+    float smallest=1.f;
+    for (int side:{-1,1})
+    for (int seam:{-MatchKit::Arc,MatchKit::Arc})
+    for (int j=1;j<=7;++j)
+    {
+        const auto v=[&](int row,int delta)
+        {
+            const int i=(seam+delta+MatchKit::Loop)%MatchKit::Loop;
+            return kit.Vertices[MatchKit::Sleeve(side,row,i)].Position;
+        };
+        const Vec edge=v(j+1,0)-v(j,0);
+        // Convert to cm before taking the cross product. These
+        // triangles can be smaller than ten square millimetres.
+        const Vec a=((v(j,0)-v(j+1,-1))*100.f).Cross(edge*100.f).Unit();
+        const Vec b=((v(j,1)-v(j,0))*100.f).Cross(edge*100.f).Unit();
+        smallest=std::min(smallest,a.Dot(b));
+    }
+    return std::acos(std::clamp(smallest,-1.f,1.f))*180.f/Pi;
+}
+
 void CheckGripContact(const Rig& rig)
 {
+    std::vector<float> bends;
     int hands=0,poses=0,supports=0;
     float worst=0.f,leastGive=1.f;
     MatchKit close;
@@ -153,6 +179,7 @@ void CheckGripContact(const Rig& rig)
                 if (tick==0 || tick==-8 || tick==12)
                 {
                     CheckSleeve(player,pose,body,mesh,close,seam);
+                    if (StrokeBreath::Fitted(id)) bends.push_back(ShoulderBend(close));
                     CheckSleeve(player,pose,body,rail,track,seam);
                     CheckSleeve(player,pose,body,far,wide,seam);
                 }
@@ -192,6 +219,13 @@ void CheckGripContact(const Rig& rig)
         }
     }
     if (!hands) return;
+    if (!bends.empty())
+    {
+        std::sort(bends.begin(),bends.end());
+        const float typical=bends[bends.size()/2],high=bends[9*bends.size()/10];
+        std::printf("Shoulder roll across %d poses, median %.1f degrees, p90 %.1f\n",int(bends.size()),typical,high);
+        Check(typical<38.f && high<69.f,"the armhole corner rolls over the shoulder");
+    }
     std::printf("Sleeve clearance at three mesh densities, minimum %.3f mm\n",1000*seam);
     Check(seam>.0001f && seam<.006f,"shirt is fitted to the contracting arm");
     std::printf("Grip: %d athletes, %d poses, %d upper hands, peak overlap %.3f mm, squeeze >=%.3f mm\n",

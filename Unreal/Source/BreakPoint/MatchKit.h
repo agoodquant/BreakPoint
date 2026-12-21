@@ -7,6 +7,7 @@
 #include "ShirtTension.h"
 #include "SleeveFit.h"
 #include "SleeveSeam.h"
+#include "SleeveCap.h"
 #include <array>
 #include <vector>
 
@@ -397,8 +398,14 @@ template<KitDetail Detail> struct PlayerKit
                     .0669f+.00104f*std::sin(angle*5)+.00153f*force+std::clamp(press*.17f,-.00061f,.00126f);
                 const Vec end=cuff+radial*rim;
                 ShoulderDrape::SleeveStrip strip;
+                SleeveCap cap;
                 if constexpr (Close || Track)
-                    if (fittedNeck) strip=shoulder.Strip((end-start).Length(),co,si);
+                    if (fittedNeck)
+                    {
+                        const float span=(end-start).Length();
+                        strip=shoulder.Strip(span,co,si);
+                        cap=SleeveCap::Fit(*this,side,i,start,span);
+                    }
                 for (int j=0;j<SleeveRows;++j)
                 {
                     const float t=(j+1.f)/SleeveRows;
@@ -406,8 +413,8 @@ template<KitDetail Detail> struct PlayerKit
                     const float ridge=.21f*press*std::sin(18*t+angle*3.f);
                     const auto fold=strip.Gather(t);
                     const float flex=.0041f*force*(.8f+.2f*co)+shoulder.Sleeve(t,co,si)+fold.Height;
-                    const Vec p=cloth.Deltoid(start,end,axis,outward,spine.up,radial,t,co,angle,j==SleeveRows-2)
-                        +(lag*.32f+radial*(ridge+flex))*bunch;
+                    const Vec arch=cloth.Deltoid(start,end,axis,outward,spine.up,radial,t,co,angle,j==SleeveRows-2);
+                    const Vec p=cap.Shape(start,end,arch,(lag*.32f+radial*(ridge+flex))*bunch,t);
                     const float u=2.f*i/Loop;
                     Vec color=Mix(base,insert,Ease(.59f,.71f,t)*.74f);
                     const int cuffBand=(id%3==0 ? 3 : 4);
@@ -420,6 +427,7 @@ template<KitDetail Detail> struct PlayerKit
                         Tension[Sleeve(side,j,i)]=ShirtTension::Sleeve(strip);
                 }
             }
+            if constexpr (Close || Track) if (fittedNeck) SleeveCap::Smooth(*this,side);
         });
         if constexpr (Close || Track) Seams.Relax(Vertices,Close?4:2);
         // Rebuild shared normals after deforming the garment. This avoids a

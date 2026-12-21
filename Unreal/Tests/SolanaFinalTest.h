@@ -1,10 +1,13 @@
 #pragma once
+#include "SwingRoomTest.h"
 
 // Run the same opening exchanges through ordinary Match TV. A slide
 // into a corner is welcome. Once a player pushes back, the outside
 // shoe must take the load before the recovery stride leaves the clay.
 void CheckClayAnchor(const Rig& rig)
 {
+    SwingRoomTest::CheckPath();
+    int arcs=0,wrists=0,grips=0,hoops=0;
     Session match;
     match.KeepReplay=false;
     match.MotionRig=&rig;
@@ -24,6 +27,16 @@ void CheckClayAnchor(const Rig& rig)
         {
             const auto& p=game.Players[i];
             const RunningStroke run(p);
+            if (p.Motion>0 && !p.Feeding && std::abs(SwingArc::Seconds(p))<.18f)
+            {
+                Pose pose;
+                pose.Sample(rig,p);
+                const SwingRoomTest room(pose,p);
+                ++arcs;
+                wrists+=room.Wrist<-.005f;
+                grips+=room.Grip<-.005f;
+                hoops+=room.Hoop<-.005f;
+            }
             float pace[2]{};
             for (int k:{0,1})
             {
@@ -49,6 +62,10 @@ void CheckClayAnchor(const Rig& rig)
     }
     std::printf("Clay reversals: %d/%d outside plants at impact, %d/%d support ticks, %d drift ticks\n",
                 planted,strikes,held,total,skate);
+    std::printf("Swing space over %d ticks, close wrists %d, grips %d, rims %d\n",
+                arcs,wrists,grips,hoops);
+    Check(arcs>800 && grips<.025f*arcs && wrists<.025f*arcs && hoops<.025f*arcs,
+          "leave room to hit on the run in Match TV");
     Check(points==8 && strikes>=8 && planted>.58f*strikes && total>=100 &&
           held>total*.48f && skate<total*.15f,"push off the outside pad before a running recovery");
 }

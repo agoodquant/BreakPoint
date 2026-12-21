@@ -13,6 +13,7 @@
 #include "ClayRecovery.h"
 #include "DriveStep.h"
 #include "GripClearance.h"
+#include "LegClearance.h"
 #include "GroundTurn.h"
 #include "OverheadPose.h"
 #include "WalkPose.h"
@@ -49,12 +50,16 @@ struct Pose
             const Vec base=bone[1].Apply({side*.16f,.03f,1.f}).Unit();
             const Vec neutral=(pole-base*base.Dot(pole)).Unit();
             bend=SwingArc::Transport(base,dir,neutral);
-            if (serviceTime<0) bend=ServiceSwing::Elbow(dir,bend,serviceTime);
-            if (clearance)
+            if (root==13 && serviceTime<0) bend=ServiceSwing::Elbow(dir,bend,serviceTime);
+            const bool tuck=root==10 && serviceTime>-.21f && serviceTime<.25f;
+            if (clearance || tuck)
             {
                 const Vec middle=joint[root]+axis*.5f;
                 const float radius=std::sqrt(std::max(0.f,length*length-.25f*axis.Dot(axis)));
-                bend=GripClearance::Elbow(joint[1],bone[1],middle,dir,bend,radius,side);
+                if (tuck)
+                    bend=LegClearance(joint[4],joint[5],side).Tuck(middle,dir,bend,radius,serviceTime);
+                else
+                    bend=GripClearance::Elbow(joint[1],bone[1],middle,dir,bend,radius,side);
             }
             const Vec aim=dir.Cross(bend).Unit();
             const Vec pin=guide ? ArmPath::Elbow(*guide,dir,aim,advance) : aim;
@@ -420,6 +425,12 @@ struct Pose
             joint[12]=Mix(joint[12],PracticeFeed::Start+Vec{0,-.041f,0},grip);
         }
         rest.Arms(joint,axis);
+        const float released=p.Motion==0 ? Ease(-.086f,.054f,seconds) : (p.ServingStance ? 0.f : 1.f);
+        if (!p.Feeding && released>0)
+        {
+            const LegClearance path(joint[4],joint[5],-1.f);
+            joint[12]=joint[12]+path.FreeHand(joint[12],joint[15])*released;
+        }
         if (mass.Pole>0 && p.Arms[1].Tracked())
         {
             // Grip and racket have different inertia. Let the hoop trail
@@ -464,7 +475,10 @@ struct Pose
             // excess travel and preserve the exact solution on the ball.
             const float guard=Ease(.009f,.027f,std::abs(travel));
             const float room=Ease(.012f,.069f,std::abs(travel));
-            const Vec lead=ArmPath::Draw(p.Arms[1],joint[13],desired,room);
+            const int leg=p.Motion==1 ? 7 : 4;
+            const LegClearance path(joint[leg],joint[leg+1],p.Motion==1 ? 1.f : -1.f);
+            const Vec target=desired+path.Racket(desired,axis,travel);
+            const Vec lead=ArmPath::Draw(p.Arms[1],joint[13],target,room);
             const float stride=.147f-.028f*braking;
             joint[15]=ArmPath::Move(p.Arms[1],lead,stride,guard,advance);
             const Vec priorAxis=axis;
@@ -499,9 +513,9 @@ struct Pose
         bone[16]=bone[15]=strings;
         const Vec elbow=Mix({.82f,-1,-.6f},{1,.39f,-.29f},forehand.Wrap);
         const bool across=p.Motion>0 && !p.Overhead && !p.Volley && !p.Feeding && p.Preparation>.4f;
-        Limb(13,.325f,bone[1].Apply(elbow),&p.Arms[1],advance,
-             p.Motion==0 ? SwingArc::Seconds(p) : 1.f,across);
-        Limb(10,.32f,bone[1].Apply({-.82f,-1,-.6f}),&p.Arms[0],advance,1.f,across && p.TwoHands());
+        const float service=p.Motion==0 ? SwingArc::Seconds(p) : 1.f;
+        Limb(13,.325f,bone[1].Apply(elbow),&p.Arms[1],advance,service,across);
+        Limb(10,.32f,bone[1].Apply({-.82f,-1,-.6f}),&p.Arms[0],advance,service,across && p.TwoHands());
         bone[12]=bone[11];
         if (p.ServingStance && (p.Motion<0 || t<-.84f))
             bone[12]=Frame::Along({0,-.28f,-1});

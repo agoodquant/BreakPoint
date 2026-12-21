@@ -1,4 +1,5 @@
 #pragma once
+#include "SwingRoomTest.h"
 
 // Project the racket butt, top of the tape and the second hand
 // independently of the sightline solver. All distances here are metres.
@@ -7,6 +8,12 @@ void CheckHandView(const CloseUpLens& lens,const Rig& rig,const Moment& m,int si
     const auto& p=m.Players[side];
     Pose pose;
     pose.Sample(rig,p);
+    if (p.Motion>0 && !p.Feeding)
+    {
+        const SwingRoomTest room(pose,p);
+        Check(room.Grip>0 && room.Hoop>0 && room.Wrist>0,
+              "both wrists and the racket clear the shorts in the stroke close-up");
+    }
     const auto world=[&](Vec v)
     {
         const float end=side ? -1.f : 1.f;

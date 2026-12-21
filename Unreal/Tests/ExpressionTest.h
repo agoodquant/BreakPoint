@@ -93,8 +93,51 @@ void CheckSkinMoisture()
     Check(std::abs(paused.SurfaceTime-(1.f+.25f*Dt))<.00001f,"replay samples sub-frame skin time");
 }
 
+void CheckCoolingDown(const Rig& rig)
+{
+    using A=FaceAction;
+    for (int id:{0,7})
+    {
+        Player p=Player::Select(id);
+        p.Reaction=.91f;
+        p.Effort=.96f;
+        p.Fatigue=.36f;
+        const auto sample=[&](float seconds)
+        {
+            p.RestTime=seconds;
+            Pose pose;
+            pose.Sample(rig,p);
+            PlayerFocus face;
+            face.Track(p,pose,{},false,false,false,seconds,Dt);
+            return std::make_pair(face.Actions,MuscleLoad::From(pose,p));
+        };
+        const auto call=sample(.88f);
+        const auto hold=sample(id==7 ? 1.29f : 1.19f);
+        const auto draw=sample(id==7 ? 1.649f : 1.55f);
+        const auto out=sample(id==7 ? 2.002f : 1.931f);
+        Check(call.first[A::Open]>.53f && call.second.Expansion<-.39f &&
+              call.second.Limb[11].Grip>.37f,"a full call contracts the chest and clenches the free hand");
+        Check(hold.first[A::Open]<.09f && hold.first[A::Seal]>.23f &&
+              hold.first[A::Swallow]>.28f,"the jaw closes during the catch in the throat");
+        Check(draw.second.Expansion>.63f && draw.first[A::Flare]>hold.first[A::Flare] &&
+              draw.first[A::Open]>hold.first[A::Open]+.194f,"the nose and chest open together");
+        Check(out.second.Expansion<-.23f && out.first[A::Blow]>.137f &&
+              out.second.Limb[11].Grip<.17f,"a smaller breath as the arm relaxes");
+        const auto seek=sample(.88f);
+        Check(call.first.Weights==seek.first.Weights && call.second.Expansion==seek.second.Expansion,
+              "rewinding restores the same expression and shirt");
+        p.Effort=.15f;
+        p.Fatigue=0;
+        p.Reaction=.48f;
+        const auto calm=sample(.88f);
+        Check(calm.first[A::Open]<.52f*call.first[A::Open] && calm.second.Limb[11].Grip<.09f,
+              "a short routine point needs no big exclamation");
+    }
+}
+
 void CheckExpressions(const Rig& rig)
 {
+    CheckCoolingDown(rig);
     CheckLipLight();
     CheckSkinMoisture();
     CheckShoulderLight();

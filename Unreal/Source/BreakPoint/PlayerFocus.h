@@ -157,6 +157,20 @@ struct PlayerFocus
         {
             yaw+=(.18f*std::sin(2.3f*after.Time)-yaw)*after.Rest;
             yaw-=.564f*after.Carry;
+            if (fitted && player.Walking && player.Reaction>0)
+            {
+                // Glance towards the sideline before stepping around.
+                // The eyes lead the turn, then stay with that section
+                // of the crowd as the shoulders pass underneath.
+                const float bend=std::abs(player.WalkHeading);
+                const float cheer=Ease(.46f,.84f,player.Reaction);
+                const float look=after.Rest*Ease(.59f,.846f,after.Time)*(1-Ease(1.89f,2.81f,after.Time))*
+                    Ease(.39f,1.64f,bend)*(.54f+.46f*cheer);
+                const float stand=std::copysign(std::min(1.49f,.38f+.424f*bend),player.WalkHeading);
+                const float glance=std::clamp(stand-player.WalkYaw,-1.036f,1.036f);
+                yaw+=(glance-yaw)*look;
+                pitch-=.137f*look*(1-.66f*after.Nod);
+            }
             pitch+=(.051f-pitch)*after.Rest+.32f*after.Loss-.094f*after.Win+.309f*after.Nod+
                    .103f*after.Exhale+.134f*after.Snap;
             // Use the posed racket so the eyes follow it down as the

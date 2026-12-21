@@ -9,9 +9,39 @@ namespace Harbour
 class ReactionLens
 {
     CameraSpring<Vec> Mark;
+    Vec Station{};
     float Side=1;
     int Last=-1;
 public:
+    // Pick a fixed lens position for the close reaction. Split the
+    // impending turn, allowing for the angle lost as the player walks
+    // towards the baseline. With a short shuffle favour the free arm.
+    CourtsideLens Portrait(const Player& p,int subject,Vec head,Vec front,float dt,bool cut)
+    {
+        cut|=Last!=subject;
+        Last=subject;
+        const float scale=p.Scale();
+        if (cut)
+        {
+            const float end=subject ? -1.f : 1.f;
+            const float route=p.Walking ? p.WalkHeading : 0.f;
+            const float bend=Ease(.46f,1.47f,std::abs(route));
+            const float start=(.49f-.18f*bend)*p.WalkYaw;
+            const float angle=start+(.43f+.126f*bend)*route-.44f*(1-bend);
+            const Vec ray{7.94f*end*p.Hand*std::sin(angle),-.128f,7.94f*end*std::cos(angle)};
+            Station=head+ray*CourtsideLens::ClearFraction(head,ray,true);
+        }
+        // Follow the eyes with just enough anticipation to absorb
+        // the operator's lag. Let the nod and step play in the frame.
+        dt=std::clamp(dt,0.f,.125f);
+        const Vec chest=head+(front*.076f-Vec{0,.064f,0})*scale;
+        const float lead=cut ? 0.f : std::max(0.f,.084f-.5f*dt);
+        Mark.Update(chest+Vec{p.VelocityX,0,p.VelocityZ}*lead,25.f,dt,cut);
+        const float distance=std::max(.6f,(Station-Mark.Position).Length());
+        const float halfHeight=.277f*scale;
+        return {Station,Mark.Position,360.f/Pi*std::atan((16.f/9.f)*halfHeight/distance)};
+    }
+
     CourtsideLens Update(const Player& p,int subject,float dt,bool cut)
     {
         const float forward=subject ? -1.f : 1.f;

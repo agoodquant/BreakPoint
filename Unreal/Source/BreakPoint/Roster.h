@@ -69,6 +69,7 @@ inline constexpr std::array<PlayerProfile,12> Tour={{
      0x482a7f,0x211e54,0x5adfc0,0xf1f0eb,0x211713,1.86f,1.f}
 }};
 constexpr int TourSize=int(Tour.size());
+constexpr bool HasFinalistRig(int id) {return id==0 || id==7;}
 inline const PlayerProfile& Profile(int id) { return Tour[std::clamp(id,0,TourSize-1)]; }
 
 struct Player
@@ -87,7 +88,7 @@ struct Player
     float FollowPace=1; // retained swing speed after the ball leaves
     float ServeBias{}; // signed release error shared by the grip and the ball
     float RestTime{},Reaction{},Effort{};
-    float WalkYaw{},Gather{};
+    float WalkYaw{},WalkHeading{},Gather{};
     bool ToServe{},Walking{};
     float HighPose{},VolleyPose{};
     float Alert{},SplitClock=.5f,SplitAge=.5f,Pivot{},ReturnLoad{};

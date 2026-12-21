@@ -151,7 +151,7 @@ struct Rally : Scoreboard, PracticeSession
             p.SwingTime=-10;
             p.Shortfall=0;
             p.Effort=p.RestTime=p.Reaction=p.Pivot=p.ReturnLoad=p.ServeBias=0;
-            p.WalkYaw=p.Gather=0;
+            p.WalkYaw=p.WalkHeading=p.Gather=0;
             p.Walking=p.ToServe=false;
             p.SplitClock=p.SplitAge=.5f;
             p.Steps={};

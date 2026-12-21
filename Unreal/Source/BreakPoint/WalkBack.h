@@ -30,6 +30,7 @@ struct WalkBack
             }
             const float leaving=Ease(.683f,.683f+turnTime,time);
             p.Walking=true;
+            p.WalkHeading=direction;
             const float arriving=Ease(.036f,.272f+1.23f*turnTime*pace,distance);
             p.WalkYaw=direction*leaving*arriving;
             // Slow through a few shorter steps. Do not use the last few

@@ -1,5 +1,73 @@
 #pragma once
 
+// Follow the live world-space pose after a saved stroke. The camera
+// operator may pan and zoom, but cannot run a lap of the player.
+void CheckCourtsidePortrait(const Rig& rig)
+{
+    Session match;
+    match.MotionRig=&rig;
+    match.HasCourtside=match.AutoReplays=match.Openings=true;
+    match.Options.Values[Preferences::Highlights]=3;
+    Controls start;
+    start.Solana=true;
+    match.Update(start,0);
+    ReactionLens camera;
+    PlayerFocus gaze;
+    CourtsideLens previous{};
+    int cuts=0,frames=0,turns=0,last=-1;
+    float largestPan=0;
+    for (int tick=0;tick<36000 && cuts<9;++tick)
+    {
+        match.Update({},Dt);
+        const int side=match.ReactionSide();
+        if (side<0) {last=-1;continue;}
+        const bool cut=last!=side;
+        last=side;
+        const auto scene=match.Picture();
+        const auto& p=scene.Players[side];
+        if (cut)
+        {
+            ++cuts;
+            if (std::abs(p.WalkHeading)>2.f) ++turns;
+            gaze.Initialized=false;
+        }
+        Pose pose;
+        pose.Sample(rig,p);
+        const auto& ball=scene.Ball;
+        gaze.Track(p,pose,{ball.X,ball.Y,ball.Z},scene.Visible,side==1,false,tick*Dt,Dt);
+        PlayerFocus::SeatHead(pose,gaze.Brace);
+        const auto world=[&](Vec d)
+        {
+            const float sign=side ? -1.f : 1.f;
+            const Vec rotated=Frame::Torso(p.WalkYaw).Apply(d);
+            return Vec{rotated.x*sign*p.Hand,rotated.y,rotated.z*sign};
+        };
+        const Vec head=Vec{p.X,0,p.Z}+world(pose.joint[3])*p.Scale();
+        const Vec front=world(pose.bone[3].front);
+        const auto shot=camera.Portrait(p,side,head,front,Dt,cut);
+        const HarbourTest::CourtProjection project({shot.Eye,shot.Focus,shot.Fov});
+        const auto eyes=project(head+front*.089f);
+        Check(eyes.z>3.6f && eyes.x>.26f && eyes.x<.74f && eyes.y>.24f && eyes.y<.54f,
+              "track the visible eyes through a change of direction");
+        Check(std::abs(shot.Eye.x)<10.251f && std::abs(shot.Eye.z)<17.601f &&
+              front.Dot((shot.Eye-head).Unit())>.05f,"face visible from inside the boards");
+        if (!cut)
+        {
+            Check((shot.Eye-previous.Eye).Length()<.00001f,"the tripod stays planted through the turn");
+            const Vec prior=(previous.Focus-previous.Eye).Unit();
+            largestPan=std::max(largestPan,(project.Forward-prior).Length()/Dt);
+        }
+        const auto paused=camera.Portrait(p,side,head,front,0.f,false);
+        Check((shot.Focus-paused.Focus).Length()<.00001f && shot.Fov==paused.Fov,
+              "the reaction and lens hold together on pause");
+        ++frames;
+        previous=shot;
+    }
+    Check(frames>=800 && turns>=2 && largestPan<.89f,"cover sideline turns with a controlled pan");
+    std::printf("Solana portraits %d frames, %d long turns, peak %.1f degrees/s\n",
+                frames,turns,largestPan*180.f/Pi);
+}
+
 void CheckReactionLens()
 {
     Session match;

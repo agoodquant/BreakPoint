@@ -800,6 +800,7 @@ void CheckMotion()
     CheckPlayerLens(rig);
     CheckShoulderPerformance(rig);
     CheckReactionLens();
+    CheckCourtsidePortrait(rig);
     TrackingAudit{}.Run(rig);
     CheckCourtsideLens();
     CheckCourtsideMotion();

@@ -683,6 +683,9 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     LastIntro=IntroShot;
     if (Tennis.ReplaySeek)
         for (auto& Person:View->Expressions) Person.Focus.Initialized=false;
+    // A reaction can follow several seconds of slow motion from an
+    // earlier stroke. Start at the live gaze on the first frame back.
+    if (Cut && TightReaction) View->Expressions[Subject].Focus.Initialized=false;
     if (Cut)
     {
         if (APlayerCameraManager* Manager=GetWorld()->GetFirstPlayerController()->PlayerCameraManager.Get())
@@ -901,23 +904,20 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
         const float High=bFeaturedSmash ? 1.f : P.HighPose*(1-Harbour::Ease(.6f,1.f,P.MotionTime));
         const bool Reset=Cut || DeltaSeconds<=0;
         const float Zoom=Studio ? Tennis.Studio.Lens.Zoom : Tennis.History.Lens.Zoom;
+        auto Portrait=[&]()
+        {
+            const auto ToCourt=[](FVector V){return Harbour::Vec{float(V.Y),float(V.Z),float(V.X)};};
+            const auto Head=ToCourt(Heads[Subject]->GetComponentLocation()*.01);
+            const auto Front=ToCourt(Heads[Subject]->GetForwardVector());
+            return ReactionRig.Portrait(P,Subject,Head,Front,MotionDelta,Reset);
+        };
         const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer(),Zoom) :
+            TightReaction ? Portrait() :
             Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
             CloseRig.Update(P,Subject,Serving,High,MotionDelta,Reset);
         Origin=FVector(Shot.Eye.z,Shot.Eye.x,Shot.Eye.y)*100.;
         Focus=FVector(Shot.Focus.z,Shot.Focus.x,Shot.Focus.y)*100.;
         Fov=Shot.Fov;
-        if (TightReaction)
-        {
-            // Stay on the free shoulder during the first breath after
-            // the point. Pan with the walk, leaving the chin free to dip.
-            const auto Face=Heads[Subject]->GetComponentLocation();
-            const FVector Pan=FVector(End,-.49*P.Hand*End,0.).RotateAngleAxis(
-                FMath::RadiansToDegrees(P.WalkYaw*P.Hand),FVector::UpVector).GetSafeNormal2D();
-            Focus=FMath::Lerp(Face,Focus,.125)+FVector(5.*End,0.,-2.4);
-            Origin=Focus+Pan*528.+FVector(0.,0.,-5.);
-            Fov=10.17f*P.Scale();
-        }
         if (StudioFrame!=INDEX_NONE && Heads[Subject] && FParse::Param(FCommandLine::Get(),TEXT("ProfileCamera")))
         {
             Focus=Heads[Subject]->GetComponentLocation()+FVector(0.,0.,-7.);

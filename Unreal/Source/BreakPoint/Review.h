@@ -73,6 +73,7 @@ struct Moment
             p.Effort=mix(p.Effort,next.Effort);
             p.RestTime=mix(p.RestTime,next.RestTime);
             p.WalkYaw=mix(p.WalkYaw,next.WalkYaw);
+            p.WalkHeading=next.WalkHeading;
             p.Gather=mix(p.Gather,next.Gather);
             p.ToServe=next.ToServe;
             p.Walking=next.Walking;

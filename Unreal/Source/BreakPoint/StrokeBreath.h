@@ -8,7 +8,7 @@ namespace Harbour
 // A swing can run in reverse in the viewer, so none of this is a timer.
 struct StrokeBreath
 {
-    static bool Fitted(int id) {return id==0 || id==7;}
+    static bool Fitted(int id) {return HasFinalistRig(id);}
     float Gather{},Brace{},Release{},Recover{},Volume=1.f;
     explicit StrokeBreath(const Player& p) : StrokeBreath(p,StrokeTension(p)) {}
     StrokeBreath(const Player& p,const StrokeTension& stroke)

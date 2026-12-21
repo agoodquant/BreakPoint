@@ -4,6 +4,37 @@
 
 namespace Harbour
 {
+// A short push, a catch in the throat and the next intake of air.
+// Work off the recorded point clock so the face, clavicles, rib cage
+// and shirt can all sample the same breath without a second timer.
+struct RecoveryBreath
+{
+    float Activity{},Push{},Catch{},Draw{},Out{},Call{};
+    float Expansion() const {return -.64f*Push-.24f*Catch+.86f*Draw-.44f*Out;}
+
+    void Sample(const Player& p,float rest,float win,float fist)
+    {
+        if (rest<=0.f || !HasFinalistRig(p.Identity)) return;
+        const float demand=std::clamp(.52f*p.Effort+.32f*p.Fatigue+.34f*std::abs(p.Reaction),0.f,1.f);
+        const float big=Ease(.475f,.834f,p.Reaction);
+        // The raised fist goes with a longer open call. A short point
+        // leaves only a quiet intake and a nod.
+        const float length=p.Identity==7 ? .136f : .041f;
+        const float pause=.994f+.129f*demand+big*length;
+        const float t=p.RestTime;
+        const auto phase=[&](float a,float b,float c,float d)
+        {
+            return Ease(a,b,t)*(1.f-Ease(c,d,t));
+        };
+        Activity=rest*(.24f+.76f*demand)*phase(.49f,.78f,pause+.857f,pause+1.361f);
+        Push=Activity*phase(.54f,.797f,pause-.246f,pause-.023f);
+        Catch=Activity*phase(pause-.167f,pause+.009f,pause+.058f,pause+.237f);
+        Draw=Activity*phase(pause+.034f,pause+.338f,pause+.438f,pause+.773f);
+        Out=Activity*phase(pause+.421f,pause+.684f,pause+.816f,pause+1.216f);
+        Call=std::min(1.f,.49f*win+.58f*fist)*(.35f+.65f*big)*phase(.548f,.807f,pause-.22f,pause);
+    }
+};
+
 // Between points the athlete finishes the stroke, regains balance, then
 // lets the racket hang from the hitting hand. A routine point needs a
 // different recovery from a running winner on break point.
@@ -12,6 +43,7 @@ struct RecoveryPose
     float Rest{},Win{},Loss{},Swing{},Time{},Exhale{},Snap{},Carry{},Strings{};
     float Fist{},Nod{},Touch{};
     Celebration Finish{};
+    RecoveryBreath Air{};
     explicit RecoveryPose(const Player& p)
     {
         Time=p.RestTime;
@@ -28,6 +60,7 @@ struct RecoveryPose
         const float drive=Rest*Ease(.427f,.87f,Time)*(1-Ease(1.528f,2.08f,Time));
         const float turn=Finish==Celebration::Turn ? 1.f : Finish==Celebration::Lift ? .64f : .21f;
         Fist=drive*cheer*(Finish==Celebration::Nod ? .62f+.38f*Ease(.816f,.994f,p.Reaction) : 1.f);
+        Air.Sample(p,Rest,Win,Fist);
         Carry=turn*cheer*drive*Ease(.967f,1.41f,Time);
         const float down=Finish==Celebration::Nod ? 1.f : Finish==Celebration::LowPull ? .71f : .23f;
         Nod=Win*(1.f-cheer*(1.f-down))*Ease(.818f,1.161f,Time)*(1-Ease(1.248f,1.637f,Time));
@@ -43,7 +76,7 @@ struct RecoveryPose
         if (Rest<=0) return;
         const float still=Rest*(1-Ease(.14f,1.31f,std::hypot(p.VelocityX,p.VelocityZ)));
         const float transfer=.031f*std::sin(Time*4.2f);
-        const float breath=std::sin(Time*4.84f);
+        const float breath=std::sin(Time*4.84f)*(1-Air.Activity)+Air.Expansion();
         hip+=.09f*still;
         chest+=.21f*still-.27f*Fist+.166f*Snap-.19f*Carry+.093f*Strings;
         joint[6].x+=(-.154f-joint[6].x)*still;
@@ -56,7 +89,7 @@ struct RecoveryPose
         const Vec trunk=joint[0]+Vec{.012f*breath,.329f+.009f*breath-.022f*Loss-.021f*Exhale,
                                      .018f+.067f*Loss+.062f*Exhale+.034f*Snap};
         joint[1]=Mix(joint[1]+delta,trunk,Rest);
-        joint[2]=Mix(joint[2]+delta,trunk+Vec{0,.33f,.027f+.055f*Loss},Rest);
+        joint[2]=Mix(joint[2]+delta,trunk+Vec{0,.33f+.006f*Air.Expansion(),.027f+.055f*Loss},Rest);
         joint[3]=Mix(joint[3]+delta,trunk+Vec{0,.48f,.067f+.096f*Loss},Rest);
         joint[17].y+=(.063f+.12f*Loss-joint[17].y)*Rest;
     }

@@ -816,6 +816,7 @@ void CheckMotion()
     HandPathTest::Run(rig);
     CheckCradle(rig);
     CheckServiceContact(rig);
+    CheckServiceLanding(rig);
     CheckServiceMargin();
     CheckShirtLight();
     CheckKit<MatchKit>(rig);

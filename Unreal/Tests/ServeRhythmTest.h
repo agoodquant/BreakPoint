@@ -89,6 +89,59 @@ void CheckServiceContact(const Rig& rig)
                 samples,maxGap,minTurn,maxTurn,maxHand);
 }
 
+// Check the recovery after the strike as well as the grip at contact.
+// The hip hinge must survive the transition into the recorded torso.
+void CheckServiceLanding(const Rig& rig)
+{
+    int samples=0;
+    float tiltStep=0,hinge=0;
+    for (int id:{0,7})
+    for (int end:{0,1})
+    for (Stroke shot:{Stroke::Drive,Stroke::Topspin,Stroke::Slice,Stroke::KickSlice})
+    {
+        Rally game;
+        game.Local=true;
+        game.FirstServer=end;
+        game.Players[end]=Player::Select(id);
+        game.ResetPoint();
+        auto& p=game.Players[end];
+        int after=0;
+        float previous=0;
+        for (int tick=0;tick<360 && after<=59;++tick)
+        {
+            const bool press=!game.Hits && game.Toss()<game.IdealRelease();
+            game.SecondPressed=press;
+            game.SecondShot=shot;
+            game.Step(Dt,0,0,press,shot);
+            BodyPose::Record(rig,p);
+            if (!game.Hits) continue;
+            Pose pose;
+            pose.Sample(rig,p);
+            const auto& belt=pose.bone[0];
+            const auto& joint=pose.joint;
+            const float tilt=std::acos(std::clamp(belt.up.y,-1.f,1.f));
+            tiltStep=std::max(tiltStep,std::abs(tilt-previous));
+            hinge=std::max(hinge,tilt);
+            previous=tilt;
+            if (after>=19 && after<=27)
+            {
+                Check(tilt>.263f && joint[6].y<.137f && joint[9].y>.435f,
+                      "tip onto the front shoe with the trailing leg clear");
+                Check(pose.bone[9].front.y<-.832f &&
+                      pose.bone[7].up.Unit().Dot(belt.front)<.755f,
+                      "rear leg follows the hips with a relaxed ankle");
+                Check((joint[7]-joint[9]).Length()<.856f,"keep flexion at the trailing knee");
+            }
+            ++after;
+            ++samples;
+        }
+        Check(after==60 && previous<.03f,"recover into the next split step");
+    }
+    std::printf("Service landing %d frames, peak tilt %.2f and step %.2f degrees\n",
+                samples,hinge*180.f/Pi,tiltStep*180.f/Pi);
+    Check(hinge<.589f && tiltStep<.081f,"a continuous hip hinge through service recovery");
+}
+
 // Run real launches. A green release should be reliable. Holding until
 // impact should cost first serves, with extra margin on the kicking ball.
 void CheckServiceMargin()

@@ -245,6 +245,9 @@ struct Pose
             p.Trunk.Carry(joint,bone[0],bone[1],step,p.Scale(),seconds,balance,advance);
             if (advance) OverheadPose::Redirect(p,bone[0],bone[1]);
         }
+        // TorsoGuide smooths the belt's lateral axis. Take the tilt
+        // from the smoothed trunk on display as well as on a live step.
+        if (p.Motion==0) DeliveryPose::Hinge(bone[0],joint,seconds);
         const Vec cervical=joint[1]+bone[1].up*.333f+bone[1].front*.014f;
         joint[2]=cervical;
         joint[3]=Mix(joint[3],cervical+Vec{0,.166f,.045f},.64f);

@@ -68,8 +68,9 @@ struct DeliveryPose
         chest+=.248f*lift-.077f*carve;
         hips+=.125f*lift-.033f*carve;
         ShoulderLift+=.082f*lift-.014f*carve;
-        x+=.122f*lift-.034f*carve;
-        z+=.086f*lift+.033f*carve;
+        const Vec adjustment{.122f*lift-.034f*carve,0,.086f*lift+.033f*carve};
+        x+=adjustment.x;
+        z+=adjustment.z;
         Vec shift=(Vec{x,y,z}-j[0])*Strength;
         for (int k:{0,1,2,3,10,12,13,15,16}) j[k]=j[k]+shift;
         // Carry the chest into court on landing and let the back leg
@@ -101,11 +102,17 @@ struct DeliveryPose
         float catchUp=Ease(.159f,.346f,seconds);
         float reset=Ease(.351f,.52f,seconds);
         float gather=pinpoint*tuck;
-        RightPitch=.51f*push+.983f*kick+.212f*gather;
+        // Let the toe trail the shin once the leg clears the court.
+        // The knee still needs a little bend when the heel is highest.
+        const float trailing=Ease(.049f,.168f,seconds)*(1-Ease(.219f,.348f,seconds));
+        RightPitch=.51f*push+.983f*kick+.212f*gather+.332f*trailing;
         RightYaw=(1.262f-.563f*gather)*(1-launch)-.125f*launch+.35f*catchUp;
-        Vec trail{.208f-.198f*gather+.043f*catchUp+.111f*kick,
-                  .085f+.184f*launch*(1-catchUp)+.374f*kick+.043f*gather,
-                  -.225f+.272f*gather+.221f*flight-.134f*kick+.488f*catchUp-.351f*reset};
+        Vec trail{.208f-.198f*gather+.043f*catchUp+.067f*kick,
+                  .085f+.184f*launch*(1-catchUp)+.322f*kick+.043f*gather,
+                  -.225f+.272f*gather+.221f*flight-.093f*kick+.488f*catchUp-.351f*reset};
+        // The hips move under a different toss on a spin serve.
+        // Carry the airborne heel with them to keep the knee bent.
+        trail=trail+adjustment*(.82f*trailing);
         trail.y=std::max(trail.y,.085f+.189f*RightPitch);
         trail.y+=.043f*4*reset*(1-reset);
 
@@ -121,6 +128,20 @@ struct DeliveryPose
         };
         settle(6,-1,lead);
         settle(9,1,trail);
+    }
+
+    // Rotate the belt about the line through both hip sockets. On the
+    // landing the pelvis shares the forward hinge with the lower spine.
+    // Keep both leg roots, the reach and the planted foot unchanged.
+    static void Hinge(Frame& belt,const Vec (&j)[18],float seconds)
+    {
+        const float land=Ease(0.f,.119f,seconds)*(1-Ease(.272f,.49f,seconds));
+        if (land<=0) return;
+        const Vec back=j[1]-j[0];
+        const float bend=std::atan2(back.Dot(belt.front),std::max(.137f,back.y));
+        const float pitch=.68f*land*std::clamp(bend,0.f,.836f);
+        belt.up=belt.up*std::cos(pitch)+belt.front*std::sin(pitch);
+        belt.front=belt.right.Cross(belt.up);
     }
 
     Frame Shoe(int side,const Frame& prior) const

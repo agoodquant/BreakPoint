@@ -82,19 +82,30 @@ struct ServeBounce
     }
 
     float Load() const {return Active() ? Ease(0,.26f,Clock)*(1-Ease(.472f,End,Clock)) : 0;}
-    Vec Palm(Vec held,float scale) const
+    // Receive the rebound from above, then roll the ball back into
+    // the upturned palm. Turning early puts the hand through the ball.
+    float Turn() const {return Ease(0,Push,Clock)*(1-Ease(Catch,End,Clock));}
+    float Open() const {return Ease(.078f,Push,Clock)*(1-Ease(Catch,.737f,Clock));}
+
+    Vec PalmOffset() const
     {
-        const float turn=Ease(0.f,Push,Clock)*(1-Ease(.52f,Catch,Clock));
-        // The fingers turn over to push the ball. The hand stays above
-        // the rebound, opening again beside the ascending ball.
-        float y;
-        if (Flying())
+        const float turn=Turn();
+        const float arc=4*turn*(1-turn);
+        return {-.039f*turn-.027f*arc,-ServePath::PalmDepth+.099f*turn-.019f*arc,-.022f*turn};
+    }
+
+    float PalmHeight(float scale) const
+    {
+        if (!Flying()) return Contact(scale).Height/scale;
+        // Let the follow-through carry the hand below the release,
+        // then settle over the rising ball. Match both end velocities.
+        auto coast=[](float time,float speed)
         {
-            const float below=Ease(Push,Push+.126f,Clock)*(1-Ease(.503f,Catch,Clock));
-            y=DropHeight+(ReceiveHeight-DropHeight)*(Clock-Push)/(Catch-Push)-.069f*below;
-        }
-        else y=Contact(scale).Height/scale;
-        return {held.x-.066f*turn,y-.049f+.076f*turn,held.z-.036f*turn};
+            const float k=std::max(0.f,1-time/.176f);
+            return speed*time*k*k*k;
+        };
+        return DropHeight+(ReceiveHeight-DropHeight)*Ease(Push,Catch,Clock)-
+            (coast(Clock-Push,Down)+coast(Catch-Clock,Up))/scale;
     }
 };
 }

@@ -20,22 +20,33 @@ struct BodyVertex
     }
     void Sample(const BodyPose& pose,Vec& point,Vec& normal) const
     {
-        int j=int(Segment);
+        const int j=int(Segment);
+        const bool hand=j==14 || j==11;
         if (Weight<1.f)
         {
             const auto& a=pose.Parts[j];
-            point=a.Point(PositionA);
-            normal=a.Normal.Apply(NormalA);
+            Vec local=PositionA,facing=NormalA;
+            if (hand && Weight>0.f) pose.Wrists[j==14].Roll(Weight,local,facing);
+            point=a.Point(local);
+            normal=a.Normal.Apply(facing);
             if (Weight<=0.f) return;
         }
         const auto& b=pose.Parts[j+1];
-        float close=pose.Close[j];
-        Vec local=close ? Mix(PositionB,Fist,close) : PositionB;
-        Vec facing=close ? Mix(NormalB,FistNormal,close) : NormalB;
-        if (j==14 || j==11) pose.Fingers[j==14].Apply(PositionB,local,facing);
+        Vec local=PositionB,facing=NormalB;
+        if (hand)
+        {
+            const auto& grip=pose.Fingers[j==14];
+            grip.Curl.Sample(PositionB,Fist,NormalB,FistNormal,local,facing);
+            grip.Apply(PositionB,local,facing);
+        }
         Vec endpoint=b.Point(local),face=b.Normal.Apply(facing);
         if (Weight>=1.f) { point=endpoint; normal=face; }
-        else { point=Mix(point,endpoint,Weight); normal=Mix(normal,face,Weight); }
+        else
+        {
+            point=Mix(point,endpoint,Weight);
+            normal=Mix(normal,face,Weight);
+            if (hand) pose.Wrists[j==14].Flex(Weight,b.Origin,point,normal);
+        }
     }
 };
 
@@ -45,6 +56,8 @@ struct BodyMesh
     std::vector<int32_t> Indices;
     std::vector<MuscleShape> Shapes;
     ArmSections Arms;
+    TossGrip Toss;
+    WristMount Mount[2];
     struct Edge {int From,To;};
     std::vector<Edge> Cuff[2];
     std::vector<int> Wrist[2];
@@ -120,8 +133,9 @@ struct BodyMesh
         for (const auto& v:Vertices)
         {
             if (v.Segment!=11 || v.Weight<.99f) continue;
-            const Vec local=Mix(v.PositionB,v.Fist,body.Close[11]);
-            const Vec point=body.Parts[12].Point(local)-centre;
+            Vec point,normal;
+            v.Sample(body,point,normal);
+            point=point-centre;
             const float x=point.Dot(frame.right)/Hoop::HalfWidth;
             const float y=point.Dot(frame.up)/Hoop::HalfLength;
             const float edge=Hoop::HalfWidth*(std::sqrt(x*x+y*y)-1);
@@ -134,6 +148,28 @@ struct BodyMesh
 
     void SettleFingertips(const Pose& pose,const Player& player,BodyPose& body) const
     {
+        SeatHand(pose,player,body);
+        // Share the full-resolution wrist frame with every camera.
+        for (int side:{0,1})
+        {
+            const int j=11+3*side;
+            body.Wrists[side].Set(Mount[side],body.Parts[j].Normal,body.Parts[j+1].Normal);
+        }
+    }
+
+    void SeatHand(const Pose& pose,const Player& player,BodyPose& body) const
+    {
+        if (Toss.Fitted && player.ServingStance && !player.Feeding)
+        {
+            const float wind=player.Motion<0 ? 0.f : player.MotionTime+1.f;
+            const float seat=1-Ease(ServePath::Release,ServePath::Release+.128f,wind);
+            if (seat<=0.f) return;
+            const Vec offset=player.Routine.Active() ? player.Routine.PalmOffset() : Vec{0,-ServePath::PalmDepth,0};
+            const Vec ball=pose.joint[12]-offset;
+            const Vec cup=body.Parts[12].Point(Toss.Centre(body.Fingers[0].Curl.Amount));
+            ShiftWrist(pose,body,(ball-cup)*seat);
+            return;
+        }
         if (player.RestTime<=1 || player.Reaction>=0) return;
         const float touch=RecoveryPose(player).Touch;
         if (touch<=.39f) return;
@@ -142,6 +178,11 @@ struct BodyMesh
         // close the remaining gap without pulling on a passing hand.
         const float reach=gap<.001f ? 1.f : Ease(.77f,.988f,touch)*(1-Ease(.042f,.08f,gap));
         const Vec shift=pose.bone[16].front*(std::clamp(gap-.001f,-.032f,.024f)*reach);
+        ShiftWrist(pose,body,shift);
+    }
+
+    static void ShiftWrist(const Pose& pose,BodyPose& body,Vec shift)
+    {
         auto& wrist=body.Parts[12];
         wrist.Origin=wrist.Origin+shift;
         body.Parts[11].Segment(body.Parts[11].Origin,wrist.Origin,pose.ElbowAxis[0]);
@@ -225,7 +266,7 @@ struct BodyMesh
         }
     }
 
-    bool Load(Reader data)
+    bool Load(Reader data,float scale=1.f)
     {
         static_assert(sizeof(BodyVertex)==88);
         int32_t n,m;
@@ -238,6 +279,8 @@ struct BodyMesh
         for (int arm:{10,13}) body.FitSleeve(arm);
         for (int leg:{4,7}) body.FitLeg(leg);
         for (auto& i:body.Indices) if (!data.Take(i) || i<0 || i>=n) return false;
+        body.Toss.Fit(body.Vertices,scale);
+        for (int side:{0,1}) body.Mount[side].Fit(body.Vertices,side);
         body.Arms.Fit(body.Vertices);
         body.BindMuscles();
         *this=std::move(body);

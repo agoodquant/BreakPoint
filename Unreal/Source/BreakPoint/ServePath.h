@@ -44,6 +44,7 @@ struct ServePath
     struct Sample { float x,y,z,vx,vy,vz; };
     static constexpr float StartHeight=1.10f, ReleaseHeight=1.76f, HitHeight=2.64f;
     static constexpr float Release=.235f;
+    static constexpr float PalmDepth=.049f;
     static float Duration(int style)
     {
         return style==0 ? .774f : style==1 ? 1.103f : .946f;

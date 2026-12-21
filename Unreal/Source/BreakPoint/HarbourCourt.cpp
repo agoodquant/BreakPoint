@@ -373,7 +373,7 @@ bool FHarbourView::FitBody(UProceduralMeshComponent* Model,UMaterialInterface* M
             TArray<uint8> Bytes;
             const FString File=HarbourFace::PlayerDirectory()/(FString(UTF8_TO_TCHAR(P.Description().Slot))+TEXT(".skin"));
             if (!FFileHelper::LoadFileToArray(Bytes,*File) ||
-                !Binding.Skin.Load({Bytes.GetData(),size_t(Bytes.Num())})) return false;
+                !Binding.Skin.Load({Bytes.GetData(),size_t(Bytes.Num())},P.Scale())) return false;
             const auto Colors=Harbour::KitPalette::Of(P.Identity);
             Binding.Wear.Build(Colors.Insert,Colors.Edge);
             Harbour::AtCourtDistance(Binding.Skin,Binding.SmallSkin);

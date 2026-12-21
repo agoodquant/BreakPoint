@@ -476,6 +476,7 @@ void CheckBody(const Rig& rig)
 
 #include "RacketClearance.h"
 #include "ServeRhythmTest.h"
+#include "HandContactTest.h"
 #include "ServiceSetupTest.h"
 #include "ContinuityTest.h"
 #include "DriveStepTest.h"
@@ -857,6 +858,7 @@ void CheckMotion()
     CheckDriveStep(rig);
     HandPathTest::Run(rig);
     CheckCradle(rig);
+    CheckTossGrip(rig);
     CheckServiceContact(rig);
     CheckServiceLanding(rig);
     CheckServiceMargin();

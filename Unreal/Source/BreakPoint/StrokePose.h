@@ -339,9 +339,17 @@ struct Pose
         {
             // Park the tossing hand underneath the ball until it leaves the hand.
             float wind=p.Motion<0 ? 0.f : t+1.f;
-            auto toss=ServePath::At(p.Delivery,std::min(wind,ServePath::Release));
-            Vec hand{toss.x,toss.y-.049f,toss.z};
-            if (p.Routine.Active()) hand=p.Routine.Palm(hand,p.Scale());
+            // Gravity is in world units. Convert the actual toss back to
+            // the rig instead of changing its acceleration with height.
+            const float scale=p.Scale();
+            const auto toss=ServePath::At(p.Delivery,std::min(wind,ServePath::Release),scale);
+            Vec hand=Vec{toss.x,toss.y,toss.z}*(1.f/scale);
+            if (p.Routine.Active())
+            {
+                hand.y=p.Routine.PalmHeight(scale);
+                hand=hand+p.Routine.PalmOffset();
+            }
+            else hand.y-=ServePath::PalmDepth;
             // Continue the arm extension after release, then fold it toward
             // the body as the opposite shoulder rolls over the contact.
             Vec reach=joint[10]+Vec{-.12f,.59f,.17f};

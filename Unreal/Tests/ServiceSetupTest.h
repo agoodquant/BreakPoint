@@ -111,7 +111,13 @@ void CheckServiceSetup(const Rig& rig)
             {
                 Pose pose;
                 pose.Sample(rig,player);
-                auto palm=pose.joint[12]+Vec{0,.049f,0};
+                const Vec palm=pose.joint[12]-routine.PalmOffset();
+                const BodyPose body(pose,player);
+                const float facing=body.Parts[12].Normal.front.y;
+                if (routine.Clock<ServeBounce::Catch+.022f)
+                    Check(facing<-.53f,"receive the rebound from above before turning the wrist");
+                if (routine.Clock>ServeBounce::End-.018f)
+                    Check(facing>.85f,"present the ball on the open palm for the toss");
                 Vec hold{(g.ball.X-player.X)*player.Hand,g.ball.Y,g.ball.Z-player.Z};
                 if (end) {hold.x=-hold.x;hold.z=-hold.z;}
                 Check((palm*player.Scale()-hold).Length()<.001f,"catch aligns with the serving hand");

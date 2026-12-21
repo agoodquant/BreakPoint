@@ -1,5 +1,6 @@
 #pragma once
 #include "StrokePose.h"
+#include "FingerArc.h"
 
 namespace Harbour
 {
@@ -83,10 +84,11 @@ struct GripPose
         }
     };
 
+    FingerArc Curl;
     Frame Wrap;
     float Hold{},Relax{},Stack{},Height{},Spread{};
 
-    void Set(const Frame& hand,Vec shaft,float clasp,float squeeze,float seat,float height)
+    void Set(const Frame& hand,Vec shaft,float clasp,float squeeze,float seat)
     {
         Hold=Ease(.76f,.987f,clasp);
         if (Hold<=0.f) return;
@@ -98,7 +100,26 @@ struct GripPose
         Wrap=Frame::Segment(axis,1.f);
         Relax=.00195f*(1-squeeze);
         Stack=.076f*seat;
-        Height=height;
+    }
+
+    // Unthread the guide hand from the end of the tape. The thumb
+    // opens while the wrist clears the grip, then both relax as soon
+    // as the racket passes. Measure in palm space so either side works.
+    Vec ClearHandle(const Frame& hand,Vec toTip)
+    {
+        if (Hold>=1.f) return {};
+        const float x=toTip.Dot(hand.right),y=toTip.Dot(hand.up),z=toTip.Dot(hand.front);
+        const float sweep=Ease(.002f,.073f,x)*(1-Ease(.202f,.315f,x))*
+            Ease(-.13f,-.02f,y)*(1-Ease(.09f,.23f,y))*
+            Ease(-.074f,.027f,z)*(1-Ease(.098f,.186f,z))*(1-Ease(.77f,.988f,Hold));
+        if (sweep<=0.f && Hold<=.77f) return {};
+        const float nearThumb=Ease(.02f,.061f,x)*(1-Ease(.105f,.181f,x))*
+            Ease(-.123f,-.017f,y)*(1-Ease(.08f,.185f,y))*
+            Ease(-.026f,.012f,z)*(1-Ease(.091f,.159f,z));
+        Spread+=(1-Spread)*.59f*(1-Hold)*nearThumb;
+        const float retreat=.034f*Ease(.081f,.168f,x)*(1-Ease(.018f,.114f,z));
+        const float lift=.036f*Ease(-.062f,.038f,z)*(1-Ease(.10f,.148f,z));
+        return (hand.right*retreat+hand.front*lift)*(-sweep);
     }
 
     void Apply(Vec open,Vec& point,Vec& normal) const
@@ -109,7 +130,7 @@ struct GripPose
         {
             const float thumb=Ease(.033f,.057f,open.z)*(1-Ease(.098f,.115f,open.x));
             const float pads=Ease(.074f,.122f,open.x+.47f*open.z);
-            point.x+=Spread*pads*(.045f*Ease(.087f,.148f,open.x)-.036f*thumb);
+            point.x+=Spread*pads*(.045f*Ease(.087f,.148f,open.x)-.0455f*thumb);
         }
         if (Hold<=0.f) return;
         const float press=Hold*Ease(.003f,.05f,point.x+.48f*point.z);

@@ -1,5 +1,7 @@
 #pragma once
 #include "GripPose.h"
+#include "TossGrip.h"
+#include "WristTurn.h"
 #include "ElbowVolume.h"
 
 namespace Harbour
@@ -30,8 +32,8 @@ struct BodyPose
     LimbBasis Parts[16];
     ArmGuide Guides[2];
     ElbowVolume Elbows[2];
-    float Close[16]{};
     GripPose Fingers[2];
+    WristTurn Wrists[2];
     static constexpr Vec Handle=GripPose::Handle;
     static Vec Perpendicular(Vec v,Vec axis,Vec preferred)
     {
@@ -65,24 +67,30 @@ struct BodyPose
             const float ready=player.Motion<0 ? 1.f :
                 1-Ease(-1.f,-.706f,player.MotionTime)*(1-Ease(.66f,1.f,player.MotionTime));
             const float support=player.ServingStance ? 0.f : ready*(1-player.Run);
+            const float wind=player.Motion<0 ? 0.f : player.MotionTime+1.f;
             float hold=player.ServingStance ?
-                1-Ease(ServePath::Release,ServePath::Release+.17f,
-                       player.Motion<0 ? 0.f : player.MotionTime+1.f) : 0.f;
+                1-Ease(ServePath::Release,ServePath::Release+.17f,wind) : 0.f;
             if (player.Feeding) hold=1-Ease(PracticeFeed::Release,.38f,player.MotionTime+1);
             const RecoveryPose rest(player);
             const float guide=BackhandDrive::Support(player);
             const float onThroat=guide>0.f ? guide*(1-Ease(.021f,.092f,
                 (grip-BackhandDrive::Throat(pose.joint[15],shaft)).Length())) : 0.f;
             clasp=std::max({two,.59f*support,.77f*onThroat})*(1-rest.Rest);
-            Vec palm=Mix(approach,Vec{.25f,.15f,1.f}.Unit(),hold).Unit();
+            const float turn=player.Routine.Active() ? player.Routine.Turn() : 0.f;
+            const Vec under=player.Feeding ? Vec{.25f,.15f,1.f} : TossGrip::Under(wind,turn);
+            Vec palm=Mix(approach,under.Unit(),hold).Unit();
             const Vec thumb=approach.Cross(pose.ElbowAxis[0]).Unit();
             Vec index=Perpendicular(Mix(thumb,Vec{-1.f,0,0},hold),palm,pose.bone[1].front);
+            if (turn>0) index=SwingArc::Rotate(index,palm,-2.53f*turn);
             Vec bend=SwingArc::Between(palm,t,clasp);
             Vec follow=SwingArc::Transport(palm,bend,index);
             Vec goal=SwingArc::Transport(t,bend,direction);
             direction=SwingArc::Between(follow,goal,clasp);
             t=bend;
-            close=.085f+.915f*clasp+.19f*hold+.17f*rest.Rest+.74f*rest.Fist+.065f*rest.Touch;
+            constexpr float loose=.085f;
+            const float cup=player.ServingStance && !player.Feeding ? TossGrip::Curl(wind)-loose : .19f;
+            close=loose+.915f*clasp+cup*hold+.17f*rest.Rest+.74f*rest.Fist+.065f*rest.Touch;
+            if (player.Routine.Active()) close-=(TossGrip::Held-TossGrip::Open)*player.Routine.Open();
             if (player.Motion==1 && !player.Volley && !player.Overhead && !player.Feeding)
             {
                 // The guide palm opens during the turn, then gathers
@@ -118,12 +126,18 @@ struct BodyPose
         // Shift both hands along the grip, taking the wrists and
         // forearm skin with them. Keep the string bed on its solved arc.
         const Vec anchor=grip-hand.Apply(palmPoint);
-        const Vec shift=pair.Shift(shaft,racket,hand);
-        Vec wrist=anchor+shift;
-        if (!racket && shift.Dot(shift)>1.e-10f)
+        auto& fingers=Fingers[slot];
+        fingers.Curl=FingerArc(close);
+        fingers.Set(hand,shaft,clasp,squeeze,pair.Seat);
+        Vec wrist=anchor+pair.Shift(shaft,racket,hand);
+        if (!racket && !player.ServingStance && !player.Feeding)
+        {
+            const Vec tip=pose.joint[16]+shaft*RacketGeometry::TrimTop;
+            wrist=wrist+fingers.ClearHandle(hand,tip-wrist);
+        }
+        if (!racket && (wrist-anchor).Dot(wrist-anchor)>1.e-10f)
             ArmPath::FollowGrip(shoulder,anchor,elbow,wrist);
-        const float height=(grip-pose.joint[15]+(wrist-anchor)).Dot(shaft);
-        Fingers[slot].Set(hand,shaft,clasp,squeeze,pair.Seat,height);
+        fingers.Height=(grip-pose.joint[15]+(wrist-anchor)).Dot(shaft);
         // The preferred elbow plane also works on a straight arm (the cross
         // product of a fully extended forearm and humerus is nearly zero).
         Vec x=pose.ElbowAxis[int(racket)];
@@ -131,7 +145,6 @@ struct BodyPose
         Parts[j+1].Segment(elbow,wrist,x.Unit());
         Elbows[slot].Set(Parts[j].Normal,Parts[j+1].Normal);
         Parts[j+2]={wrist,hand,hand};
-        Close[j+1]=close;
     }
 
     BodyPose(const Pose& pose,const Player& player,bool advance=false)

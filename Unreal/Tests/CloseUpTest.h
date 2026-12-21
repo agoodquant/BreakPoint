@@ -328,14 +328,16 @@ void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
         const auto& p=tape.Recorded(i).Players[1];
         Pose pose;
         pose.Sample(rig,p);
-        const BodyPose body(pose,p);
+        BodyPose body(pose,p);
+        mesh.SettleFingertips(pose,p,body);
         const Vec wrist=body.Parts[12].Origin;
         if (i>0) largest=std::max(largest,(wrist-prior).Length());
         if (i>1) change=std::max(change,(wrist-prior-step).Length());
         step=wrist-prior;
         prior=wrist;
-        if (!p.TwoHands()) continue;
-        ++samples;
+        // Follow the guide through the transition to a run as well as
+        // the two-handed strokes. A late thumb can still hit the tape.
+        if (p.TwoHands()) ++samples;
         const Vec shaft=pose.bone[16].up;
         for (const auto& v:fingers)
         {

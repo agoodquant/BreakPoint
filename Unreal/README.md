@@ -220,10 +220,12 @@ For a single player, press **Q** or click **Close-up**. Vale and Rios
 have individually fitted facial movements, with separate timing for the
 jaw, lips and cheeks. Look for the chest lifting during preparation, the
 grip closing at impact and the shoulders settling on the follow-through.
-On a serve, watch the reflections in Vale’s eyes as he follows the toss.
-As he extends, look at the muscles between the jaw and the collar. Then
-watch how they relax as he lowers his chin. On a backhand, follow the
-shadow of Rios’s arm across the front of his shirt.
+On Vale’s serve, start with his left hand. Watch the thumb and fingertips
+release the ball, then follow his eyes under the cap as he tracks the toss.
+As he extends, look at the muscles between the jaw and the collar. Watch
+how they relax as he lowers his chin. On Rios’s backhand, watch the upper
+hand tighten around the grip and the shadow of his arm cross his shirt.
+On a forehand, step past contact to see his eyes lead the head out of the turn.
 Use **F5** to clear the panels and **N** to hold contact.
 Press **F** or click **Racket** to fit the head, arm, racket and ball
 in one shot. Press **F** again for the face. Both views use the same
@@ -371,6 +373,20 @@ count. Other checks include `Roster`, `Studio`, `Viewer`, `Broadcast` and
 in `Saved/PackageTests`. The normal player profile and cup use files named
 `SaveGames/Harbour.dat` and `SaveGames/Cup.dat` under the game's Saved
 directory. The test runs have their own profiles.
+
+For a closer look at the players, run the following three checks separately.
+Each captures 22 frames. Use separate result folders to keep the same
+camera numbers from overwriting one another.
+
+```powershell
+.\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Finalists -HandStudy -ResultFolder Saved\HandStudy
+.\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Finalists -EyeStudy -ResultFolder Saved\EyeStudy
+.\Tools\VerifyWindows.ps1 -GameDirectory $game -Check Finalists -FitStudy -ResultFolder Saved\FitStudy
+```
+
+The hand study follows the service bounce, catch, toss and racket grips.
+The eye study follows both blinks from open to closed and back again.
+The fit study checks the clothes and equipment through the swing.
 
 ### Simulation and rendering tests
 
@@ -524,7 +540,9 @@ directory. The test runs have their own profiles.
 | Swing measurements and replay | RacketTrack.h, ReplayStroke.h, StrokeReview.cpp |
 | Character presentation | HarbourFace.cpp, HarbourExpression.cpp, FittedStrands.cpp, CourtBody.h, MatchKit.h |
 | Facial performance | FinalistBake.cpp, Tools/fit_actions.py, FinalistRig.cpp, StrokeExpression.h, StrokeBreath.h |
-| Skin and eyes | HarbourNeck.cpp, CourtLids.cpp, MouthLight.h, Tools/AthleteShaders |
+| Gaze and neck | PlayerFocus.h, ContactGaze.h, JawClearance.h, HarbourNeck.cpp, NeckMuscle.h |
+| Skin, eyelids and mouth | CourtBrows.cpp, CourtLids.cpp, MouthLight.h, SkinMoisture.h, Tools/AthleteShaders |
+| Hands and wrists | FingerArc.h, GripPose.h, TossGrip.h, PalmLight.h, WristTurn.h, WristFit.h |
 | Upper body and player replay | MuscleLoad.h, MuscleShape.h, SurfaceDirection.h, ShoulderDrape.h, CloseUpLens.h |
 | Venues and crowd | Stadium.cpp, VenueDesign.cpp, Grandstand.cpp, StandCast.cpp |
 | Court audio | StringImpact.h, StrokeSound.h, ContactAudio.h, MatchMix.h, CourtAcoustics.h, MatchSamples.h |

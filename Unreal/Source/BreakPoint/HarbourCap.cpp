@@ -64,9 +64,13 @@ struct FCapPattern
         // Carry the brim under the brow panel. Roll the edge down toward
         // the temples, with a small kick at the outer corners.
         const double Arc=FMath::Sqrt(FMath::Max(0.,1.-FMath::Pow(FMath::Abs(Q),5.)));
-        P.X+=-.55+V*(1.25+6.38*Arc);
-        P.Y+=S*(.78*V-.09);
-        P.Z+=.23-.08*S*S-.05*V-(.205+1.18*S*S)*V*V+.21*V*V*V;
+        // Tuck both ends under the temple band. The outer edge tapers
+        // back into the crown and the fall of the brim eases with it.
+        const double Wing=FMath::SmoothStep(.87,1.,FMath::Abs(Q));
+        const double Out=V*(1.-.86*Wing),Bend=V*(1.-.816*Wing);
+        P.X+=-.55+Out*(1.25+6.38*Arc);
+        P.Y+=S*(.78*Out-.09);
+        P.Z+=.23-.08*S*S-.05*Bend-(.205+1.18*S*S)*Bend*Bend+.21*Bend*Bend*Bend;
         return P;
     }
 
@@ -217,12 +221,25 @@ void HarbourFace::AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabr
         Thread.Patch(32,1,[&](double U,double V){return Band(U,H+.046*V)-FVector(.036,0,0);},.31,.02);
     auto Visor=[&](double U,double V){return Cut.Visor(U,V);};
     Shell.Patch(FCapPattern::VisorSteps,12,Visor,.55,.27,true);
-    Lining.Patch(FCapPattern::VisorSteps,8,[&](double U,double V){
+    Lining.Patch(FCapPattern::VisorSteps,12,[&](double U,double V){
         return Visor(U,V)-FVector(0,0,FCapPattern::Thickness);
     },.55,.27);
-    Trim.Patch(FCapPattern::VisorSteps,3,[&](double U,double V){
-        return Visor(U,1.)-FVector(0,0,FCapPattern::Thickness*V);
+    Trim.Patch(FCapPattern::VisorSteps,5,[&](double U,double V){
+        const FVector Edge=Visor(U,1.);
+        const FVector Along=Visor(FMath::Min(1.,U+.001),1.)-Visor(FMath::Max(0.,U-.001),1.);
+        const FVector Out=FVector(Along.Y,-Along.X,0.).GetSafeNormal();
+        const double Roll=.055*FMath::Sin(UE_DOUBLE_PI*V)*
+            (1.-FMath::SmoothStep(.84,1.,FMath::Abs(2.*U-1.)));
+        return Edge+Out*Roll-FVector(0,0,FCapPattern::Thickness*V);
     },.55,.024,true);
+    // Both sides and the rear seam stay closed when viewed from below.
+    for (double End:{0.,1.})
+        Lining.Patch(12,1,[&](double U,double V){
+            return Visor(End,U)-FVector(0,0,FCapPattern::Thickness*V);
+        },.022,.024,End==0.);
+    Lining.Patch(FCapPattern::VisorSteps,1,[&](double U,double V){
+        return Visor(U,0.)-FVector(0,0,FCapPattern::Thickness*V);
+    },.55,.024);
     // Tonal topstitching and the embroidered club mark.
     for (double Row : {.73,.82,.91})
         Thread.Patch(FCapPattern::VisorSteps,1,[&](double U,double V){ return Visor(U,Row+.009*V)+FVector(0,0,.035); },.70,.02,true);

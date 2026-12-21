@@ -45,8 +45,6 @@ constexpr FCourtMark FitCues[]={
 };
 static_assert(UE_ARRAY_COUNT(PortraitCues)==UE_ARRAY_COUNT(FitCues));
 
-// Consecutive deltas on each introduction clock, in simulation ticks.
-// Include the closing ramp, the seal and the slower opening ramp.
 // Hold the service hand in frame from the first turn through the
 // bounce, catch and release. Follow both players onto the grip.
 constexpr FCourtMark HandCues[]={
@@ -61,6 +59,8 @@ constexpr FCourtMark HandCues[]={
 };
 static_assert(UE_ARRAY_COUNT(PortraitCues)==UE_ARRAY_COUNT(HandCues));
 
+// Consecutive deltas on each introduction clock, in simulation ticks.
+// Include the closing ramp, the seal and the slower opening ramp.
 constexpr FCourtMark EyeCues[]={
     {0,-1,34,-12},{0,-1,9,-12},{0,-1,2,-12},{0,-1,2,-12},{0,-1,2,-12},
     {0,-1,2,-12},{0,-1,2,-12},{0,-1,2,-12},{0,-1,4,-12},{0,-1,4,-12},{0,-1,7,-12},
@@ -149,6 +149,30 @@ bool MatchesShirt(UProceduralMeshComponent* Body,int32 Part,const FClubGeometry&
     return true;
 }
 
+bool MatchesCuffs(UProceduralMeshComponent* Model,int32 Part,const FClubGeometry& Gear)
+{
+    auto* Material=Model->GetMaterial(Part);
+    const auto* Section=Model->GetProcMeshSection(Part);
+    if (!Section || !Material || !Material->GetMaterial() ||
+        Material->GetMaterial()->GetName()!=TEXT("M_CourtWear") ||
+        Section->ProcVertexBuffer.Num()!=Gear.SurfaceUV.Num() ||
+        Gear.UV.Num()!=Gear.SurfaceUV.Num()) return false;
+    // Verify the ring after the velocity streams have been updated. A
+    // swapped or cleared UV channel stretches one row over a whole cuff.
+    int32 Count=0;
+    for (int32 I=0;I<Gear.SurfaceUV.Num();++I)
+    {
+        const auto& Vertex=Section->ProcVertexBuffer[I];
+        if (!Vertex.UV3.Equals(Gear.SurfaceUV[I],.00001)) return false;
+        if (Gear.SurfaceUV[I].IsNearlyZero()) continue;
+        if (!Vertex.UV0.Equals(Gear.UV[I],.00001) ||
+            FMath::Abs(Vertex.UV3.SizeSquared()-1.)>.0001) return false;
+        ++Count;
+    }
+    using Fit=Harbour::WristFit;
+    return Count==2*Fit::Around*(Fit::Rows+1);
+}
+
 bool MatchesHandle(UProceduralMeshComponent* Model,bool Detailed)
 {
     const auto* Surface=Model->GetProcMeshSection(4);
@@ -165,9 +189,42 @@ bool MatchesHandle(UProceduralMeshComponent* Model,bool Detailed)
     return Clear>12 && (!Detailed || Covered>28);
 }
 
+bool MatchesBrows(UProceduralMeshComponent* Head,const FHarbourExpression& Face)
+{
+    const auto* Part=Head->GetProcMeshSection(Face.HairSection+2);
+    const auto* Forehead=Head->GetProcMeshSection(Face.SkinSection);
+    const auto& Knots=Face.Brows.Knots;
+    if (!Part || !Forehead || !Part->bSectionVisible || Knots.Num()<2800 || Knots.Num()%4 ||
+        Part->ProcVertexBuffer.Num()!=2*Knots.Num()) return false;
+    FVector Last=FVector::ZeroVector;
+    int32 Shaded=0;
+    for (int32 I=0;I<Knots.Num();++I)
+    {
+        const auto& Knot=Knots[I];
+        const auto& A=Part->ProcVertexBuffer[2*I].Position;
+        const auto& B=Part->ProcVertexBuffer[2*I+1].Position;
+        const FVector Centre=.5*(A+B);
+        const FVector Slide=Centre-Knot.Target(Face.Skin);
+        if (Centre.ContainsNaN() || !((B-A)*.5).Equals(Knot.HalfWidth,.00001)) return false;
+        if (I%4==0)
+        {
+            const auto& Skin=Forehead->ProcVertexBuffer;
+            const double Shade=Skin[Knot.A].Color.A*Knot.Weights.X+Skin[Knot.B].Color.A*Knot.Weights.Y+
+                               Skin[Knot.C].Color.A*Knot.Weights.Z;
+            if (Shade>24.) ++Shaded;
+            if (!Slide.IsNearlyZero(.00001) || FVector::DotProduct(Knot.Normal,Knot.Offset)>-.0069) return false;
+        }
+        else if (FMath::Abs((Centre-Last).Size()-Knot.Length)>.00001 ||
+                 FMath::Abs(FVector::DotProduct(Knot.Normal,Slide))>.001) return false;
+        Last=Centre;
+    }
+    return Shaded>Knots.Num()/5;
+}
+
 bool MatchesGroom(UProceduralMeshComponent* Head,const FHarbourExpression& Face)
 {
     if (Face.HairSection==INDEX_NONE || Face.Lids.Section==INDEX_NONE) return false;
+    if (!MatchesBrows(Head,Face)) return false;
     const auto* Fringe=Head->GetProcMeshSection(Face.Lids.Section);
     const auto& Roots=Face.Lids.Roots;
     if (!Fringe || !Fringe->bSectionVisible || Roots.Num()<100 ||
@@ -354,6 +411,13 @@ void AHarbourGameMode::RunFinalistTest()
              Athlete.Geometry.Colors.Num()!=Athlete.Geometry.Points.Num()))
         {
             UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS incomplete limb coverage at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
+        if (Athlete.Detail==Harbour::KitDetail::CloseUp &&
+            !MatchesCuffs(Bodies[Who],int32(View->Athlete.parts.size())+2,Athlete.Accessories))
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS incomplete wristband at %d"),Stage);
             FinishDiagnostics(false,TEXT("FINALISTS"));
             return;
         }

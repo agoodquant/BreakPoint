@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "FaceSample.h"
 #include "CourtLids.h"
+#include "CourtBrows.h"
 #include "FinalistRig.h"
 
 class UProceduralMeshComponent;
@@ -39,7 +40,8 @@ struct FHarbourExpression
     TArray<FVector> Skin,Normals;
     TArray<FControl> Controls;
     TArray<int32> NeckControls;
-    struct FBrowPoint {FVector Rest; double Weight; int32 Anchor=INDEX_NONE;};
+    FCourtBrows Brows;
+    struct FBrowPoint {FVector Rest; double Weight;};
     TArray<FBrowPoint> BrowRoots;
     TArray<FVector> BrowVertices;
     void EyesAt(UProceduralMeshComponent* Head,float Blink,bool Evening);

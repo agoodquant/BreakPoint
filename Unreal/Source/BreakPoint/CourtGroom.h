@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 
 namespace Harbour
 {
@@ -30,6 +31,27 @@ struct CourtGroom
     {
         const float full=far ? .138f : curl ? .056f : .045f;
         return full*(1.f-(far ? .43f : .68f)*fade);
+    }
+
+    static float BrowShade(float coverage,float area)
+    {
+        const float density=std::max(0.f,coverage)/std::max(.001f,area);
+        return .406f*std::sqrt(1.f-std::exp(-3.61f*density));
+    }
+
+    static float BrowTail(float side)
+    {
+        return std::clamp((side-4.f)/1.95f,0.f,1.f);
+    }
+
+    // Millimetre fractions in head space. Bury the root, then let the
+    // hair lift away. The outermost hairs lie flatter at the temple.
+    static double BrowClearance(double height,int step,float tail)
+    {
+        if (!step) return std::clamp(height,-.018,-.007);
+        if (step==1) return std::clamp(height,.015,.101-.015*tail);
+        if (step==2) return std::clamp(height,.022,.146-.035*tail);
+        return std::clamp(height,.012,.157-.047*tail);
     }
 
     // Keep extra samples for a tight curl even if the tip doubles back

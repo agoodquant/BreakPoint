@@ -2,6 +2,27 @@
 
 void CheckCourtGroom()
 {
+    Check(CourtGroom::BrowShade(0,0)==0.f && CourtGroom::BrowShade(.03f,.05f)>.35f &&
+          CourtGroom::BrowShade(.003f,.05f)<.19f && CourtGroom::BrowShade(.05f,0)<.41f &&
+          CourtGroom::BrowShade(.03f,.05f)==CourtGroom::BrowShade(.06f,.1f),
+          "brow shadow follows strand density independent of face tessellation");
+    for (float y : {1.f,4.f,5.f,6.25f})
+    {
+        const float tail=CourtGroom::BrowTail(y);
+        for (int step=0;step<=3;++step)
+        {
+            double previous=-1.;
+            for (int i=-32;i<=32;++i)
+            {
+                const double height=CourtGroom::BrowClearance(i*.01,step,tail);
+                Check(height>=previous && (step ? (height>=.012 && height<=.157) :
+                      (height>=-.018 && height<=-.007)),"brow roots set beneath surface and tips outside");
+                previous=height;
+            }
+        }
+    }
+    Check(CourtGroom::BrowTail(4.f)==0.f && CourtGroom::BrowTail(6.f)==1.f &&
+          CourtGroom::BrowClearance(.3,3,1.f)<.111,"outer hairs lie close to the temple");
     // Head maps, the close groom and the sparse stand-in all follow
     // the same fade. The crown should stay dense on both athletes.
     for (bool curl : {false,true})

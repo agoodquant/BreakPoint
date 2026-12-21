@@ -83,6 +83,8 @@ struct FLocks
         FVector Last=Initial;
         const double Twist=Random.FRandRange(-.56f,.56f);
         const float Gain=Random.FRandRange(.81f,1.23f);
+        const bool Brow=Trimmed && Kind==1;
+        const float Tail=Brow ? Harbour::CourtGroom::BrowTail(float(FMath::Abs(P[0].Y))) : 0.f;
         const int32 Base=Vertices.Num();
         for (int32 J=0;J<=Segments;++J)
         {
@@ -97,6 +99,12 @@ struct FLocks
             float Width=Radius*(1.f-.971f*U*U);
             const float Light=Kind==0 ? .47f+.57f*U+.24f*FMath::Sin(UE_PI*U) : 1.09f+.32f*U;
             FLinearColor Ink=Dye*(Gain*Light);
+            if (Brow)
+            {
+                // Finer, lighter vellus hairs blend the tail into the temple.
+                Width*=1.f-Tail*(.21f+.20f*U);
+                Ink+=FLinearColor(.043f,.023f,.014f,0.f)*((.11f+.95f*Tail)*(1.f+U)*Gain);
+            }
             FVector Centre=Normal;
             if (FibreLight)
             {
@@ -146,6 +154,7 @@ int32 PlayerLook::Strands(UProceduralMeshComponent* Head,int32 Skin,int32 Identi
         TEXT("/Game/HarbourPlayers/M_CourtHair.M_CourtHair"),nullptr,LOAD_NoWarn) : nullptr;
     FLocks Full,Low,Brows;
     Full.Trimmed=Low.Trimmed=Fitted;
+    Brows.Trimmed=Fitted && Groups==2;
     Full.FibreLight=Fibre!=nullptr;
     const auto Dye=PlayerLook::Color(Profile.HairColor);
     const bool Coils=Profile.Hair==Harbour::Haircut::Curl;

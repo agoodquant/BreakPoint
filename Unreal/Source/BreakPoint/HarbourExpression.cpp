@@ -33,30 +33,12 @@ void FHarbourExpression::AttachHair(UProceduralMeshComponent* Head,int32 Section
 {
     HairSection=Section;
     if (Section==INDEX_NONE) return;
-    const auto& Brows=Head->GetProcMeshSection(Section+2)->ProcVertexBuffer;
-    BrowRoots.Reserve(Brows.Num());
-    // Keep each strand attached to the fitted brow through a frown.
-    // The two sides of a ribbon need the same anchor at the root.
-    TArray<int32> Candidates;
-    if (Rig.Ready())
-        for (const auto& V:Controls) if (V.Brow>0) Candidates.Add(V.Index);
-    int32 Anchor=INDEX_NONE;
-    for (int32 I=0;I<Brows.Num();++I)
-    {
-        const auto& P=Brows[I].Position;
-        if (I%8==0 && !Candidates.IsEmpty())
-        {
-            double Best=4.;
-            Anchor=INDEX_NONE;
-            for (int32 J:Candidates)
-            {
-                const double D=(P-Skin[J]).SizeSquared();
-                if (D<Best) {Best=D;Anchor=J;}
-            }
-        }
-        BrowRoots.Add({P,BrowWeight(P),Anchor});
-    }
-    BrowVertices.SetNumUninitialized(Brows.Num());
+    const auto& Hair=*Head->GetProcMeshSection(Section+2);
+    const auto& Points=Hair.ProcVertexBuffer;
+    BrowVertices.SetNumUninitialized(Points.Num());
+    if (Rig.Ready() && Brows.Bind(*Head->GetProcMeshSection(SkinSection),Hair,Skin)) return;
+    BrowRoots.Reserve(Points.Num());
+    for (const auto& V:Points) BrowRoots.Add({V.Position,BrowWeight(V.Position)});
 }
 
 void FHarbourExpression::Bind(UProceduralMeshComponent* Head,int32 Face,int32 Left,int32 Right,
@@ -318,18 +300,6 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     if (Close && Rig.Ready()) Rig.Update(Head,Focus.Actions);
     const float Blink=Close ? Focus.Blink : 0.f;
     const float Work=Close ? Focus.Exertion : 0.f;
-    if (Close && !BrowRoots.IsEmpty())
-    {
-        for (int32 I=0;I<BrowRoots.Num();++I)
-        {
-            const auto& V=BrowRoots[I];
-            BrowVertices[I]=V.Rest+(V.Anchor==INDEX_NONE ? BrowMotion(V.Rest,V.Weight,Focus) :
-                                     FVector(Rig.Face.Shift[V.Anchor]));
-        }
-        Head->UpdateMeshSection(HairSection+2,BrowVertices,TArray<FVector>(),TArray<FVector2D>(),
-            TArray<FColor>(),TArray<FProcMeshTangent>());
-    }
-
     if (auto* SkinMaterial=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(SkinSection)))
     {
         SkinMaterial->SetScalarParameterValue(TEXT("Exertion"),Focus.Perspiration);
@@ -432,6 +402,17 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
         Skin[V.Index]=P;
     });
     if (Close && Rig.Ready()) Lids.Seal(Skin,Shut);
+    if (Close && !BrowVertices.IsEmpty())
+    {
+        if (!Brows.Knots.IsEmpty()) Brows.Pose(Skin,BrowVertices);
+        else for (int32 I=0;I<BrowRoots.Num();++I)
+        {
+            const auto& V=BrowRoots[I];
+            BrowVertices[I]=V.Rest+BrowMotion(V.Rest,V.Weight,Focus);
+        }
+        Head->UpdateMeshSection(HairSection+2,BrowVertices,TArray<FVector>(),TArray<FVector2D>(),
+            TArray<FColor>(),TArray<FProcMeshTangent>());
+    }
     if (FaceUpdate) EyesAt(Head,Blink,Evening);
     if (Close) Lids.Update(Head,Skin,Focus.Blink+Focus.Squint*(1.-Focus.Blink));
     TOptional<FHarbourFaceLight> Contact;

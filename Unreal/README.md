@@ -48,12 +48,17 @@ the selected player and the near edge of the hoop.
 again to undo, until you edit a display setting or restart the game.
 On faster displays try a 45 or 60 fps limit.
 
-Performance targets 720p on screens up to 4K, draws the score and menus
-at display resolution and keeps the lighter front-row models throughout
-play, including replays. Balanced uses lighter spectators on the tracking
-camera. Faces keep their close-up detail. New profiles start with
-a 60 fps cap. Menus cap at 45 fps and an unfocused window at 15 fps.
-The ball and stroke simulation stays at 120 Hz.
+Performance targets 720p on screens up to 4K. With FXAA, sustained slow
+frames can lower the moving 3D picture to 630p and then 540p on a 16:9
+screen. It steps back up when the PC has time to spare. Pausing brings
+back full preset detail. The score and menus stay at display resolution.
+Balanced, Native and Temporal AA keep a fixed resolution.
+
+Performance uses lighter front-row models throughout play, including
+replays. Balanced uses them on the tracking camera. Faces keep their
+close-up detail. New profiles start with a 60 fps cap. Menus cap at
+45 fps and an unfocused window at 15 fps. The ball and stroke simulation
+stays at 120 Hz.
 
 The two baselines have different sounds. At the far end the direct
 strike is softer and the shoe noise falls away. The arrival of each wall
@@ -404,7 +409,10 @@ directory. The test runs have their own profiles.
   include mean fps, the reciprocal of the mean time of the slowest 1% of
   frames, frame time percentiles and a CSV in `Saved/Benchmarks`. The
   default is 1920 by 1080 with Balanced and Temporal and a 60 fps cap.
-  Compare with `-Quality Performance -Smoothing FXAA -Limit 45`.
+  Compare with `-Quality Performance -Smoothing FXAA -Limit 45`. In
+  the CSV, `step` reports the resolution setting for that frame. Zero is
+  the requested preset. One and two request 87.5% and 75% of each
+  dimension, subject to the 960 by 540 pixel budget floor.
   Use `-SolanaFinal` on its own to time the featured set's first
   point. For a framing check, run `VerifyWindows.ps1` with `-Check Solana`
   at the same width and height. It records three moments in each

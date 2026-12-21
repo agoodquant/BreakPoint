@@ -1,6 +1,7 @@
 #pragma once
 // Shared implementation for the editor automation tests and standalone runner.
 #include "../Source/BreakPoint/Apparel.h"
+#include "../Source/BreakPoint/RallyResolution.h"
 #include "../Source/BreakPoint/Menu.h"
 #include "../Source/BreakPoint/SoundBank.h"
 #include "../Source/BreakPoint/MatchKit.h"
@@ -1444,8 +1445,57 @@ void CheckPointer(float width,float height)
     Check(match.ExitRequested,"confirmed exit");
 }
 
+void CheckRallyResolution()
+{
+    RallyResolution track;
+    int now=0,changes=0;
+    auto feed=[&](int count,double work,double idle=0.)
+    {
+        for (int i=0;i<count;++i)
+        {
+            int next=track.Observe(work+idle,idle);
+            changes+=next!=now;
+            now=next;
+        }
+    };
+    for (int i=0;i<36;++i)
+    {
+        feed(23,.006,1./30.-.006);
+        feed(1,.094);
+    }
+    feed(6,.042);
+    Check(!changes,"single hitches and brief spikes preserve the preset");
+    feed(18,.052);
+    Check(now==1,"sustained load lowers the scene by one step");
+    feed(30,.043);
+    feed(240,.034);
+    feed(1,.75);
+    Check(now==2 && changes==2,"long stalls and borderline times do not shift the resolution");
+    feed(30,0.);
+    Check(now==0,"paused replay is sharp");
+    feed(20,.039);
+    Check(now==2,"resume the previous workload after a pause");
+    feed(110,.013,1./30.-.013);
+    Check(now==2,"allow continuous headroom before raising detail");
+    feed(45,.014,1./30.-.014);
+    Check(now==1,"exclude limiter sleep when restoring detail");
+    feed(150,.009,1./30.-.009);
+    Check(now==0,"stable play recovers both steps");
+    Preferences p;
+    p.Values[Preferences::Quality]=0;
+    auto height=[&](int stage,int w,int h)
+    {
+        return RallyResolution::Percent(stage,w,h,p.Resolution(w,h))*float(h)/100.f;
+    };
+    Check(height(1,1280,720)==630 && height(2,1280,720)==540 &&
+          height(2,960,540)==540 && height(2,640,360)==360,"keep the floor without supersampling small windows");
+    Check(std::abs(height(2,1920,1080)-540)<.001f && height(2,2560,1440)==540 &&
+          std::abs(height(2,3840,2160)-540)<.001f,"bound reductions on larger displays");
+}
+
 void CheckSmoothPreset()
 {
+    CheckRallyResolution();
     Session s;
     s.Options.Values={2,1,2,2,0,0,7,3,1,0,1};
     s.Camera=2;

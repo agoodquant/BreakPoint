@@ -94,7 +94,7 @@ void FMatchCanvas::Configure()
     Button(Action::Back,TEXT("Esc    Done"),12,true);
 }
 
-void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
+void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height,double Elapsed)
 {
     if (Width<=0 || Height<=0) return;
     const auto& P=Tennis.Options;
@@ -111,8 +111,7 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
             else V->Set(Value,ECVF_SetByCode);
         }
     };
-    // Restoring focus changes the render cap alone. Avoid touching the
-    // resolution and shadow settings each time the player pauses.
+    // Window focus affects the frame cap independently of quality.
     if (Limit!=AppliedLimit)
     {
         Set(TEXT("t.MaxFPS"),float(Limit));
@@ -127,13 +126,23 @@ void AHarbourGameMode::ConfigureGraphics(int32 Width,int32 Height)
         Set(TEXT("r.TemporalAACurrentFrameWeight"),Action ? .571f : .378f);
         TemporalAction=Action;
     }
-    if (ViewportSize==FIntPoint(Width,Height) && PreviousQuality==Key) return;
+    const bool Changed=ViewportSize!=FIntPoint(Width,Height) || PreviousQuality!=Key;
+    if (Changed) Resolution={};
+    // The timing tool feeds the measured duration of a presented frame.
+    // A fixed-step film or still has no presentation time to respond to.
+    const bool Moving=Action && !Menu && (bDiagnosticMode || FApp::HasFocus());
+    const int32 Stage=Key==0 ? Resolution.Observe(Moving ? Elapsed : 0.,FApp::GetIdleTime()) : 0;
+    if (!Changed && Stage==AppliedStep) return;
+    AppliedStep=Stage;
+    const float Base=P.Resolution(Width,Height);
+    const float Percent=Harbour::RallyResolution::Percent(Stage,Width,Height,Base);
+    Set(TEXT("r.ScreenPercentage"),Percent);
+    Set(TEXT("r.Tonemapper.Sharpen"),Smooth ? .63f : .24f+1.25f*(1.f-Percent/Base));
+    if (!Changed) return;
     PreviousQuality=Key;
     ViewportSize=FIntPoint(Width,Height);
-    Set(TEXT("r.ScreenPercentage"),P.Resolution(Width,Height));
     Set(TEXT("r.AntiAliasingMethod"),Smooth?2.f:1.f);
     Set(TEXT("r.TemporalAASamples"),8.f);
-    Set(TEXT("r.Tonemapper.Sharpen"),Smooth?.63f:.24f);
     Set(TEXT("r.Shadow.MaxCSMResolution"),Quality==0 ? 1024.f : Quality==1 ? 2048.f : 4096.f);
     Set(TEXT("r.Shadow.CSM.MaxCascades"),Quality==0 ? 2.f : Quality==1 ? 3.f : 4.f);
     Set(TEXT("r.ShadowQuality"),Quality==0 ? 3.f : 5.f);

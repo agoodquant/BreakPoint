@@ -1,4 +1,5 @@
 #include "HarbourGameMode.h"
+#include "Misc/App.h"
 #include "BaselineLens.h"
 #include "MatchCamera.h"
 #include "ImpactLens.h"
@@ -600,7 +601,7 @@ void AHarbourGameMode::Tick(float DeltaSeconds)
         BarTime=2.4f;
         Tennis.PointerBar=true;
     }
-    ConfigureGraphics(Width,Height);
+    ConfigureGraphics(Width,Height,FApp::GetDeltaTime());
     if (!Tennis.Viewing.Active() && (Watching || Applied || Keys.Adjust || Keys.Camera || Keys.Sound ||
         Keys.Lighting || Keys.Defaults || Keys.Preset30 || Tennis.Revision!=Saved || Tennis.ExitRequested)) SaveRecords();
     if (Tennis.ExitRequested)

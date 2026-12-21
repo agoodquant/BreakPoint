@@ -27,7 +27,7 @@ struct FHarbourReel
     struct FrameCost
     {
         const TCHAR* View;
-        int32 GameThreadUs,Hit,BodyUs,ClothingUs,FaceUs;
+        int32 GameThreadUs,Hit,BodyUs,ClothingUs,FaceUs,Step;
     };
     TArray<int32> FrameMicros;
     TArray<FrameCost> FrameCosts;
@@ -248,12 +248,12 @@ struct FHarbourReel
         if (Timing)
         {
             if (FrameCosts.Num()!=Frame || FrameMicros.Num()!=Frame || Duration<=0 || SimTick>=MaxTicks()) return false;
-            FString CSV=TEXT("frame,microseconds,view,update_us,hit,body_us,clothing_us,face_us\n");
+            FString CSV=TEXT("frame,microseconds,view,update_us,hit,body_us,clothing_us,face_us,step\n");
             for (int32 I=0;I<Frame;++I)
             {
                 const auto& Cost=FrameCosts[I];
-                CSV.Appendf(TEXT("%d,%d,%s,%d,%d,%d,%d,%d\n"),I+1,FrameMicros[I],Cost.View,Cost.GameThreadUs,
-                            Cost.Hit,Cost.BodyUs,Cost.ClothingUs,Cost.FaceUs);
+                CSV.Appendf(TEXT("%d,%d,%s,%d,%d,%d,%d,%d,%d\n"),I+1,FrameMicros[I],Cost.View,Cost.GameThreadUs,
+                            Cost.Hit,Cost.BodyUs,Cost.ClothingUs,Cost.FaceUs,Cost.Step);
             }
             return FFileHelper::SaveStringToFile(CSV,*(Folder/TEXT("FrameTimes.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
         }
@@ -428,6 +428,8 @@ void AHarbourGameMode::RunReel()
     if (R.Timing)
     {
         R.SampleFrame();
+        if (!R.FrameMicros.IsEmpty())
+            ConfigureGraphics(ViewportSize.X,ViewportSize.Y,R.FrameMicros.Last()*.000001);
         View->PlayerTiming={};
         View->PlayerTiming.Enabled=true;
         if (View->WideRows) R.SavedTriangles=FMath::Max(R.SavedTriangles,View->SavedTriangles);
@@ -514,7 +516,7 @@ void AHarbourGameMode::RunReel()
             Tennis.Game.State==Harbour::Phase::Point ? TEXT("End") : TEXT("Court");
         const auto& Cost=View->PlayerTiming;
         R.FrameCosts.Add(FHarbourReel::FrameCost{Label,Elapsed,Tennis.Game.Hits,
-                         Us(Cost.Body),Us(Cost.Clothing),Us(Cost.Face)});
+                         Us(Cost.Body),Us(Cost.Clothing),Us(Cost.Face),AppliedStep});
     }
     if (!R.Timing && R.Frame%R.Stride==0)
     {

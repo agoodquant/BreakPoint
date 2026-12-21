@@ -9,6 +9,7 @@
 #include "SolanaLens.h"
 #include "ReactionLens.h"
 #include "CloseUpLens.h"
+#include "RallyResolution.h"
 #include "HarbourGameMode.generated.h"
 
 class AMatchCamera;
@@ -61,11 +62,12 @@ private:
     bool bNight=true,bSaveRecords=false;
     bool bClaySun=false,bSoftShadows=false,bPriorNight=false;
     int32 PreviousQuality=INDEX_NONE,AppliedLimit=INDEX_NONE,DiagnosticLimit=0;
-    int32 TemporalAction=INDEX_NONE;
+    int32 TemporalAction=INDEX_NONE,AppliedStep=0;
+    Harbour::RallyResolution Resolution;
     FIntPoint ViewportSize{0,0};
     float PlayingFPS=0,BarTime=0;
     FVector2D PreviousMouse{-1,-1};
-    void ConfigureGraphics(int32 Width,int32 Height);
+    void ConfigureGraphics(int32 Width,int32 Height,double Elapsed=0.);
     void LoadRecords();
     void SaveRecords();
     int32 LastCupRevision=0;

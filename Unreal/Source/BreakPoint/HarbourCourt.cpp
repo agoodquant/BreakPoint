@@ -606,18 +606,25 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
             Buffer.Normals.SetNumUninitialized(Count);
             Buffer.Faces.Append(Faces.data(),int32(Faces.size()));
             Buffer.UV.Reserve(Count);
+            const bool Hardware=Part==4 && Body;
+            if (Hardware) Buffer.SurfaceUV.Reserve(Count);
             for (int32 I:Binding.Indices)
             {
                 const auto& V=Source.vertices[I];
-                if (Harbour::IsFabric(Part))
+                if (Hardware)
+                {
+                    // The same paint also appears on the hoop and the butt
+                    // badge. Only the wrap gets a spoke and a hand shadow.
+                    const auto Local=V.point-Athlete.rig.bind[16];
+                    const bool Tape=V.primary==16 && Harbour::RacketCap::OnTape(Local);
+                    const auto Site=Tape ? Harbour::RacketCap::Wrap(Local) : Vec{};
+                    if (Tape) Binding.Tape.Emplace(Buffer.UV.Num(),Local);
+                    Buffer.UV.Emplace(Tape ? 1.f : 0.f,Site.z);
+                    Buffer.SurfaceUV.Emplace(Site.x,Site.y);
+                }
+                else if (Harbour::IsFabric(Part))
                     Buffer.UV.Emplace((V.point.x+V.point.z*.34f)*3.f,V.point.y*3.f);
                 else Buffer.UV.Emplace(V.u,1.f-V.v);
-                if (V.primary==16 && (Part==4 || Part==Harbour::StringBed::Part))
-                {
-                    const auto Local=V.point-Athlete.rig.bind[16];
-                    if (Local.y<.13f && Local.y>=Harbour::RacketGeometry::Butt-.0001f)
-                        Binding.Tape.Emplace(Buffer.UV.Num()-1,Local);
-                }
             }
             if (!Binding.Tape.IsEmpty()) Buffer.Colors.Init(FColor::White,Count);
         }
@@ -661,15 +668,20 @@ void FHarbourView::DrawPlayer(UProceduralMeshComponent* Model,UProceduralMeshCom
             }
             else
             {
-                // The unmodified white section contains both apparel and
-                // the overgrip. Once the separate kit, head and body are
-                // fitted there is only a racquet in that draw call.
-                const bool TapeOnly=Part==4 && Body && Head && Tailored;
-                const bool Cloth=Fabric && Harbour::IsFabric(Part) && !TapeOnly;
-                Buffer.Build(Model,Part,Cloth ? Fabric : Paint,Tint);
+                const bool Hardware=Part==4 && Body;
+                const bool Cloth=Fabric && Harbour::IsFabric(Part) && !Hardware;
+                auto* Finish=Hardware ? LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/Harbour/M_CourtGrip.M_CourtGrip"),nullptr,LOAD_NoWarn) : nullptr;
+                if (Hardware && !Finish) Buffer.SurfaceUV.Reset();
+                Buffer.Build(Model,Part,Finish ? Finish : (Cloth ? Fabric : Paint),Tint);
             }
         }
         else Buffer.UpdatePlayer(Model,Part,WriteVelocity);
+        if (Part==4 && !Buffer.SurfaceUV.IsEmpty())
+        {
+            if (auto* MID=Cast<UMaterialInstanceDynamic>(Model->GetMaterial(Part)))
+                MID->SetScalarParameterValue(TEXT("Moisture"),BindingForView.Tension.Heat);
+        }
     }
 }
 

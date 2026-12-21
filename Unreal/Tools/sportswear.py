@@ -91,6 +91,27 @@ def make_court_wear():
     m.finish(.787,.186)
 
 
+def make_court_grip():
+    """Shaped overgrip, with the palm shadow on the tape and a clean end badge."""
+    m=Material('M_CourtGrip',False)
+    shaders=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())) / 'Tools' / 'AthleteShaders'
+    uv=m.node(ue.MaterialExpressionTextureCoordinate,-1640,-380)
+    ring=m.node(ue.MaterialExpressionTextureCoordinate,-1670,511,coordinate_index=3)
+    tint=m.node(ue.MaterialExpressionVertexColor,-1650,-142)
+    base_color=m.swatch('Color',(1,1,1),-1650,93)
+    sweat=m.node(ue.MaterialExpressionScalarParameter,-1660,796,parameter_name='Moisture',default_value=0.)
+    field=m.custom('Spiral overgrip',dict(Coord=uv,Spoke=ring,Pigment=tint,Moisture=sweat),
+                   (shaders/'GripField.hlsl').read_text(encoding='utf-8'),x=-1160,y=615)
+    weave_normal(m,uv,field,shaders)
+    tape=m.custom('Worn tape and contact',dict(Tint=tint,Dye=base_color,Field=field),
+                  'return Tint.rgb*Dye.rgb*Field.y*(1.-Field.z*float3(.012,.072,.126));')
+    m.connect(tape,port.MP_BASE_COLOR)
+    rough=m.custom('Worn edge',dict(Field=field,Coord=uv),
+                   'return lerp(.392,.741-.232*Field.z,Coord.x);',
+                   ue.CustomMaterialOutputType.CMOT_FLOAT1,x=-468,y=308)
+    m.finish(rough,.346)
+
+
 def shirt_relief(m,uv,vertex,cloth):
     """Reconstruct woven detail from the same moving folds as the shirt mesh."""
     shaders=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())) / 'Tools' / 'AthleteShaders'
@@ -344,10 +365,11 @@ write_deformation = run_path(str(Path(ue.Paths.convert_relative_path_to_full(
 make_kit()
 make_kit(close=True)
 make_court_wear()
+make_court_grip()
 make_ball()
 make_detail_ball()
 make_hardware()
 for material in ('/Game/Harbour/M_ProKit','/Game/Harbour/M_CourtKit','/Game/Harbour/M_CourtWear',
-                 '/Game/Harbour/M_Carbon',
+                 '/Game/Harbour/M_CourtGrip','/Game/Harbour/M_Carbon',
                  '/Game/Harbour/M_Knit','/Game/HarbourPlayers/M_Athlete'):
     write_deformation(material)

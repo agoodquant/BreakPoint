@@ -178,11 +178,17 @@ bool MatchesHandle(UProceduralMeshComponent* Model,bool Detailed)
     const auto* Surface=Model->GetProcMeshSection(4);
     const auto* Material=Model->GetMaterial(4);
     if (!Surface || !Material || !Material->GetMaterial() ||
-        Material->GetMaterial()->GetName()!=TEXT("M_Carbon")) return false;
+        Material->GetMaterial()->GetName()!=TEXT("M_CourtGrip")) return false;
     int32 Covered=0,Clear=0;
     for (const auto& V:Surface->ProcVertexBuffer)
     {
-        if (V.Color.A!=0) continue;
+        if (V.Color.A!=0)
+        {
+            if (!V.UV0.IsNearlyZero() || !V.UV3.IsNearlyZero()) return false;
+            continue;
+        }
+        if (V.UV0.X!=1. || V.UV0.Y<-.001 || V.UV0.Y>1. ||
+            FMath::Abs(V.UV3.SizeSquared()-1.)>.0001) return false;
         if (V.Color.R<196) ++Covered;
         if (V.Color.R>245) ++Clear;
     }

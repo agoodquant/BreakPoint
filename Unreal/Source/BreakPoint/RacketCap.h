@@ -9,6 +9,20 @@ namespace Harbour
 struct RacketCap
 {
     static constexpr int Sides=16;
+    // The seam runs once around a unit circle. Keep the spoke as a pair
+    // through interpolation so a triangle spanning -pi and pi never jumps.
+    // Height here is 185 mm from butt to trim, including the flared heel.
+    static Vec Wrap(Vec p)
+    {
+        const auto axis=Vec{p.x,0,p.z}.Unit();
+        return {axis.x,axis.z,(p.y-RacketGeometry::Butt)/(RacketGeometry::TrimTop-RacketGeometry::Butt)};
+    }
+
+    static bool OnTape(Vec p)
+    {
+        return p.y>=RacketGeometry::Butt-.0001f && p.y<=RacketGeometry::TrimTop;
+    }
+
     // The old grip spans the entire hand with two rows. Interpolate
     // the middle of that cylinder at finger-pad spacing. The flared heel
     // and the trim at the top keep their original material boundaries.
@@ -74,19 +88,17 @@ struct RacketCap
         }
         DivideGrip(model.parts[4],centre,neck,shaft);
         if (model.parts.size()<=9) return;
-        // The winding shares its grey paint with the tennis strings.
-        // Compress the old overlap down to the new bevel at the heel.
-        for (auto& v:model.parts[9].vertices)
+        // The original seam is a grey cord sharing the string section.
+        // Disconnect only that cord. The tape now carries its own overlap.
+        auto& grey=model.parts[9];
+        size_t write=0;
+        for (size_t i=0;i<grey.indices.size();i+=3)
         {
-            if (v.primary!=16) continue;
-            const float old=v.point.y-centre.y;
-            if (old>=.18f) continue;
-            constexpr float top=.117f,start=-.091f;
-            constexpr float scale=(top-neck)/(top-start);
-            v.point.y=centre.y+top+(old-top)*scale;
-            v.normal.y/=scale;
-            v.normal=v.normal.Unit();
+            const auto& a=grey.vertices[grey.indices[i]];
+            if (a.primary==16 && a.point.y-centre.y<.18f) continue;
+            for (int j=0;j<3;++j) grey.indices[write++]=grey.indices[i+j];
         }
+        grey.indices.resize(write);
     }
 
     // The black finishing tape has an 18-sided rim at a different

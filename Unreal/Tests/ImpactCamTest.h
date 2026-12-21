@@ -142,6 +142,25 @@ void CheckWeave(const Athlete& source)
         ++faces;
     }
     Check(faces>=800,"grip resolves the individual finger pads");
+    // The string bed used to carry an extra raised cord on the tape.
+    for (int index:weave.indices)
+    {
+        const auto& v=weave.vertices[index];
+        Check(v.primary!=16 || v.point.y-grip.y>=.18f,"no protruding wire on the grip");
+    }
+    for (int n=0;n<=16;++n)
+    {
+        const float theta=2*Pi*n/16;
+        const Vec spoke{std::cos(theta),0,std::sin(theta)};
+        const auto p=spoke*RacketGeometry::Shaft+Vec{0,RacketGeometry::Butt,0};
+        const Vec low=RacketCap::Wrap(p);
+        const Vec high=RacketCap::Wrap({p.x,RacketGeometry::TrimTop,p.z});
+        Check((low-Vec{spoke.x,spoke.z,0}).Length()<.00001f &&
+              (high-low-Vec{0,0,1}).Length()<.00001f && RacketCap::OnTape(p) &&
+              !RacketCap::OnTape(p-Vec{0,.0014f,0}) &&
+              !RacketCap::OnTape({p.x,RacketGeometry::Centre,p.z}),
+              "unbroken tape coordinates exclude the end badge and rim");
+    }
     int heel=0;
     for (size_t i=0;i<source.parts[4].vertices.size();++i)
     {

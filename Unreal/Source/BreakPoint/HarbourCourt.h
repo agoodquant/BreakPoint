@@ -3,6 +3,7 @@
 #include "ProceduralMeshComponent.h"
 #include "SurfaceDirection.h"
 #include "ArmSurface.h"
+#include "LegSurface.h"
 #include "GripLight.h"
 #include "CourtDetail.h"
 #include "RacketFlex.h"
@@ -42,10 +43,11 @@ struct FHarbourView
         std::vector<Harbour::SurfaceDirection> Directions;
         Harbour::SleeveFit Sleeves;
         TArray<Harbour::ArmSurface::Site> ArmSites;
+        TArray<Harbour::LegSurface::Site> LegSites;
         TArray<int32> Pads;
         Harbour::GripLight Grip;
-        void BindArms(const Harbour::BodyMesh& Source);
-        void LightArms(const Harbour::Pose& Pose,const Harbour::BodyPose& Body);
+        void BindLimbs(const Harbour::BodyMesh& Source);
+        void LightLimbs(const Harbour::Pose& Pose,const Harbour::BodyPose& Body,const Harbour::Player& Player);
         FClubGeometry Geometry,Accessories,Clothing;
         Harbour::CourtWear Wear,TrackWear,SmallWear;
         Harbour::KitDetail Detail=Harbour::KitDetail::Broadcast;

@@ -14,6 +14,35 @@ float outside=1.-inside;
 float clearance=(Edge-.4)*100.;
 float softness=clamp(.58*fwidth(clearance),.37,3.2);
 float binding=1.-smoothstep(-2.96-softness,3.18+softness,clearance);
+// UV3.x is negative on the leg. The two lobes beside the kneecap
+// gather as the foot takes weight. Let the patellar tendon bridge
+// the flatter shin rather than running a highlight down the thigh.
+if (u<-.20)
+{
+    float leg=-u;
+    float push=.26+.74*load;
+    float face=smoothstep(-.07,.62,z);
+    float insideEdge=1.-smoothstep(-.72,-.19,x);
+    float cover=1.-smoothstep(-4.-softness,37.+softness,clearance);
+    float shadow=.49*cover+.117*binding+.069*insideEdge*(1.-smoothstep(.79,1.11,leg));
+    float kneecap=(leg-.984+.014*x)/.068;
+    float crown=exp(-kneecap*kneecap-5.4*x*x);
+    float thigh=(leg-.86-.081*insideEdge+.032*load)/.108;
+    float separation=x-.17+.94*(leg-.839);
+    float tendon=x+.054-.248*(leg-1.06);
+    float groove=exp(-thigh*thigh-48.*separation*separation);
+    float shin=smoothstep(.985,1.081,leg)*(1.-smoothstep(1.32,1.54,leg));
+    float cord=exp(-39.*tendon*tendon)*shin;
+    float relief=face*(.085*crown+.058*cord-.076*push*groove);
+    // On the back, compression forms a softer crease and the two
+    // calf heads come up as the heel leaves the ground.
+    float crease=(leg-1.026-.026*x+.023*x*x)*36.;
+    float split=x+.085+.36*(leg-1.24);
+    float calf=smoothstep(1.079,1.184,leg)*(1.-smoothstep(1.29,1.475,leg));
+    relief-=(1.-face)*push*(.053*exp(-crease*crease)+.079*calf*exp(-47.*split*split));
+    return float3(relief*(1.-smoothstep(.014,.048,width)),shadow,0.);
+}
+
 float ease=1.-smoothstep(-4.-softness,14.+softness,clearance);
 float shade=saturate(.767*State.g);
 shade+=(1.-shade)*(.365*binding+.245*ease);

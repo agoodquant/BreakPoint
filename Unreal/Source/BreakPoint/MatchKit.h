@@ -6,6 +6,7 @@
 #include "ShoulderDrape.h"
 #include "ShirtTension.h"
 #include "RibFolds.h"
+#include "ShortHem.h"
 #include "SleeveFit.h"
 #include "SleeveSeam.h"
 #include "SleeveCap.h"
@@ -155,11 +156,11 @@ template<KitDetail Detail> struct PlayerKit
                 const float seamHeight=.031f-.169f*inner;
                 const Vec seam{side*.185f*lateral,seamHeight,.120f*z};
                 const float vent=Ease(.871f,1.f,x);
-                const float depth=.303f-.012f*vent+.007f*z-.008f*(id%3);
+                const float depth=ShortHem::Depth(x,z,id);
                 const Vec normal=thigh.right*(side*x)+thigh.front*z;
                 const float free=normal.Dot(trail);
                 const float play=std::max(-.004f,free*.71f);
-                const float flutter=trail.Dot(thigh.up)*.63f;
+                const float flutter=trail.Dot(thigh.up)*(ShortHem::Slide-ShortHem::Drift);
                 for (int j=0;j<=LegRows;++j)
                 {
                     const float t=float(j)/LegRows;
@@ -168,7 +169,7 @@ template<KitDetail Detail> struct PlayerKit
                     const float fold=.0026f*std::sin(8*q-3*t+43.f*free)+.0018f*std::sin(13*q+6*t)+crease;
                     const float trim=(j==LegRows-1?.00145f:0.f);
                     const float drape=std::sin(t*Pi)*(.0091f+.006f*lateral-.0045f*inner)+t*(fold+trim);
-                    const Vec rim{side*x*(.096f-.006f*inner+.046f*width),-depth,.003f+(.095f+.042f*width)*z};
+                    const Vec rim{side*x*(.096f-.006f*inner+.046f*width),-depth,ShortHem::Front+(.095f+.042f*width)*z};
                     Vec local=Mix(seam,rim+Vec{side*.095f,0,0},t);
                     local.x+=side*x*drape;
                     local.z+=z*drape;
@@ -180,7 +181,7 @@ template<KitDetail Detail> struct PlayerKit
                     const float depthAlongLeg=.68f*(t*.327f-.018f)-.32f*local.y;
                     const float flexWeight=Ease(.001f,.231f,depthAlongLeg)*Ease(0,.22f,t);
                     const float loosen=Ease(.33f,.961f,t);
-                    const Vec swing=(normal*play+(trail-normal*free)*.33f+thigh.up*flutter)*loosen;
+                    const Vec swing=(normal*play+(trail-normal*free)*ShortHem::Drift+thigh.up*flutter)*loosen;
                     const Vec position=Waistband(Mix(seated,raised,flexWeight)+swing,pose.joint[0],hip,t);
                     Vec color=cloth;
                     if (j==LegRows-2 || (i==LegLoop/4 && j<LegRows-2)) color=stripe;

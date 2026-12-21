@@ -330,10 +330,12 @@ void AHarbourGameMode::RunFinalistTest()
             return;
         }
         if (Athlete.Detail==Harbour::KitDetail::CloseUp &&
-            (Athlete.ArmSites.IsEmpty() || Athlete.Geometry.SurfaceUV.Num()!=Athlete.Geometry.Points.Num() ||
+            (Athlete.ArmSites.IsEmpty() || Athlete.LegSites.IsEmpty() ||
+             Athlete.LegSites.Num()+Athlete.ArmSites.Num()!=Athlete.Geometry.Points.Num() ||
+             Athlete.Geometry.SurfaceUV.Num()!=Athlete.Geometry.Points.Num() ||
              Athlete.Geometry.Colors.Num()!=Athlete.Geometry.Points.Num()))
         {
-            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS missing fitted arm at %d"),Stage);
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS incomplete limb coverage at %d"),Stage);
             FinishDiagnostics(false,TEXT("FINALISTS"));
             return;
         }

@@ -10,6 +10,7 @@
 #include "../Source/BreakPoint/FaceLight.h"
 #include "../Source/BreakPoint/FaceSample.h"
 #include "../Source/BreakPoint/ArmSurface.h"
+#include "../Source/BreakPoint/LegSurface.h"
 #include "../Source/BreakPoint/GripLight.h"
 #include "../Source/BreakPoint/CourtGroom.h"
 #include "../Source/BreakPoint/SkinMoisture.h"
@@ -354,6 +355,7 @@ void CheckGaze(const Rig& rig)
 
 #include "DriveTest.h"
 #include "ArmSurfaceTest.h"
+#include "LegSurfaceTest.h"
 #include "GroomTest.h"
 
 void CheckBody(const Rig& rig)
@@ -387,6 +389,7 @@ void CheckBody(const Rig& rig)
         Check(!mesh.Load({bytes.data(),bytes.size()-1}),"reject truncated body asset");
         Check(mesh.Vertices.size()>10000,"detailed limbs");
         CheckArmSurface(mesh,rig);
+        CheckLegSurface(mesh,rig);
         for (const auto& v:mesh.Vertices)
             if ((v.Segment==4 || v.Segment==7) && -v.PositionA.y<=.834f)
                 Check(Vec{v.PositionA.x,0,v.PositionA.z}.Length()<=.0771f,

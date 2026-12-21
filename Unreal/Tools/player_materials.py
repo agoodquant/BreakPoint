@@ -88,7 +88,7 @@ def skin_normal(node, detail, face, uv, use, act, beads, motion, arm):
         link(beads, pores, 'Beads')
         link(motion, pores, 'Motion')
     elif arm:
-        pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Moving arm relief',
+        pores = node(ue.MaterialExpressionCustom, -650, 1140, description='Moving limb relief',
                      inputs=rig_inputs(('Detail', 'Micro', 'Coord', 'Field', 'Position')),
                      output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('ArmNormal'))
         link(uv, pores, 'Coord')
@@ -269,18 +269,20 @@ def make_material(name, skin, normal, cavity, roughness, donor=None, weight=0., 
         if anatomy:
             limb = node(ue.MaterialExpressionTextureCoordinate, -2140, -1650, coordinate_index=3)
             values = node(ue.MaterialExpressionVertexColor, -2120, -1440)
-            arm = node(ue.MaterialExpressionCustom, -1640, -1530, description='Arm tension and contact',
+            arm = node(ue.MaterialExpressionCustom, -1640, -1530, description='Limb tension and contact',
                        inputs=rig_inputs(('Anatomy', 'State', 'Edge')),
                        output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code=programme('ArmField'))
             link(limb, arm, 'Anatomy')
             link(values, arm, 'State')
             link(values, arm, 'Edge', 'A')
         glaze = node(ue.MaterialExpressionCustom, -536, -1170, description='Limb skin and heat',
-                     inputs=rig_inputs(('Base', 'Coord', 'Micro', 'Activity', 'Dry', 'Glance', 'Field')),
+                     inputs=rig_inputs(('Base', 'Coord', 'Micro', 'Activity', 'Dry', 'Glance', 'Field', 'Site')),
                      output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code=programme('BodySurface'))
         field = arm or node(ue.MaterialExpressionConstant3Vector, -1020, -490,
                             constant=ue.LinearColor(0., 0., 0., 0.))
         link(field, glaze, 'Field')
+        site = limb if anatomy else node(ue.MaterialExpressionConstant2Vector, -1020, -382)
+        link(site, glaze, 'Site')
         link(product, glaze, 'Base')
         link(uv, glaze, 'Coord')
         link(load, glaze, 'Activity')

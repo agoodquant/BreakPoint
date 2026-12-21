@@ -15,5 +15,10 @@ float shade=Field.g;
 skin+=edge*float3(.009,.006,.004)*(1.-shade);
 skin*=1.-float3(.871,.946,.973)*shade;
 skin*=1.+float3(-.134,-.045,-.023)*Field.b;
-float rough=Dry-.113*moisture+.049*fibres-.093*moisture*smoothstep(.163,.47,grain);
+// Broad, dry planes over the knee and shin break up the reflection
+// from the court lights. Keep the occasional bright sweat bead.
+float leg=1.-smoothstep(-.39,-.18,Site.x);
+float knee=1.-smoothstep(.035,.28,abs(-Site.x-1.));
+float rough=Dry+leg*(.046+.037*knee)-(.113-.034*leg)*moisture+
+            .049*fibres-.093*moisture*smoothstep(.163,.47,grain);
 return float4(skin,clamp(rough+.172*shade,.27,.73));

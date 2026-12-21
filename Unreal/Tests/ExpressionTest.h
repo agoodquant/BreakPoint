@@ -93,6 +93,34 @@ void CheckSkinMoisture()
     Check(std::abs(paused.SurfaceTime-(1.f+.25f*Dt))<.00001f,"replay samples sub-frame skin time");
 }
 
+void CheckFaceSample()
+{
+    FaceSample last;
+    Pose pose{};
+    PlayerFocus gaze;
+    Vec collar{};
+    const auto reuse=[&](bool close=true,bool night=false){return last.Reuse(pose,collar,gaze,close,night);};
+    Check(!reuse() && reuse(),"reuse a held face");
+    gaze.EyesX=.00001f;
+    Check(!reuse() && reuse(),"small gaze change refreshes corneas");
+    gaze.Actions[FaceAction::TightenL]=.394f;
+    Check(!reuse(),"cheek action updates a steady head");
+    gaze.CheekLag.y=.001f;
+    Check(!reuse(),"tissue carry updates a steady head");
+    gaze.SurfaceTime=1.69f;
+    Check(!reuse(),"moving sweat changes the sample");
+    pose.joint[14].z=.06f;
+    Check(!reuse(),"an elbow crosses the light");
+    pose.bone[1]=Frame::Torso(.45f);
+    Check(!reuse(),"turning chest changes the neck");
+    collar.x=.006f;
+    Check(!reuse() && reuse(),"collar follows shirt detail");
+    Check(!reuse(true,true) && !reuse(true,false),"lighting changes the pupils");
+    Check(!reuse(false) && !reuse() && reuse(),"a new close-up always restores all skin sections");
+    FaceSample other;
+    Check(!other.Reuse(pose,collar,gaze,true,false),"each equipped head starts fresh");
+}
+
 void CheckCoolingDown(const Rig& rig)
 {
     using A=FaceAction;
@@ -137,6 +165,7 @@ void CheckCoolingDown(const Rig& rig)
 
 void CheckExpressions(const Rig& rig)
 {
+    CheckFaceSample();
     CheckCoolingDown(rig);
     CheckLipLight();
     CheckSkinMoisture();

@@ -15,6 +15,7 @@ struct PlayerFocus
     bool Initialized=false;
     StrokeExpression Actions{};
     Vec CheekLag{};
+    bool operator==(const PlayerFocus&) const=default;
 
     Frame Orientation() const
     {

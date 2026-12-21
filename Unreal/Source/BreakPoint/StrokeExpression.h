@@ -8,6 +8,7 @@ namespace Harbour
 struct StrokeExpression
 {
     std::array<float,int(FaceAction::Count)> Weights{};
+    bool operator==(const StrokeExpression&) const=default;
     float& operator[](FaceAction key) {return Weights[int(key)];}
     float operator[](FaceAction key) const {return Weights[int(key)];}
 

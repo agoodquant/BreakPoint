@@ -242,6 +242,12 @@ void AHarbourGameMode::RunFinalistTest()
     {
         const auto& Expression=View->Expressions[Who];
         const auto& Pose=Expression.Focus.Actions;
+        if (Mark.Hits>0 && !Expression.Sample.Reused())
+        {
+            UE_LOG(LogTemp,Error,TEXT("BREAKPOINT_FINALISTS held face rebuilt at %d"),Stage);
+            FinishDiagnostics(false,TEXT("FINALISTS"));
+            return;
+        }
         for (const auto& Eye:Expression.Eyes)
         {
             bool Valid=!Eye.Direction.IsEmpty() && Eye.OpticalNormals.Num()==Eye.Direction.Num();

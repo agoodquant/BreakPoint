@@ -8,6 +8,7 @@
 #include "../Source/BreakPoint/NeckExtension.h"
 #include "../Source/BreakPoint/MouthLight.h"
 #include "../Source/BreakPoint/FaceLight.h"
+#include "../Source/BreakPoint/FaceSample.h"
 #include "../Source/BreakPoint/ArmSurface.h"
 #include "../Source/BreakPoint/GripLight.h"
 #include "../Source/BreakPoint/CourtGroom.h"

@@ -302,6 +302,9 @@ void FHarbourExpression::Animate(UProceduralMeshComponent* Head,const Harbour::P
     const FQuat Facing=FRotationMatrix::MakeFromXZ(CourtSpace(Frame.front),CourtSpace(Frame.up)).ToQuat();
     const FVector Center=CourtSpace(Pose.joint[3]);
     Head->SetRelativeLocationAndRotation(Center,Facing);
+    // Parent transforms and the moving lens are independent of the
+    // local skin. Hold the actual mesh on a paused replay or still.
+    if (Rig.Ready() && Sample.Reuse(Pose,NeckAnchor,Focus,Close,Evening)) return;
     const bool FaceUpdate=Close || Detailed;
     if (Detailed!=Close && HairSection!=INDEX_NONE)
     {

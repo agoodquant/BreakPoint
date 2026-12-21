@@ -7,6 +7,7 @@ namespace Harbour
 struct Vec
 {
     float x{}, y{}, z{};
+    bool operator==(const Vec&) const=default;
     Vec operator+(Vec v) const { return {x+v.x,y+v.y,z+v.z}; }
     Vec operator-(Vec v) const { return {x-v.x,y-v.y,z-v.z}; }
     Vec operator*(float s) const { return {x*s,y*s,z*s}; }
@@ -24,6 +25,7 @@ inline float Ease(float a,float b,float t)
 struct Frame
 {
     Vec right{1,0,0},up{0,1,0},front{0,0,1};
+    bool operator==(const Frame&) const=default;
     Vec Apply(Vec p) const { return right*p.x+up*p.y+front*p.z; }
     static Frame Torso(float yaw,float lean=0)
     {

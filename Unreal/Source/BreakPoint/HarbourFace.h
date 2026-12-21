@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "PlayerFocus.h"
+#include "FaceSample.h"
 #include "CourtLids.h"
 #include "FinalistRig.h"
 
@@ -30,6 +30,7 @@ struct FHarbourExpression
         FVector Falloff;
     };
     Harbour::PlayerFocus Focus;
+    Harbour::FaceSample Sample;
     FEye Eyes[2];
     FCourtLids Lids;
     FFinalistRig Rig;

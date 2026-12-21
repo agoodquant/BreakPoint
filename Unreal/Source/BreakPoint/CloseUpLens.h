@@ -175,6 +175,57 @@ private:
             Vec offset=sum*.01f-Frames[i].Face;
             Frames[i].Aim=Frames[i].Face+offset*std::min(1.f,.033f/std::max(.001f,offset.Length()));
         }
+        FitContact(read(tick),rig);
+    }
+
+    // Fit an upper-body shot on the contact frame once. Following the
+    // ball for the whole swing would pull the camera off the player on
+    // the very next tick. Keep a fixed focal length relative to the face.
+    Vec ContactPan{};
+    float ContactFov{};
+    void FitContact(const Moment& moment,const Rig& rig)
+    {
+        const auto& p=moment.Players[Subject];
+        const float scale=p.Scale();
+        const auto tight=Compose(float(Contact),scale,false);
+        Pose pose;
+        pose.Sample(rig,p);
+        const auto world=[&](Vec v){return Vec{p.X,0,p.Z}+Direction(p,Subject,v)*scale;};
+        const auto& j=pose.joint;
+        const Vec strings=world(pose.StringCentre());
+        const Vec ball{moment.Ball.X,moment.Ball.Y,moment.Ball.Z};
+        const bool struck=moment.Visible && (ball-strings).Length()<.39f;
+        struct Mark { Vec Centre; float Radius; };
+        const Mark marks[]={
+            {Frames[Contact-Start].Face,.194f*scale},
+            {world(j[1]),.137f*scale},{world(j[10]),.108f*scale},
+            {world(j[13]),.108f*scale},{world(j[14]),.084f*scale},
+            {world(j[15]),.109f*scale},
+            {strings,(RacketGeometry::HalfLength+RacketGeometry::Rim)*scale},
+            {struck ? ball : strings,.044f}
+        };
+        Vec target=tight.Focus;
+        for (int pass=0;pass<2;++pass)
+        {
+            const Vec axis=(target-tight.Eye).Unit();
+            const Vec across=Vec{0,1,0}.Cross(axis).Unit();
+            const Vec up=axis.Cross(across);
+            float left=1,right=-1,bottom=1,top=-1;
+            for (const auto& mark:marks)
+            {
+                const Vec v=mark.Centre-tight.Eye;
+                const float depth=std::max(1.f,v.Dot(axis));
+                const float x=v.Dot(across)/depth,y=v.Dot(up)/depth;
+                const float r=mark.Radius/(depth-mark.Radius);
+                left=std::min(left,x-r); right=std::max(right,x+r);
+                bottom=std::min(bottom,y-r); top=std::max(top,y+r);
+            }
+            const float distance=(target-tight.Eye).Length();
+            target=target+(across*(left+right)+up*(bottom+top))*(.5f*distance);
+            const float width=std::max(right-left,(top-bottom)*(16.f/9.f));
+            ContactFov=360.f/Pi*std::atan(.55f*width);
+        }
+        ContactPan=target-tight.Focus;
     }
 
 public:
@@ -184,7 +235,7 @@ public:
         const int i=int(at);
         return PlayerFocus::Blend(Frames[i].Gaze,Frames[std::min(i+1,int(Frames.size()-1))].Gaze,at-i);
     }
-    CourtsideLens Compose(float tick,float scale,bool automatic,float zoom=1.f) const
+    CourtsideLens Compose(float tick,float scale,bool automatic,float zoom=1.f,bool controls=false) const
     {
         const float at=Cursor(tick);
         const int i=int(at);
@@ -207,7 +258,21 @@ public:
         // Tilt to cover the knee bend. The tripod stays at its set
         // height through the reach and the drive up from a low ball.
         eye.y=Station.y;
-        const float fov=360.f/Pi*std::atan((16.f/9.f)*span/(eye-target).Length());
+        float fov=360.f/Pi*std::atan((16.f/9.f)*span/(eye-target).Length());
+        // Keep the normal and tight settings head-led. The last turns
+        // of the wheel open the shot to both the face and the string bed.
+        if (!automatic && zoom<.96f)
+        {
+            const float wide=1-Ease(ReplayLens::MinZoom,.96f,zoom);
+            const float high=Ease(.035f,.24f,ContactPan.y);
+            const float hold=1-Ease(.108f-.064f*high,.48f-.20f*high,std::abs(time));
+            const Vec centre{0,-.156f*scale,0};
+            target=target+Mix(centre,ContactPan,hold)*wide;
+            // With the timeline and button strips on, reserve the
+            // outside sixth of the picture. F5 returns the full frame.
+            const float fitted=std::max(fov,ContactFov*ReplayLens::MinZoom);
+            fov+=wide*((controls ? 1.34f : 1.f)*fitted-fov);
+        }
         return {eye,target,fov};
     }
 };

@@ -340,6 +340,8 @@ void FMatchCanvas::Strokes()
     constexpr const TCHAR* EditRates[]={TEXT("1/2 x"),TEXT("1 x"),TEXT("2 x"),TEXT("4 x")};
     Button(Action::Rate,FString(TEXT("V     "))+(Director.Enabled ? EditRates[Director.Speed] : Rates[Lab.SpeedIndex]),12);
     Button(Action::NextHit,TEXT("N     CONTACT"),12);
+    if (Lab.PlayerCam)
+        Button(Action::Framing,Lab.Lens.FramesRacket() ? TEXT("F    FACE") : TEXT("F    RACKET"),12);
     constexpr const TCHAR* Angles[]={TEXT("THREE-QUARTER"),TEXT("SIDE"),TEXT("REAR"),TEXT("FRONT")};
     const auto Cam=Director.WholeSwing ? TEXT("FULL SWING") : TEXT("AUTO CUT");
     Button(Action::Camera,FString(TEXT("C      "))+(Lab.PlayerCam ? TEXT("FULL SWING") : Director.Enabled ? Cam : Angles[Lab.Camera]),12);

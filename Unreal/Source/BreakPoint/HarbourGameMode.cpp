@@ -112,6 +112,7 @@ Harbour::Controls ReadKeys(APlayerController* PC,const Harbour::Session& Play)
     {
         K.NextBounce=Tap(EKeys::B) || Tap(EKeys::Gamepad_FaceButton_Top);
         K.ResetLens=Tap(EKeys::Home);
+        K.Framing=Tap(EKeys::F);
         K.Pause|=Tap(EKeys::SpaceBar);
         K.PlaybackRate=Tap(EKeys::V) || Tap(EKeys::Gamepad_FaceButton_Left);
         K.FrameStep=K.Adjust*(Down(EKeys::LeftShift)?6:1);
@@ -921,7 +922,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
             const auto Front=ToCourt(Heads[Subject]->GetForwardVector());
             return ReactionRig.Portrait(P,Subject,Head,Front,MotionDelta,Reset);
         };
-        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer(),Zoom) :
+        const auto Shot=CloseUp ? CloseUpRig.Compose(TapeTick,P.Scale(),!StudyPlayer && Tennis.Highlight.AtPlayer(),
+            Zoom,StudyPlayer ? !Tennis.Studio.Hidden : !Tennis.CourtOnly) :
             TightReaction ? Portrait() :
             Reaction ? ReactionRig.Update(P,Subject,MotionDelta,Reset) :
             CloseRig.Update(P,Subject,Serving,High,MotionDelta,Reset);

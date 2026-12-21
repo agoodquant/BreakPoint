@@ -90,8 +90,9 @@ PLAY THE FINISH
 PLAYER CLOSE-UP
   To see a stroke right away, choose Nico Vale or Pau Rios in setup.
   Press F4, then Q or click Close-up. F5 hides the controls.
-  Scroll up or tap + to move in on the eyes. Scroll down or tap -
-  to see the shoulders again. Home resets the angle and zoom.
+  Press F or click Racket to see the face, arm and strings together.
+  Press F again for the face. The switch keeps your place in the stroke.
+  Use the mouse wheel or + and - to zoom. Home resets the view.
   Press N at any time to see contact. Hold Shift and use Left or Right
   to move in steps of 50 ms. Watch the jaw brace on the turn and the
   breath leave the chest as the racket travels through the ball.
@@ -231,6 +232,7 @@ REPLAY
   from the same moment. Replay has its own camera and speed settings.
   T    Trace a swing             N     Next contact
   Q    Hitter close-up or return to courtside
+  F    Switch between the racket and face in a hitter close-up
   B    Next bounce and line call
   V    Cycle replay speed        C     Courtside or full court
   P    Freeze or resume          Home  Reset the close camera

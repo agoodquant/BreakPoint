@@ -148,12 +148,21 @@ struct Moment
 
 struct ReplayLens
 {
+    static constexpr float MinZoom=.54f;
     float Orbit{},Tilt{},Zoom=1;
+    bool FramesRacket() const {return Zoom<.68f;}
+    void SwitchFraming()
+    {
+        // The contact fit uses the original sideline view. Discard a
+        // user orbit too, so switching angles always recovers the shot.
+        Orbit=Tilt=0;
+        Zoom=FramesRacket() ? 1.48f : MinZoom;
+    }
     void Move(float drag,float rise,float zoom)
     {
         Orbit=std::remainder(Orbit+drag,2.f*Pi);
         Tilt=std::clamp(Tilt+rise,-.10f,.92f);
-        Zoom=std::clamp(Zoom*std::exp(.122f*zoom),.54f,2.84f);
+        Zoom=std::clamp(Zoom*std::exp(.122f*zoom),MinZoom,2.84f);
     }
 };
 

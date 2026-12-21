@@ -168,6 +168,63 @@ void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
     Check(largest<.116f && change<.089f,"no wrist snap on handover to a run");
 }
 
+// Project the actual hoop and hand independently of the bounding
+// spheres used to set up the lens. Both orientations of the court
+// and both finalists must fit at the wide end of the zoom.
+void CheckContactView(const CloseUpLens& lens,const Rig& rig,const Moment& m,int side,int tick)
+{
+    const auto& p=m.Players[side];
+    const auto frame=lens.Compose(float(tick),p.Scale(),false,ReplayLens::MinZoom);
+    const auto axis=(frame.Focus-frame.Eye).Unit();
+    const auto across=Vec{0,1,0}.Cross(axis).Unit();
+    const auto up=axis.Cross(across);
+    const float halfX=std::tan(frame.Fov/ReplayLens::MinZoom*Pi/360.f);
+    const float halfY=halfX*9.f/16.f;
+    const auto panel=lens.Compose(float(tick),p.Scale(),false,ReplayLens::MinZoom,true);
+    const float safe=std::tan(panel.Fov/ReplayLens::MinZoom*Pi/360.f)*9.f/16.f;
+    Check((frame.Focus-panel.Focus).Length()<.00001f && safe>1.33f*halfY,
+          "the replay controls leave room around contact");
+    const auto visible=[&](Vec v){
+        const auto r=v-frame.Eye;
+        const float depth=r.Dot(axis);
+        return depth>0 && std::abs(r.Dot(up))<.681f*depth*safe &&
+                          std::abs(r.Dot(across))<.965f*depth*halfX &&
+                          std::abs(r.Dot(up))<.965f*depth*halfY;
+    };
+    const auto world=[&](Vec d){
+        const float sign=side?-1.f:1.f;
+        const float c=std::cos(p.WalkYaw),s=std::sin(p.WalkYaw);
+        return Vec{p.X,0,p.Z}+Vec{sign*(c*d.x*p.Hand+s*d.z),d.y,sign*(c*d.z-s*d.x*p.Hand)}*p.Scale();
+    };
+    Pose pose;
+    pose.Sample(rig,p);
+    const auto gaze=lens.Performance(float(tick));
+    pose.bone[3]=gaze.Orientation();
+    PlayerFocus::SeatHead(pose,gaze.Brace);
+    Check(visible(world(pose.joint[3]+pose.bone[3].up*.16f)) &&
+          visible(world(pose.joint[3]+pose.bone[3].front*.11f)),"wide contact keeps the head in frame");
+    for (int i=13;i<=15;++i)
+        Check(visible(world(pose.joint[i])),"wide contact includes the hitting arm");
+    const Vec centre=pose.StringCentre();
+    for (int i=0;i<16;++i)
+    {
+        const float angle=Pi*i/8.f;
+        const Vec rim=centre+pose.bone[16].up*(.189f*std::cos(angle))+
+                             pose.bone[16].right*(.147f*std::sin(angle));
+        Check(visible(world(rim)),"wide contact includes the full rim");
+    }
+    const Vec ball{m.Ball.X,m.Ball.Y,m.Ball.Z};
+    if (m.Visible && (world(centre)-ball).Length()<.39f)
+        Check(visible(ball+up*.034f) && visible(ball-up*.034f),"wide contact includes the ball");
+    float previous=90.f;
+    for (float z:{ReplayLens::MinZoom,.66f,.78f,.9f,1.f,1.48f,2.4f})
+    {
+        const auto view=lens.Compose(float(tick),p.Scale(),false,z);
+        Check(view.Eye.y==frame.Eye.y && view.Fov/z<previous,"a continuous zoom from one camera height");
+        previous=view.Fov/z;
+    }
+}
+
 void CheckPlayerLens(const Rig& rig)
 {
     CheckNeckExtension();
@@ -232,6 +289,13 @@ void CheckPlayerLens(const Rig& rig)
     click(MenuAction::Replay);
     Check(match.AtPlayer() && !match.Highlight.Active() && tape.Frozen() && match.PlayerContact()==reply,
           "inspect the reply at the current time");
+    const auto beforeView=tape.Position();
+    click(MenuAction::Framing);
+    Check(tape.Lens.FramesRacket() && tape.Lens.Zoom==ReplayLens::MinZoom && tape.Frozen() &&
+          beforeView==tape.Position() && match.AtPlayer(),"widen the paused replay without moving the ball");
+    click(MenuAction::Framing);
+    Check(!tape.Lens.FramesRacket() && tape.Lens.Zoom>1.f && beforeView==tape.Position(),
+          "return to the face on the same frame");
     click(MenuAction::ImpactCam);
     Check(match.Inspection.Active() && match.Studio.Subject==who,"open the reply, not the later winner");
     click(MenuAction::PlayerCam);
@@ -250,6 +314,14 @@ void CheckPlayerLens(const Rig& rig)
     reset.ResetLens=true;
     match.Update(reset,0);
     Check(match.Studio.Lens.Zoom==1.f,"home restores the wider view");
+    match.Studio.Lens.Move(.39f,.31f,-2);
+    const auto time=match.Studio.Position();
+    click(MenuAction::Framing);
+    const auto& optic=match.Studio.Lens;
+    Check(optic.FramesRacket() && !optic.Orbit && !optic.Tilt && time==match.Studio.Position(),
+          "the racket preset restores the fitted angle after an orbit");
+    click(MenuAction::Framing);
+    Check(optic.Zoom>1 && match.Studio.Position()==time,"toggle between the face and racket in the viewer");
     click(MenuAction::PriorShot);
     Check(match.Studio.PlayerCam && match.Studio.Subject==who,"return to the setup shot");
     Controls leave;
@@ -274,6 +346,7 @@ void CheckPlayerLens(const Rig& rig)
         Check(tape.SeekFrame(k) && match.CameraPlayer()==side,"a seek chooses the recorded player");
         const float size=tape.Recorded(k).Players[side].Scale();
         lens.Prepare(tape,k,side,rig);
+        CheckContactView(lens,rig,tape.Recorded(k),side,k);
         for (int tick:{k,k+21})
         {
             if (tick>=tape.Count()) continue;
@@ -338,6 +411,7 @@ void CheckPlayerLens(const Rig& rig)
             Check(shot.Measured() && shot.PlayerCam && shot.Index==n && shot.Identity()==id &&
                   lens.Changed(shot.Impact,shot.Subject,shot.Edition),"new face track for every study");
             lens.Study(shot,rig);
+            CheckContactView(lens,rig,shot.Snapshot(shot.Impact),shot.Subject,shot.Impact);
             const bool serve=shot.Reply().Players[shot.Subject].Motion==0;
             int toss=0,blocked=0;
             for (int tick=0;tick<=shot.End();tick+=3)

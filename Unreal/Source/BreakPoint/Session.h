@@ -46,7 +46,7 @@ struct Controls : ShotButtons
     int Row{},Adjust{};
     bool Lighting{},Fullscreen{},Quit{},Stats{},Restart{};
     bool Accept{},Pause{},Review{},NextHit{},Camera{},Back{},Help{},Sound{},Track{};
-    bool PlaybackRate{},NextBounce{},ResetLens{},PlayerCam{};
+    bool PlaybackRate{},NextBounce{},ResetLens{},PlayerCam{},Framing{};
     float Scrub=-1.f,Orbit{},Tilt{},Zoom{};
     int FrameStep{};
     bool Configure{},Defaults{},Preset30{},Draw{},ResumeCup{},ShotMap{};
@@ -428,6 +428,7 @@ public:
         }
         if (keys.Camera) {Studio.Angle();ReplaySeek=true;}
         if (keys.ResetLens) {Studio.Lens={};ReplaySeek=true;}
+        else if (keys.Framing && Studio.PlayerCam) {Studio.Lens.SwitchFraming();ReplaySeek=true;}
         Studio.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);
         if (keys.PlaybackRate)
         {
@@ -652,6 +653,7 @@ public:
                     return cues;
                 }
                 if (keys.ResetLens) { History.ResetView(); ReplaySeek=true; }
+                else if (keys.Framing && AtPlayer()) { History.Lens.SwitchFraming(); ReplaySeek=true; }
                 if (keys.PlaybackRate) History.ChangeRate();
                 if (Courtside || History.LineView())
                     History.Lens.Move(keys.Orbit,keys.Tilt,keys.Zoom);

@@ -23,7 +23,9 @@ For a close-up, select **Nico Vale** or **Pau Rios** and press **F4**,
 then **Q**. Press **F5** to hide the controls or **N** to freeze contact.
 During a match, **R** opens the last point. Press **Q** to frame the
 hitter, **N** for the next hit or **G** to loop a stroke.
-Scroll to zoom in on the face. **Home** resets the view.
+Press **F** or click **Racket** to include the ball and the full racket
+at contact. Press **F** again for the face. Scroll to zoom or press
+**Home** to reset the view.
 
 ![Nico Vale serving and Pau Rios returning before and after the facial animation update](Unreal/Docs/Finalists.jpg)
 

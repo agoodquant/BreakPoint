@@ -220,8 +220,11 @@ As he extends, look at the muscles between the jaw and the collar. Then
 watch how they relax as he lowers his chin. On a backhand, follow the
 shadow of Rios’s arm across the front of his shirt.
 Use **F5** to clear the panels and **N** to hold contact.
-Scroll up five clicks to frame the eyes and mouth. The **+** and **−**
-keys zoom in and out. **Home** restores the original angle and zoom.
+Press **F** or click **Racket** to fit the head, arm, racket and ball
+in one shot. Press **F** again for the face. Both views use the same
+frame, so you can compare the eyes and the strings at contact. This also
+works in a **Q** close-up during a manual replay. Scroll or use **+** and
+**−** for finer control. **Home** restores the original angle and zoom.
 Press **B** to compare a pair of shots by the same player. Start with the
 flat forehand and topspin. **Tab** compares the two players in your lineup
 on the same stroke. Press the active comparison key again for one player.
@@ -457,7 +460,9 @@ directory. The test runs have their own profiles.
   single stroke from this point, use `-First 1 -Last 1 -StrokeCloseUp 2`
   for Rios's return, or use 3 for Vale's one-handed backhand. Add `-CourtOnly`
   for a clean picture. With `-StrokeCloseUp`, use `-ZoomSteps 5` for
-  five clicks toward the face, or `-ZoomSteps -2` for a wider shot.
+  five clicks toward the face, or `-ZoomSteps -6` to include the racket
+  at contact. Add `-NextPoint` to a full point with `-ImpactReplay` to
+  include the walk back, next serve and second point.
   Use a separate result folder for each capture.
   The replay extracts have synced audio and no live Contacts.csv.
   Use `-First 44 -Last 44` for the uninterrupted Match TV handoff.

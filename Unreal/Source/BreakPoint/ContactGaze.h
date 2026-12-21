@@ -1,5 +1,6 @@
 #pragma once
 #include "StrikeZone.h"
+#include "ServePath.h"
 
 namespace Harbour
 {
@@ -21,8 +22,11 @@ struct ContactGaze
         const float read=std::clamp(player.Preparation,0.f,1.f);
         const float start=high ? -.084f : block ? -.081f : -.087f-.032f*read;
         const float settle=high ? -.021f : -.026f;
-        const float release=high ? .031f : block ? .033f : .046f;
-        const float clear=high ? .118f : block ? .13f : .165f;
+        // The overhead is already moving away from the contact zone
+        // while the head is extended. Start the return just after
+        // impact and let the neck lag behind the eyes.
+        const float release=high ? .009f : block ? .033f : .046f;
+        const float clear=high ? .096f : block ? .13f : .165f;
         const float hold=Ease(start,settle,seconds)*(1-Ease(release,clear,seconds));
         if (hold<=0.f) return {ball,0.f};
         const Vec zone=StrikeZone::Center(player)-head;
@@ -32,6 +36,39 @@ struct ContactGaze
         if (direction.Dot(direction)<.08f) return {ball,0.f};
         const float focus=1.f/((1-hold)/range+hold/strike);
         return {direction.Unit()*focus,hold};
+    }
+
+    // A server knows the path of the tossing hand. Start turning the
+    // head about one neck response time ahead of the rising ball. The
+    // eyes still aim at its current position, including at the apex.
+    static float TossPitch(const Player& player,Vec head,float pitch)
+    {
+        if (player.Motion!=0 || player.Feeding || player.SwingTime<=-9.f || player.MotionTime>=0)
+            return pitch;
+        const float phase=1.f+player.MotionTime;
+        const float lead=Ease(0.f,.118f,phase)*(1.f-Ease(.30f,.48f,phase));
+        if (lead<=0) return pitch;
+        const float scale=player.Scale();
+        const auto next=ServePath::At(player.Delivery,phase+.071f/ServePath::Duration(player.Delivery),scale);
+        const Vec target=Vec{next.x,next.y,next.z}*(1.f/scale)-head;
+        const float predicted=std::atan2(-target.y,std::hypot(target.x,std::max(.24f,target.z)));
+        return pitch+(std::clamp(predicted,-1.20f,.76f)-pitch)*lead;
+    }
+
+    // Returning from the contact zone can take both yaw and pitch at
+    // once. Round off the peak speed of the combined turn. The eyes
+    // lead the remaining distance, without limiting ordinary pursuit.
+    static float TurnFraction(float dx,float dy,float dt,float seconds)
+    {
+        if (seconds<=.012f || seconds>=.35f || dt<=0.f) return 1.f;
+        const float angle=std::hypot(dx,dy);
+        const float travel=6.2f*dt;
+        const float knee=.746f*travel;
+        if (angle<=knee) return 1.f;
+        const float room=travel-knee,extra=angle-knee;
+        const float arc=knee+room*extra/std::sqrt(room*room+extra*extra);
+        const float weight=Ease(.012f,.064f,seconds)*(1-Ease(.24f,.35f,seconds));
+        return 1.f-weight*(1.f-arc/angle);
     }
 
     // The server opens the lids for the high toss a little before

@@ -443,7 +443,7 @@ void AHarbourGameMode::Equip(int32 I,int32 Identity)
     }
     Expression.AttachHair(Head,PlayerLook::Groom(Head,Expression.SkinSection,Identity,KitMaterial));
     if (Harbour::Profile(Identity).Hair==Harbour::Haircut::Cap)
-        HarbourFace::AddCap(Head,Fabric ? Fabric.Get() : Paint.Get(),Expression.SkinSection,Identity);
+        HarbourFace::AddCap(Head,Fabric ? Fabric.Get() : Paint.Get(),Expression,Identity);
     Expression.FinishSkin(Head);
     Head->SetLightingChannels(true,true,false);
     Head->RegisterComponent();

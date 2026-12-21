@@ -130,6 +130,22 @@ def fit_actions(v, original):
     return delta
 
 
+def visor_strip(head):
+    """Fitted underside of the cap used by HarbourCap.cpp, without the stitched ribs."""
+    skull = head[head[:, 2] >= 2.78]
+    front, back = skull[:, 0].max(), skull[:, 0].min()
+    half = (front - back) * .5 + .58
+    width = np.abs(skull[:, 1]).max() + .54
+    for u in np.linspace(-1., 1., 33):
+        c, s = np.cos(1.216*u), np.sin(1.216*u)
+        q = np.clip((c - .04)/.90, 0., 1.)
+        x = (front + back) * .5 + half*c - .55
+        hem = 2.75 + .94*c + .36*c*c + .39*q*q*(3.-2.*q)
+        z = hem + .23 - .08*s*s - .34
+        yield (x, (width-.09)*s, z)
+        yield (x + 1.25 + 6.38*np.sqrt(1.-abs(u)**5), (width+.69)*s, z-.045-1.18*s*s)
+
+
 def visibility(v, faces, offset, normals, hat, sample=None):
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
@@ -140,16 +156,9 @@ def visibility(v, faces, offset, normals, hat, sample=None):
     triangles = faces.tolist()
     points = rest.tolist()
     if hat:
-        front = rest[rest[:, 2] >= 2.78, 0].max()
-        k = len(points)
-        for u in np.linspace(-1., 1., 33):
-            edge = 7.4*np.sqrt(1.-abs(u)**5)
-            for t in (0, 1):
-                points.append([float(front-4.9*u*u-.1+edge*t),float(u*8.4),
-                               float(3.95-1.34*u*u-t*(.88+1.05*u*u))])
-            if k != len(rest):
-                triangles.extend([[k-2, k-1, k], [k, k-1, k+1]])
-            k += 2
+        points.extend(visor_strip(rest))
+        for k in range(len(rest)+2, len(points), 2):
+            triangles.extend([[k-2, k-1, k], [k, k-1, k+1]])
     mesh = BVHTree.FromPolygons(points, triangles, all_triangles=True)
     n = 72
     p = (np.arange(n)+.5)/n

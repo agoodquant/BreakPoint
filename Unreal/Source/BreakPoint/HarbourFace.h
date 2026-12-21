@@ -70,5 +70,6 @@ namespace HarbourFace
 {
     FString PlayerDirectory();
     bool Create(UProceduralMeshComponent* Head,int32 Identity,UMaterialInterface* Paint,FHarbourExpression& Expression);
-    void AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabric,int32 Skin,int32 Identity);
+    void AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabric,
+                const FHarbourExpression& Face,int32 Identity);
 }

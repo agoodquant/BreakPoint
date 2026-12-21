@@ -40,6 +40,14 @@ class CloseUpLens
         return Ease(-.03f,.043f,from+(to-from)*t)*(1-Ease(radius,radius+.118f,gap));
     }
 
+    static Vec Mount(Vec mark,Vec axis)
+    {
+        Vec seat=mark+axis*Throw;
+        const bool across=mark.z*seat.z<0;
+        seat.y=std::clamp(seat.y,across ? 1.39f : .52f,2.74f);
+        return seat;
+    }
+
     static float Cost(const Player& p,const Pose& pose,int who,Vec axis)
     {
         const auto& head=pose.bone[3];
@@ -58,7 +66,15 @@ class CloseUpLens
         const bool visor=p.Description().Hair==Haircut::Cap;
         const float slope=Direction(p,who,head.up).Dot(axis);
         const float pitch=std::atan2(slope,std::max(.18f,facing));
-        const float covered=visor ? 1.92f*Ease(.254f,.453f,pitch) : .38f*Ease(.235f,.682f,pitch);
+        float covered=visor ? 1.92f*Ease(.254f,.453f,pitch) : .38f*Ease(.235f,.682f,pitch);
+        if (visor && p.Motion!=0 && !p.Overhead)
+        {
+            // The bill curves down at the sides. Protect the eye
+            // nearest the lower edge as well as the bridge of the nose.
+            const float side=Direction(p,who,head.right).Dot(axis);
+            const float lateral=std::abs(side)/std::max(.15f,std::hypot(side,facing));
+            covered=3.4f*Ease(.291f,.431f,slope+lateral*(.065f+.125f*lateral));
+        }
         float score=covered+4.93f*std::max(0.f,.724f-facing)+std::abs(.939f-facing);
         for (int i:{10,13})
         {
@@ -155,16 +171,18 @@ private:
                 // same seat as contact, keeping the strike most important.
                 const float weight=relative< -81 ? .217f : relative< -24 ? .395f :
                     relative>31 ? .215f : 1.f-.65f*Ease(8,33,float(std::abs(relative)));
-                for (int j=0;j<count;++j) scores[j]+=weight*Cost(p,pose,who,axes[j]);
+                for (int j=0;j<count;++j)
+                {
+                    // A low mount can reach the court before reaching
+                    // the requested angle. Score the available sightline.
+                    const Vec axis=cap && !high ? (Mount(world,axes[j])-world).Unit() : axes[j];
+                    scores[j]+=weight*Cost(p,pose,who,axis);
+                }
             }
         }
         Axis=axes[std::min_element(scores,scores+count)-scores];
         const auto mark=Frames[tick-Start].Face;
-        Station=mark+Axis*Throw;
-        // Keep above the net if the sightline crosses it. Otherwise
-        // use the low mount for a player leaning into a deep drive.
-        const bool across=mark.z*Station.z<0;
-        Station.y=std::clamp(Station.y,across ? 1.39f : .52f,2.74f);
+        Station=Mount(mark,Axis);
         // A symmetrical filter in court time lets a nod, a step and the
         // instant of impact move inside the frame without a chasing pan.
         for (int i=0;i<int(Frames.size());++i)

@@ -129,6 +129,50 @@ float SightError(const Rig& rig,const Player& p,int side,Vec ball,const PlayerFo
     return std::acos(std::clamp(axis.Dot((ball-origin).Unit()),-1.f,1.f))*180.f/Pi;
 }
 
+// Measure the two sightlines independently. These eye centres and
+// cutoffs were sampled from Vale's fitted corneas and the stitched edge
+// of the cap, in the local frame of the skull. A clear camera angle
+// alone does not mean the server can see the toss.
+void CheckBillClearance(const Rig& rig,const ReviewBuffer& tape,const CloseUpLens& lens,int hit,int side)
+{
+    const auto& player=tape.Recorded(hit).Players[side];
+    if (player.Identity!=0) return;
+    const int lead=player.Motion==0 ? 108 : player.Overhead ? 48 : 12;
+    for (int i=std::max(0,hit-lead);i<=std::min(hit+12,tape.Count()-1);++i)
+    {
+        const auto& frame=tape.Recorded(i);
+        const auto& p=frame.Players[side];
+        const auto gaze=lens.Performance(float(i));
+        Pose pose;
+        pose.Sample(rig,p);
+        const auto head=gaze.Orientation();
+        pose.bone[3]=head;
+        PlayerFocus::SeatHead(pose,gaze.Brace);
+        const auto clear=[&](Vec point)
+        {
+            const float sign=side ? -1.f : 1.f;
+            const float c=std::cos(p.WalkYaw),s=std::sin(p.WalkYaw);
+            const Vec v=(point-Vec{p.X,0,p.Z})*(1.f/p.Scale());
+            const Vec target{sign*p.Hand*(c*v.x-s*v.z),v.y,sign*(s*v.x+c*v.z)};
+            for (float eye:{-1.f,1.f})
+            {
+                const Vec start=pose.joint[3]+head.front*.0953f+head.right*(eye*.0314f)+
+                                head.up*(.0048f-.0005f*eye);
+                const Vec ray=(target-start).Unit();
+                const float x=ray.Dot(head.front),y=ray.Dot(head.right);
+                const float lateral=y/std::max(.01f,std::hypot(x,y));
+                const float rim=.391f+.005f*eye+.0645f*eye*lateral-.125f*lateral*lateral;
+                if (ray.Dot(head.up)>=rim) return false;
+            }
+            return true;
+        };
+        if (i<=hit && frame.Visible)
+            Check(clear({frame.Ball.X,frame.Ball.Y,frame.Ball.Z}),"both eyes see the ball below the visor");
+        if (i>=hit-12)
+            Check(clear(lens.Compose(float(i),p.Scale(),false,1.84f).Eye),"camera sees below the bill through contact");
+    }
+}
+
 // Use the skinned hand, including the recovery between strokes.
 // Checking just the wrist joint misses a thumb crossing the tape.
 // A player running forward can change from a ground stroke to a
@@ -409,6 +453,14 @@ void CheckPlayerLens(const Rig& rig)
         const float size=tape.Recorded(k).Players[side].Scale();
         lens.Prepare(tape,k,side,rig);
         CheckContactView(lens,rig,tape.Recorded(k),side,k);
+        CheckBillClearance(rig,tape,lens,k,side);
+        for (int tick=k;tick<std::min(k+33,tape.Count()-1);++tick)
+        {
+            const auto before=lens.Performance(float(tick)).Orientation();
+            const auto after=lens.Performance(float(tick+1)).Orientation();
+            Check(before.front.Dot(after.front)>std::cos(6.35f/120.f),
+                  "combined pitch and yaw ease out of fixation without a snap");
+        }
         for (int tick:{k,k+21})
         {
             if (tick>=tape.Count()) continue;

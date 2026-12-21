@@ -70,7 +70,18 @@ float sidelines=1.-smoothstep(1.,3.+blur.y,singles);
 float deck=max(max(baseline,service)*7./(7.+blur.x)*(1.-smoothstep(548.,555.,paint.y)),
                sidelines*4./(4.+blur.y)*(1.-smoothstep(1187.,1192.,paint.x)));
 float stripe=deck*smoothstep(.14,.47,-ray.z);
-float surface=(reflected+canopy+bounce+.121*stripe+.028*fresnel)*clear;
+// Compare the reflected ray with the fitted underside of the bill,
+// in head space. Filter across the rim so the glint can travel behind
+// it without flickering on a subpixel eyelid. An uncovered eye uses
+// height 2, outside the range of any unit ray.
+float3 localRay=normalize(HeadRay);
+float lateral=localRay.y*rsqrt(max(.012,dot(localRay.xy,localRay.xy)));
+float limit=Visor.x+lateral*(Visor.y+lateral*Visor.z);
+float altitude=localRay.z-limit;
+float feather=clamp(.62*fwidth(altitude),.041,.24);
+float shade=smoothstep(-feather,feather,altitude);
+float skyLight=(reflected+canopy+bounce)*(1.-.94*shade);
+float surface=(skyLight+.121*stripe+.028*fresnel)*clear;
 // A little reflected clay and a warmer inner corner.
 float low=smoothstep(.12,.51,-ray.z)*(1.-smoothstep(.72,1.,-ray.z));
 body+=float3(.0054,.0021,.00094)*low*lash*rim*bevel;

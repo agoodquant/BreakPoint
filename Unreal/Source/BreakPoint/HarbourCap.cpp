@@ -10,6 +10,8 @@ namespace
 // so their curved edges still meet after fitting a wider or taller head.
 struct FCapPattern
 {
+    static constexpr int32 VisorSteps=96;
+    static constexpr double Thickness=.34;
     double Centre=0,Half=0,Width=0,Top=0;
     explicit FCapPattern(const FProcMeshSection& Face)
     {
@@ -32,7 +34,9 @@ struct FCapPattern
     FVector Crown(double A,double V,bool Notch=true) const
     {
         const double C=FMath::Cos(A),S=FMath::Sin(A);
-        const double Hem=2.75+.94*C+.36*C*C;
+        // Keep the band seated at the temples, leaving room above
+        // the eyes for the overhead and the highest point of a toss.
+        const double Hem=2.75+.94*C+.36*C*C+.39*FMath::SmoothStep(.04,.94,C);
         // A horseshoe cut-out at the back leaves the hair visible above
         // the webbing. Do not stretch the seam up to the button.
         const double Q=S/.406;
@@ -62,8 +66,42 @@ struct FCapPattern
         const double Arc=FMath::Sqrt(FMath::Max(0.,1.-FMath::Pow(FMath::Abs(Q),5.)));
         P.X+=-.55+V*(1.25+6.38*Arc);
         P.Y+=S*(.78*V-.09);
-        P.Z+=.23-.08*S*S-.27*V-(.205+1.18*S*S)*V*V+.21*V*V*V;
+        P.Z+=.23-.08*S*S-.05*V-(.205+1.18*S*S)*V*V+.21*V*V*V;
         return P;
+    }
+
+    // Project the actual lower edge from the wet surface of each eye.
+    // Store elevation (sine) as a quadratic in the lateral component of
+    // a horizontal unit ray. The pixel shader can then test a reflected
+    // direction after a head turn or a camera change, even in a still.
+    FLinearColor Skyline(const FBox& Globe) const
+    {
+        FVector Origin=Globe.GetCenter();
+        Origin.X=Globe.Max.X;
+        const auto Edge=[&](int32 I)
+        {
+            return Visor(double(I)/VisorSteps,1.)-FVector(0.,0.,Thickness)-Origin;
+        };
+        const auto Elevation=[&](double Slope)
+        {
+            FVector A=Edge(0);
+            for (int32 I=1;I<=VisorSteps;++I)
+            {
+                const FVector B=Edge(I);
+                const double First=A.Y-Slope*A.X,Last=B.Y-Slope*B.X;
+                if (First<=0. && Last>0.)
+                {
+                    const FVector Hit=A+(B-A)*(-First/(Last-First));
+                    if (Hit.X>0.) return Hit.GetSafeNormal().Z;
+                }
+                A=B;
+            }
+            return 1.;
+        };
+        // Straight ahead and the two 3:4:5 directions. Each eye can
+        // see farther past the outside edge than across the nose.
+        const double L=Elevation(-4./3.),M=Elevation(0.),R=Elevation(4./3.);
+        return FLinearColor(M,(R-L)/1.6,(L+R-2.*M)/1.28,1.);
     }
 };
 
@@ -105,9 +143,18 @@ struct FCapFabric
 };
 }
 
-void HarbourFace::AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabric,int32 Skin,int32 Identity)
+void HarbourFace::AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabric,
+                         const FHarbourExpression& Face,int32 Identity)
 {
-    const FCapPattern Cut(*Head->GetProcMeshSection(Skin));
+    const FCapPattern Cut(*Head->GetProcMeshSection(Face.SkinSection));
+    for (const auto& Eye:Face.Eyes)
+    {
+        if (auto* Material=Cast<UMaterialInstanceDynamic>(Head->GetMaterial(Eye.Section)))
+        {
+            const FBox& Globe=Head->GetProcMeshSection(Eye.Section)->SectionLocalBox;
+            Material->SetVectorParameterValue(TEXT("Visor"),Cut.Skyline(Globe));
+        }
+    }
     FCapFabric Shell,Trim,Lining,Thread;
     auto Crown=[&](double Theta,double H){return Cut.Crown(Theta,H);};
     Shell.Patch(144,26,[&](double U,double V){ return Crown(2.*UE_DOUBLE_PI*U,V); },1.54,.42);
@@ -169,12 +216,16 @@ void HarbourFace::AddCap(UProceduralMeshComponent* Head,UMaterialInterface* Fabr
     for (double H : {.09,.86})
         Thread.Patch(32,1,[&](double U,double V){return Band(U,H+.046*V)-FVector(.036,0,0);},.31,.02);
     auto Visor=[&](double U,double V){return Cut.Visor(U,V);};
-    Shell.Patch(96,12,Visor,.55,.27,true);
-    Lining.Patch(96,8,[&](double U,double V){ return Visor(U,V)-FVector(0,0,.34); },.55,.27);
-    Trim.Patch(96,3,[&](double U,double V){ return Visor(U,1.)-FVector(0,0,.34*V); },.55,.024,true);
+    Shell.Patch(FCapPattern::VisorSteps,12,Visor,.55,.27,true);
+    Lining.Patch(FCapPattern::VisorSteps,8,[&](double U,double V){
+        return Visor(U,V)-FVector(0,0,FCapPattern::Thickness);
+    },.55,.27);
+    Trim.Patch(FCapPattern::VisorSteps,3,[&](double U,double V){
+        return Visor(U,1.)-FVector(0,0,FCapPattern::Thickness*V);
+    },.55,.024,true);
     // Tonal topstitching and the embroidered club mark.
     for (double Row : {.73,.82,.91})
-        Thread.Patch(96,1,[&](double U,double V){ return Visor(U,Row+.009*V)+FVector(0,0,.035); },.70,.02,true);
+        Thread.Patch(FCapPattern::VisorSteps,1,[&](double U,double V){ return Visor(U,Row+.009*V)+FVector(0,0,.035); },.70,.02,true);
     FCapFabric Crest;
     for (int32 Bar=-1;Bar<=1;++Bar)
         Crest.Patch(3,10,[&](double U,double V)

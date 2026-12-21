@@ -26,7 +26,7 @@ $null=New-Item -ItemType Directory -Path $Cache -Force
 $Groups=@{
     1='Aperture Edge Activity Dry Glance Gap Effort Roots Raised Blow PressHeat LiftHeat LeftTrail RightTrail Moisture'
     2='Anatomy Coord EyeUV Visibility Exposure Strain Site'
-    3='AnatomyMask State Base Micro Detail Field Position Pigment NormalWS Observer Sclera IrisMap Rim Axis Ray Complexion Dye Weights Beads Press Lift Act Pull LeftDrop RightDrop'
+    3='AnatomyMask State Base Micro HeadRay Visor Detail Field Position Pigment NormalWS Observer Sclera IrisMap Rim Axis Ray Complexion Dye Weights Beads Press Lift Act Pull LeftDrop RightDrop'
     4='Motion'
 }
 $Types=@{}
@@ -38,7 +38,7 @@ $Signatures=[ordered]@{
     ArmNormal='3 Detail Micro Coord Field Position'
     BodySurface='4 Base Coord Micro Activity Dry Glance Field Site'
     Complexion='4 Complexion Dye Weights Coord Roots Effort Visibility Micro Glance Beads Motion'
-    Cornea='4 EyeUV Pigment Aperture NormalWS Observer Sclera IrisMap Rim Position'
+    Cornea='4 EyeUV Pigment Aperture NormalWS Observer Sclera IrisMap Rim Position HeadRay Visor'
     Enamel='4 Pigment Gap Exposure AnatomyMask'
     FaceNormal='3 Detail Micro Coord Act Raised Beads Motion'
     HairSheen='4 Coord Pigment NormalWS Observer Axis'

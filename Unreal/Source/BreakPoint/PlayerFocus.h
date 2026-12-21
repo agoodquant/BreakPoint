@@ -193,15 +193,28 @@ struct PlayerFocus
         const float low=1-Ease(1.17f,1.97f,player.HitHeight);
         const float chin=!portrait && player.Motion>0 && !player.Feeding ?
             load*(1-player.HighPose)*(.33f+.67f*low) : 0.f;
+        const bool trackingBall=fitted && !portrait && visible;
+        const float targetPitch=trackingBall ? ContactGaze::TossPitch(player,pose.joint[3],pitch) : pitch;
+        // Tip the visor up on high balls. The eyes counter-rotate in
+        // the actual sockets below, keeping the same fixation point.
+        const float clearance=trackingBall && player.Description().Hair==Haircut::Cap ?
+            .182f*Ease(.15f,.67f,-targetPitch)*(1.f-after.Rest) : 0.f;
         const float headY=portrait ? .034f+pitch*.38f+.028f*std::sin(clock*1.33f) :
-            pitch*(.69f+.06f*fixation*Ease(.32f,.71f,-pitch))+chin*(.106f-.045f*Ease(.31f,.67f,pitch));
+            targetPitch*(.69f+.06f*fixation*Ease(.32f,.71f,-targetPitch))+
+            chin*(.106f-.045f*Ease(.31f,.67f,pitch))-clearance;
         const float step=std::clamp(dt,0.f,.12f);
         auto move=[&](float from,float to,float rate)
         {
             return Initialized ? from+(to-from)*(1-std::exp(-rate*step)) : to;
         };
-        Yaw=move(Yaw,headX,portrait?3.8f:12.f+4.f*fixation);
-        Pitch=move(Pitch,headY,portrait?3.2f:12.f+2.f*fixation);
+        const float followThrough=trackingBall ? Ease(.032f,.115f,swing)*(1-Ease(.191f,.331f,swing)) : 0.f;
+        const float settle=12.f+3.f*followThrough;
+        const float nextYaw=move(Yaw,headX,portrait?3.8f:settle+4.f*fixation);
+        const float nextPitch=move(Pitch,headY,portrait?3.2f:settle+2.f*fixation);
+        const float turn=trackingBall && Initialized ?
+            ContactGaze::TurnFraction(nextYaw-Yaw,nextPitch-Pitch,step,swing) : 1.f;
+        Yaw=turn<1 ? Yaw+(nextYaw-Yaw)*turn : nextYaw;
+        Pitch=turn<1 ? Pitch+(nextPitch-Pitch)*turn : nextPitch;
         Brace=move(Brace,chin,14.f);
         // Bank slightly on wide balls. Opposite rotation in the sockets
         // keeps the gaze directed at the ball as the head inclines.
@@ -210,7 +223,7 @@ struct PlayerFocus
             std::clamp(.286f*pose.bone[1].right.y+.037f*coil*(1-drive)-.059f*yaw,-.149f,.149f);
         Roll=move(Roll,bank,portrait?3.3f:9.1f);
         const float dx=yaw-Yaw,dy=pitch-Pitch;
-        const float pursuit=33.f+12.f*fixation;
+        const float pursuit=33.f+12.f*(fixation+followThrough);
         float horizontal=dx-Roll*dy,vertical=dy+Roll*dx;
         const auto head=Orientation();
         if (fitted && !portrait && visible && delta.z>-.25f)

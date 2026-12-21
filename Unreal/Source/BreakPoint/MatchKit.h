@@ -273,13 +273,19 @@ template<KitDetail Detail> struct PlayerKit
         }
         std::array<float,2> pulls{},folds{};
         std::array<Vec,2> blades{};
-        const ShoulderDrape shoulders[]={ShoulderDrape::Fit(pose,load,0),ShoulderDrape::Fit(pose,load,1)};
+        std::array<Vec,2> upper{};
+        std::array<ShoulderDrape,2> shoulders{};
         for (int side:{-1,1})
         {
             const int arm=side<0 ? 10 : 13;
             const int leg=side<0 ? 4 : 7;
             folds[int(side>0)]=Ease(.08f,.844f,-pose.bone[leg].up.Unit().Dot(hips.front));
-            pulls[int(side>0)]=Ease(-.78f,.85f,(pose.joint[arm+1]-pose.joint[arm]).Unit().Dot(spine.up));
+            // The elbow follows the hand as it leaves the racket. Cut the
+            // cuff perpendicular to the fitted arm and pull the yoke along it.
+            const int index=int(side>0);
+            upper[index]=fitted ? fitted->Band[index].Axis : (pose.joint[arm+1]-pose.joint[arm]).Unit();
+            shoulders[index]=ShoulderDrape::Fit(pose,load,index,upper[index]);
+            pulls[index]=Ease(-.78f,.85f,upper[index].Dot(spine.up));
             blades[int(side>0)]=pose.joint[arm]-pose.joint[1]-spine.Apply({side*.205f,.25f,0});
         }
         // The collar reads the shoulder in its own column. Finish every
@@ -399,7 +405,7 @@ template<KitDetail Detail> struct PlayerKit
             const int side=panel==0 ? -1 : 1;
             const int arm=side<0 ? 10 : 13;
             const Vec outward=spine.right*float(side);
-            const Vec axis=(pose.joint[arm+1]-pose.joint[arm]).Unit();
+            const Vec axis=upper[int(side>0)];
             const Vec peak=Transport(outward,axis,spine.up);
             const Vec front=Transport(outward,axis,spine.front);
             const auto* band=fitted ? &fitted->Band[int(side>0)] : nullptr;

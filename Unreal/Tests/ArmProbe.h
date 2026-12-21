@@ -15,7 +15,7 @@ struct ArmProbe
         float time{},phase{},drive{},setup{},width{},height{},depth{};
         Frame hand[2],forearm[2],biceps[2];
         Vec wrist[2],elbow[2],shaft{},approach{},upper{};
-        float separation{},free{},arm{},extension{};
+        float separation{},free{},arm{},guideArm{},extension{};
         float bend[2]{},reach[2]{}; Vec local[2];
         static Stamp Read(const Pose& pose,const Player& p)
         {
@@ -52,6 +52,7 @@ struct ArmProbe
             sample.separation=(sample.wrist[1]-sample.wrist[0]).Length();
             sample.free=(pose.joint[12]-pose.joint[15]-sample.shaft*.08f).Length();
             sample.arm=(sample.wrist[0]-sample.elbow[0]).Length();
+            sample.guideArm=(sample.wrist[1]-sample.elbow[1]).Length();
             sample.extension=(pose.joint[12]-pose.joint[10]).Length();
             return sample;
         }
@@ -77,7 +78,7 @@ struct ArmProbe
     };
     Stamp previous[2];
     float CourtMargin=100.f;
-    Peak result[20];
+    Peak result[22];
     float low=.5f,longArm{};
     int hits{},off{},deviant{};
     void Reset() {previous[0]={};previous[1]={};}
@@ -124,8 +125,11 @@ struct ArmProbe
                 result[18].Add(b.bend[0],88,a,b);
                 if (b.pair) result[19].Add(b.bend[1],88,a,b);
             }
-            low=std::min(low,b.arm);longArm=std::max(longArm,b.arm);
-            if (b.arm<.189f||b.arm>.355f) ++deviant;
+            result[20].Add(b.guideArm*100,35.f,a,b);
+            result[21].Add(std::abs(b.guideArm-a.guideArm)*100,4.8f,a,b);
+            low=std::min({low,b.arm,b.guideArm});
+            longArm=std::max({longArm,b.arm,b.guideArm});
+            if (std::min(b.arm,b.guideArm)<.189f || std::max(b.arm,b.guideArm)>.355f) ++deviant;
         }
         a=b;
     }
@@ -137,7 +141,7 @@ struct ArmProbe
     {
         if (CourtMargin<-.001f) return false;
         if (deviant || off || hits<100 || result[0].seen<100000) return false;
-        for (int i=0;i<20;++i)
+        for (int i=0;i<int(std::size(result));++i)
         {
             const Peak& peak=result[i];
             if (!peak.finite || peak.seen==0) return false;
@@ -148,7 +152,8 @@ struct ArmProbe
     void Report() const
     {
         NumericReport::Write("RIM lowest clearance %.2f cm\n",CourtMargin*100);
-        const char* names[]={"hand","forearm","upper","wrist m/s","elbow m/s","free hand","free arm","free upper","free wrist","free elbow","grip cm","wrists cm","arm cm","step cm","drive flex","free flex","drive fold","free fold","impact main","impact free"};
+        const char* names[]={"hand","forearm","upper","wrist m/s","elbow m/s","free hand","free arm","free upper","free wrist","free elbow","grip cm","wrists cm","arm cm","step cm","drive flex","free flex","drive fold","free fold","impact main","impact free","guide cm","guide step"};
+        static_assert(std::size(names)==std::size(result));
         NumericReport::Write("GRIPTEST %d shots, %d gap, odd length %d, length %.2f..%.2f\n",hits,off,deviant,low,longArm);
         int i=0;
         for(auto& meas:result)

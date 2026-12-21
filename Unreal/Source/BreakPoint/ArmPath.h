@@ -94,6 +94,38 @@ struct ArmPath
         palm=target;
     }
 
+    // Sliding a hand around the throat changes the wrist contact point.
+    // Let the elbow follow it in the plane of the two arm segments.
+    // The input anchors are the original shoulder and unshifted wrist.
+    static void FollowGrip(Vec shoulder,Vec anchor,Vec& elbow,Vec& wrist)
+    {
+        // Near full reach the guide cannot pull the whole arm farther
+        // than the authored reach. Keep a little slack in the fingers.
+        const Vec span=wrist-shoulder;
+        const float reach=span.Length();
+        const float limit=std::max(.555f,(anchor-shoulder).Length())+.005f;
+        if (reach>limit)
+        {
+            const float extra=reach-limit;
+            wrist=wrist-span*((extra-.017f*std::tanh(extra/.017f))/reach);
+        }
+
+        // Correct the change in forearm length while resisting motion
+        // along the upper arm. Damping keeps a straight elbow stable.
+        const Vec upper=(elbow-shoulder).Unit();
+        const Vec lower=(wrist-elbow).Unit();
+        const float error=(wrist-elbow).Length()-(anchor-elbow).Length();
+        const float alignment=lower.Dot(upper);
+        constexpr float resistance=.72f;
+        const Vec tangent=lower-upper*(resistance*alignment);
+        Vec shift=tangent*(.82f*error/(1-resistance*alignment*alignment));
+        const float distance=shift.Length();
+        constexpr float free=.010f,range=.056f;
+        if (distance>free)
+            shift=shift*((free+range*std::tanh((distance-free)/range))/distance);
+        elbow=elbow+shift;
+    }
+
     static Vec Roll(Vec axis, Vec last, Vec wanted, float limit)
     {
         const float c=last.Dot(wanted);

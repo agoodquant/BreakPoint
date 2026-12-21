@@ -33,7 +33,8 @@ struct ArmGuide
         const Vec thumb=Mix(a.Thumb,b.Thumb,weight);
         return {reach,(hinge-reach*reach.Dot(hinge)).Unit(),
                 palm,(side-palm*palm.Dot(side)).Unit(),Mix(a.Grip,b.Grip,weight),Mix(a.Face,b.Face,weight).Unit(),
-                knuckles,(thumb-knuckles*knuckles.Dot(thumb)).Unit()};
+                knuckles,(thumb-knuckles*knuckles.Dot(thumb)).Unit(),
+                Mix(a.Travel,b.Travel,weight),Mix(a.Sweep,b.Sweep,weight)};
     }
 };
 

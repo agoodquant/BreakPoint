@@ -12,11 +12,10 @@ struct ShoulderDrape
     float Chest{},Blade{},Reach{},Raise{},Force{};
     float Leading{},Braking{};
 
-    static ShoulderDrape Fit(const Pose& pose,const MuscleLoad& load,int side)
+    static ShoulderDrape Fit(const Pose& pose,const MuscleLoad& load,int side,Vec upper)
     {
         const int arm=side ? 13 : 10;
         const Vec outward=pose.bone[1].right*(side ? 1.f : -1.f);
-        const Vec upper=(pose.joint[arm+1]-pose.joint[arm]).Unit();
         const Vec forward=pose.bone[1].front;
         const float travel=forward.Dot(pose.joint[arm]-pose.joint[1]);
         const float stretch=load.Reach[side];

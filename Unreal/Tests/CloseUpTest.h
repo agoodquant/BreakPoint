@@ -32,7 +32,16 @@ void CheckPlayerClearance(const Rig& rig,const Player& p,const PlayerFocus& gaze
     pose.Sample(rig,p);
     const float spacing=(pose.joint[12]-pose.joint[15]).Length();
     if (p.TwoHands())
+    {
         Check(spacing>.066f,"upper hand stays above the lower grip through release");
+        // The grip locator alone cannot detect a palm pulled back across
+        // the wrist. Check the skinning basis after the hand leaves the tape.
+        const BodyPose body(pose,p);
+        const auto& hand=body.Parts[12];
+        const Vec forearm=(hand.Origin-body.Parts[11].Origin).Unit();
+        Check(hand.Normal.right.Dot(forearm)>std::cos(88.f*Pi/180.f),
+              "upper hand unfolds with the forearm through a two-handed finish");
+    }
     else if (p.Motion==1 && !p.Volley && !p.Overhead)
         Check(spacing>.139f,"free hand clears the driving wrist through a narrow forehand");
     if (!p.Overhead) return;
@@ -122,6 +131,34 @@ float SightError(const Rig& rig,const Player& p,int side,Vec ball,const PlayerFo
 
 // Use the skinned hand, including the recovery between strokes.
 // Checking just the wrist joint misses a thumb crossing the tape.
+// A player running forward can change from a ground stroke to a
+// volley in one prediction tick. The arm gets the whole pose transition.
+void CheckVolleyRelease()
+{
+    Player p{};
+    p.Motion=2;
+    p.Backhand=1;
+    p.MotionTime=-.64f;
+    p.Preparation=1.f;
+    p.Arms[0].Travel={.08f,0,0};
+    Pose pose{};
+    pose.joint[12]={-.078f,.093f,.018f};
+    const Frame hand=Frame::Torso(.52f);
+    auto shift=[&]{return GripPose::Pair(pose,p).Shift(pose.bone[16].up,false,hand);};
+    Vec last=shift();
+    Check(last.Length()>.04f,"upper hand is guiding the drive");
+    p.Volley=true;
+    Check((shift()-last).Length()<.0001f,"a new volley prediction leaves both hands in place");
+    for (int frame=1;frame<=15;++frame)
+    {
+        p.VolleyPose=frame/15.f;
+        const Vec next=shift();
+        Check((next-last).Length()<.014f,"the upper hand separates over the volley transition");
+        last=next;
+    }
+    Check(last.Length()<.0001f,"the free hand is off the handle before the volley");
+}
+
 void CheckUpperGrip(const Rig& rig,const ReviewBuffer& tape)
 {
     std::ifstream file(LocalFile("Saved/Players/Tour07.skin"),std::ios::binary);
@@ -228,6 +265,7 @@ void CheckContactView(const CloseUpLens& lens,const Rig& rig,const Moment& m,int
 void CheckPlayerLens(const Rig& rig)
 {
     CheckNeckExtension();
+    CheckVolleyRelease();
     Session match;
     match.MotionRig=&rig;
     match.HasCourtside=match.AutoReplays=true;

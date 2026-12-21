@@ -45,7 +45,8 @@ struct BodyPose
     {
         const bool racket=j==13;
         const float side=racket ? 1.f : -1.f;
-        const Vec shoulder=pose.joint[j],elbow=pose.joint[j+1],grip=pose.joint[j+2];
+        const Vec shoulder=pose.joint[j],grip=pose.joint[j+2];
+        Vec elbow=pose.joint[j+1];
         Vec approach=(grip-elbow).Unit();
         Vec shaft=pose.bone[16].up;
         // A tennis grip rolls with the string bed. Referencing the
@@ -116,9 +117,13 @@ struct BodyPose
         }
         // Shift both hands along the grip, taking the wrists and
         // forearm skin with them. Keep the string bed on its solved arc.
-        const Vec seat=grip+pair.Shift(shaft,racket,hand.front);
-        Fingers[slot].Set(hand,shaft,clasp,squeeze,pair.Seat,(seat-pose.joint[15]).Dot(shaft));
-        Vec wrist=seat-hand.Apply(palmPoint);
+        const Vec anchor=grip-hand.Apply(palmPoint);
+        const Vec shift=pair.Shift(shaft,racket,hand);
+        Vec wrist=anchor+shift;
+        if (!racket && shift.Dot(shift)>1.e-10f)
+            ArmPath::FollowGrip(shoulder,anchor,elbow,wrist);
+        const float height=(grip-pose.joint[15]+(wrist-anchor)).Dot(shaft);
+        Fingers[slot].Set(hand,shaft,clasp,squeeze,pair.Seat,height);
         // The preferred elbow plane also works on a straight arm (the cross
         // product of a fully extended forearm and humerus is nearly zero).
         Vec x=pose.ElbowAxis[int(racket)];

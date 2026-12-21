@@ -144,7 +144,7 @@ struct BodyMesh
         const Vec shift=pose.bone[16].front*(std::clamp(gap-.001f,-.032f,.024f)*reach);
         auto& wrist=body.Parts[12];
         wrist.Origin=wrist.Origin+shift;
-        body.Parts[11].Segment(pose.joint[11],wrist.Origin,pose.ElbowAxis[0]);
+        body.Parts[11].Segment(body.Parts[11].Origin,wrist.Origin,pose.ElbowAxis[0]);
         body.Elbows[0].Set(body.Parts[10].Normal,body.Parts[11].Normal);
     }
 

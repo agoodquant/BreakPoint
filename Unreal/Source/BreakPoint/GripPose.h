@@ -32,7 +32,7 @@ struct GripPose
     struct Pair
     {
         float Hold{},Seat{},Open{},Spread{};
-        float Lift{},Arc{};
+        float Lift{},Arc{},Reach{1.f};
         Vec Settle{};
 
         Pair(const Pose& pose,const Player& player)
@@ -45,7 +45,8 @@ struct GripPose
             const float away=Ease(.056f,.38f,miss);
             const float guide=active*(1-away);
             const float open=Ease(.006f,.097f,miss);
-            const float turn=player.TwoHands() ? 1-Ease(.28f,.89f,std::abs(player.MotionTime)) : 0.f;
+            const float drive=BackhandDrive::UpperGrip(player);
+            const float turn=drive*(1-Ease(.28f,.89f,std::abs(player.MotionTime)));
             Hold=std::max(turn,guide);
             Seat=active*(1-Ease(.035f,.159f,miss));
             Open=guide*Ease(.35f,1.f,open);
@@ -53,16 +54,32 @@ struct GripPose
             Lift=.062f*guide*Ease(.19f,1.f,open);
             Arc=.137f*4*guide*away;
             Settle=shaft*(.012f*open*guide)-offset*guide;
+            // On a rushed block the second hand is still catching up.
+            // Let it take the shorter path until it reaches the handle.
+            if (drive>0.f)
+            {
+                const float rush=1-Ease(.10f,.75f,player.Preparation);
+                const float moving=Ease(.055f,.114f,player.Arms[0].Travel.Length());
+                const float openSpace=drive*Ease(.012f,.113f,miss);
+                Reach=(1-.55f*rush*openSpace)*(1-.42f*moving*openSpace);
+            }
         }
 
-        Vec Shift(Vec shaft,bool lower,Vec palm) const
+        Vec Shift(Vec shaft,bool lower,const Frame& hand) const
         {
             if (lower) return shaft*(-.0075f*Seat);
             // Come around the outside of the throat. Project the palm
             // direction onto the grip plane, letting the arc diminish
             // smoothly when the wrist turns edge-on.
-            const Vec away=shaft*palm.Dot(shaft)-palm;
-            return shaft*(.0042f*Seat)+Settle+away*Lift-palm.Cross(shaft)*Arc;
+            const Vec away=shaft*hand.front.Dot(shaft)-hand.front;
+            const Vec shift=shaft*(.0042f*Seat)+Settle+away*Lift-hand.front.Cross(shaft)*Arc;
+            // The elbow has already started opening on release. A long
+            // pull back toward the shaft can fold the palm across the
+            // wrist. Ease out of the guide along its existing arc.
+            const float draw=-shift.Dot(hand.right);
+            constexpr float free=.026f,room=.023f;
+            const float travel=draw>free ? (free+room*std::tanh((draw-free)/room))/draw : 1.f;
+            return shift*(travel*Reach);
         }
     };
 

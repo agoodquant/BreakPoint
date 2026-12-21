@@ -27,7 +27,11 @@ Press **F** or click **Racket** to include the ball and the full racket
 at contact. Press **F** again for the face. Scroll to zoom or press
 **Home** to reset the view.
 
-![Nico Vale serving and Pau Rios returning before and after the facial animation update](Unreal/Docs/Finalists.jpg)
+| Nico Vale serving | Pau Rios returning |
+| --- | --- |
+| ![Vale looks up under the brim of his cap](Unreal/Docs/ValeServe.png) | ![Rios watches the ball on his backhand](Unreal/Docs/RiosReturn.png) |
+
+Both frames come from the Windows game at 1920 × 1080. [Earlier close-ups](Unreal/Docs/Finalists.jpg) show how the facial animation has changed.
 
 Press **Enter** for a match. Move with **W A S D**. Hold **H** to drive,
 **J** for topspin, **K** for a drop shot, **L** to lob or **I** for slice.

@@ -1032,6 +1032,8 @@ void AHarbourGameMode::Present(float DeltaSeconds,const Harbour::Moment* Exposur
     const float PanRate=(Tennis.History.Active() || Studio) ? 18.f : Subject==INDEX_NONE ? 4.2f : 10.f;
     FVector Eye=(DeltaSeconds>0 && !Cut && !Baseline && !Follow) ?
         FMath::VInterpTo(TV->GetActorLocation(),Origin,DeltaSeconds,PanRate) : Origin;
+    if (TightReaction)
+        TV->NearPlaneCm=100.f*Harbour::ReactionLens::PortraitNear(float(FVector::Dist(Eye,Focus)*.01));
     if (FrameFirst || HeadFirst)
         DrawPlayers(Eye,(Focus-Eye).GetSafeNormal(),ScreenAngle(Fov),HeadFirst ? 1-Subject : INDEX_NONE);
     if (SideLight) BounceLight(Subject);

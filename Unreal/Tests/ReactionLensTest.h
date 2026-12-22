@@ -47,6 +47,17 @@ void CheckCourtsidePortrait(const Rig& rig)
         const auto shot=camera.Portrait(p,side,head,front,Dt,cut);
         const HarbourTest::CourtProjection project({shot.Eye,shot.Focus,shot.Fov});
         const auto eyes=project(head+front*.089f);
+        const float nearPlane=ReactionLens::PortraitNear((shot.Focus-shot.Eye).Length());
+        Check(eyes.z>nearPlane+1.75f && eyes.z<nearPlane+2.55f,
+              "keep the eyes close to the start of the shadow map");
+        const auto depth=[&](Vec point)
+        {
+            return project(Vec{p.X,0,p.Z}+world(point)*p.Scale()).z;
+        };
+        for (int joint=0;joint<=16;++joint)
+            Check(depth(pose.joint[joint])>nearPlane+.15f,"leave space for the moving player");
+        const Vec tip=pose.StringCentre()+pose.bone[16].up*RacketGeometry::HalfLength;
+        Check(depth(tip)>nearPlane+.15f,"keep the racket inside the reaction shot");
         Check(eyes.z>3.6f && eyes.x>.26f && eyes.x<.74f && eyes.y>.24f && eyes.y<.54f,
               "track the visible eyes through a change of direction");
         Check(std::abs(shot.Eye.x)<10.251f && std::abs(shot.Eye.z)<17.601f &&

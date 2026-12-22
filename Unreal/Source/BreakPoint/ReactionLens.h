@@ -13,6 +13,14 @@ class ReactionLens
     float Side=1;
     int Last=-1;
 public:
+    // Start the close reaction just ahead of the longest reach. This
+    // keeps the face in the first sun shadow cascade throughout the
+    // walk, including under the visor. Distances here are in metres.
+    static constexpr float PortraitNear(float focusDistance)
+    {
+        return std::max(.10f,focusDistance-2.15f);
+    }
+
     // Pick a fixed lens position for the close reaction. Split the
     // impending turn, allowing for the angle lost as the player walks
     // towards the baseline. With a short shuffle favour the free arm.

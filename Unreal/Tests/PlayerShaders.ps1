@@ -49,6 +49,7 @@ $Signatures=[ordered]@{
     PalmShade='3 Wool World Centre Held Pad0 Pad1 Pad2 Pad3 Pad4 Pad5 Pad6 Pad7 Pad8 Pad9 Pad10 Pad11'
     SkinMotion='4 Coord Press PressHeat Lift LiftHeat Act Raised Pull Blow'
     Sweat='3 Coord Effort LeftDrop LeftTrail RightDrop RightTrail'
+    TearFilm='2 EyeUV Rim'
     Terry='3 Coord Spoke Moisture'
     TourFolds='4 Coord Act Raised'
 }

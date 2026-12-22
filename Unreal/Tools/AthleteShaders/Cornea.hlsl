@@ -84,8 +84,31 @@ float limit=Visor.x+lateral*(Visor.y+lateral*Visor.z);
 float altitude=localRay.z-limit;
 float feather=clamp(.62*fwidth(altitude),.041,.24);
 float shade=smoothstep(-feather,feather,altitude);
-float skyLight=(reflected+canopy+bounce)*(1.-.94*shade);
-float surface=(skyLight+.121*stripe+.028*fresnel)*clear;
+// Each wall has seven banks of two rows of lamps. Intersect the
+// reflection with the actual end and side planes (Stadium.cpp, cm).
+// A bank narrows to a few pixels across the court. Average its height
+// and width separately, including its loss of brightness at long range.
+float2 wallSign=sign(ray.xy);
+float2 depth=(float2(2262.,1562.)-wallSign*Position.xy)/max(abs(ray.xy),.11);
+float2 along=Position.yx+depth*ray.yx;
+float2 up=Position.z+depth*ray.z;
+float2 spacing=abs(along-490.*clamp(round(along/490.),-3.,3.));
+float2 spread=clamp(.56*fwidth(along),12.,625.);
+float2 footprint=clamp(.54*fwidth(up),11.,545.);
+float2 row=1.-smoothstep(abs(22.-footprint),22.+footprint,abs(up-1010.));
+float2 bulbs=1.-smoothstep(abs(142.-spread),142.+spread,spacing);
+float2 bank=row*bulbs*min(1.,22./footprint)*min(1.,142./spread);
+float lights=max(bank.x,bank.y);
+// The opposite scoreboard sits below the roofline, so its small glint
+// can remain visible when the visor shades the upper part of the eye.
+float signX=abs(along.x*wallSign.x+812.);
+float board=(1.-smoothstep(abs(72.-spread.x),72.+spread.x,signX))*min(1.,72./spread.x);
+board*=(1.-smoothstep(abs(35.-footprint.x),35.+footprint.x,abs(up.x-150.)))*min(1.,35./footprint.x);
+float skyLight=(.79*reflected+canopy+1.62*bounce+.84*lights+.23*board)*(1.-.957*shade);
+// White paint reflects a fraction of the sky. At normal incidence
+// keep its image faint, even when the entire baseline is visible.
+float paintLight=(.031+.042*fresnel)*stripe;
+float surface=(skyLight+paintLight+.028*fresnel)*clear;
 // A little reflected clay and a warmer inner corner.
 float low=smoothstep(.12,.51,-ray.z)*(1.-smoothstep(.72,1.,-ray.z));
 body+=float3(.0054,.0021,.00094)*low*lash*rim*bevel;
@@ -97,7 +120,7 @@ body+=float3(.018,.0034,.0029)*inner*rim;
 float dy=clamp(fwidth(lower),.022,.198);
 float meniscus=1.-smoothstep(.008,.034+.48*dy,abs(lower-.044));
 float sweep=1.-smoothstep(.102,.565,abs(side+.34*azimuth+.129));
-float sparkle=.042+.204*sweep*(.47+.53*opening)+.088*bay;
+float sparkle=.069+.244*sweep*(.47+.53*opening)+.099*bay;
 float tear=meniscus*sparkle*(.058/(.058+dy))*smoothstep(.052,.152,upper);
 tear+=inner*.033*(1.-smoothstep(.019,.089,abs(upper-.116)));
 return float4(body,(surface+tear)*bevel*coverage);

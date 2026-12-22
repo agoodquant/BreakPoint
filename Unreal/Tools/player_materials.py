@@ -474,7 +474,8 @@ def make_eyes():
     pin(pupil, radial, 'UVs')
     pin(sclera, iris, 'Sclera')
     pin(radial, iris, 'IrisMap')
-    pin(node(ue.MaterialExpressionVertexColor, -1420, 1740), iris, 'Rim')
+    rim = node(ue.MaterialExpressionVertexColor, -1420, 1740)
+    pin(rim, iris, 'Rim')
     pin(bed, iris, 'EyeUV')
     pin(tone, iris, 'Pigment')
     pin(radius, iris, 'Aperture')
@@ -501,10 +502,19 @@ def make_eyes():
         raise RuntimeError('Cannot set wet eye colour')
     if not edit.connect_material_property(bounce, '', ue.MaterialProperty.MP_EMISSIVE_COLOR):
         raise RuntimeError('Cannot set cornea reflections')
-    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 210, r=.313),
-                                   '', ue.MaterialProperty.MP_ROUGHNESS)
-    edit.connect_material_property(node(ue.MaterialExpressionConstant, -250, 300, r=.175),
-                                   '', ue.MaterialProperty.MP_SPECULAR)
+    # Let the same sun and fill that move over the cheeks catch the wet
+    # cornea. Use the surface UV, before refraction into the iris plane.
+    finish = node(ue.MaterialExpressionCustom, -791, 279, description='Tear film',
+                  inputs=rig_inputs(('EyeUV', 'Rim')), output_type=ue.CustomMaterialOutputType.CMOT_FLOAT2,
+                  code=programme('TearFilm'))
+    pin(uv, finish, 'EyeUV')
+    pin(rim, finish, 'Rim')
+    for index, prop in enumerate((ue.MaterialProperty.MP_ROUGHNESS, ue.MaterialProperty.MP_SPECULAR)):
+        channel = node(ue.MaterialExpressionComponentMask, -324, 233+178*index,
+                       r=index == 0, g=index == 1, b=False, a=False)
+        pin(finish, channel, 'Input')
+        if not edit.connect_material_property(channel, '', prop):
+            raise RuntimeError('Cannot set tear film ' + str(prop))
     if not assets.save_loaded_asset(mat, False):
         raise RuntimeError('Cannot save eye material')
 

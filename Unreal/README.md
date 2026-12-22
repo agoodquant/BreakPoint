@@ -226,7 +226,9 @@ release the ball, then follow his eyes under the cap as he tracks the toss.
 As he extends, look at the muscles between the jaw and the collar. Watch
 how they relax as he lowers his chin. On Rios’s backhand, watch the upper
 hand tighten around the grip and the shadow of his arm cross his shirt.
-On a forehand, step past contact to see his eyes lead the head out of the turn.
+On a forehand, step past contact to see his eyes lead his head out of the turn.
+His free hand opens across his chest, index finger first. Compare that
+with the way he keeps both hands on the racket through a backhand.
 Use **F5** to clear the panels and **N** to hold contact.
 Press **F** or click **Racket** to fit the head, arm, racket and ball
 in one shot. Press **F** again for the face. Both views use the same
@@ -353,6 +355,12 @@ the two preparation scripts. Close the editor while generating content.
 A full player bake prepares the roster, clothing, body meshes, hair and
 grandstand. `-PairOnly` is for rapid character iteration and skips assets
 required for a release. Inputs stay local to this PC.
+
+If you have all twelve `Saved/Players/*.limbs` files from an earlier build,
+run `python Tools/fit_limbs.py` with NumPy installed to update the hands.
+A full `PreparePlayers.ps1` run already includes this step. The BPS3 skin
+format adds four weights per guide hand vertex for independent finger
+movement. Older BPS2 files still load with the original shared curl.
 
 The player workshop samples facial controls from the installed MetaHuman
 DNA using the editor's RigLogic module. Blender fits the resulting
@@ -560,10 +568,11 @@ The fit study checks the clothes and equipment through the swing.
 | Swing measurements and replay | RacketTrack.h, PlayerSpace.h, HandLens.h, ReplayStroke.h, StrokeReview.cpp |
 | Character presentation | HarbourFace.cpp, HarbourExpression.cpp, FittedStrands.cpp, CourtBody.h, MatchKit.h |
 | Facial performance | FinalistBake.cpp, Tools/fit_actions.py, FinalistRig.cpp, StrokeExpression.h, StrokeBreath.h |
+| Response to contact | ContactLoad.h, ImpactReaction.h, MuscleLoad.h |
 | Gaze and neck | PlayerFocus.h, ContactGaze.h, JawClearance.h, HarbourNeck.cpp, NeckMuscle.h |
 | Skin, eyelids and mouth | CourtBrows.cpp, CourtLids.cpp, MouthLight.h, SkinMoisture.h, Tools/AthleteShaders |
-| Hands and wrists | FingerArc.h, GripPose.h, TossGrip.h, PalmLight.h, WristTurn.h, WristFit.h |
-| Upper body and player replay | MuscleLoad.h, MuscleShape.h, SurfaceDirection.h, ShoulderDrape.h, CloseUpLens.h |
+| Hands and wrists | FingerArc.h, FreeFingers.h, GripPose.h, TossGrip.h, PalmLight.h, WristTurn.h, WristFit.h |
+| Upper body and player replay | MuscleShape.h, SurfaceDirection.h, ShoulderDrape.h, CloseUpLens.h |
 | Venues and crowd | Stadium.cpp, VenueDesign.cpp, Grandstand.cpp, StandCast.cpp |
 | Court audio | StringImpact.h, StrokeSound.h, ContactAudio.h, MatchMix.h, CourtAcoustics.h, MatchSamples.h |
 | Broadcast | Opening.cpp, CameraSpring.h, BaselineLens.h, CourtsideLens.h, MatchLive.cpp, PointHighlight.h, ShotMap.cpp |

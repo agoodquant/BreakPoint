@@ -49,12 +49,19 @@ you can see what the rest of the body is doing.
 
 The ball draws the eyes ahead of the head. At contact the gaze holds
 briefly while the shoulders turn under the chin. Watch the upper lids
-lower on a low return. On a toss they follow the eyes up instead.
+lower on a low return. On a toss they follow the eyes up. The little
+reflections of the stadium lights slide under the lids when he blinks.
+
+On the tenth shot of the opening point, press **N** and step forward
+through Rios's forehand. Watch his free hand open across his chest. His
+index finger extends while the little finger stays curled. Press **F**
+to see how the free arm balances the racket as it comes around.
 
 Compare shots 14 and 16 from the same replay. Both are Rios backhands.
-On the drive, he braces his forearms and exhales as his shoulders turn.
-On the drop shot, watch his eyes lift from the low contact. He blinks
-as he picks up the flight of the ball.
+The replay uses the recorded change in ball velocity, pace and spin to
+time the response in his forearms, chest and face. On the drive he
+braces both forearms and exhales with his jaw open. On the drop shot
+his lips draw closer together as his eyes lift from the low contact.
 
 Leave **F9** running through the end of the first point to see the
 reaction at match speed. The replay returns from the overhead to Vale

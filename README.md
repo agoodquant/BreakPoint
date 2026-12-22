@@ -24,8 +24,9 @@ then **Q**. Press **F5** to hide the controls or **N** to freeze contact.
 During a match, **R** opens the last point. Press **Q** to frame the
 hitter, **N** for the next hit or **G** to loop a stroke.
 Press **F** or click **Racket** to include the ball and the full racket
-at contact. Press **F** again for the face. Scroll to zoom or press
-**Home** to reset the view.
+at contact. Press **F** again for the face. **H** switches to the hands
+in a close-up. Press **H** again to return to your previous angle.
+Scroll to zoom or press **Home** to reset the view.
 
 | Nico Vale serving | Pau Rios returning |
 | --- | --- |
@@ -43,8 +44,9 @@ singles, an eight-player cup and eight training drills. Matches use a
 120 Hz ball and footwork simulation, a contact-driven animation rig and
 an interactive stroke viewer, automatic highlights, replay controls,
 bounce inspection and a shot map. Press **F3** for player selection or
-**F4** to step through a stroke from five camera angles. Press **T** in
-the viewer to trace the hand and strings. The overhead diagram shows
+**F4** to step through a stroke. Press **C** to cycle through four views
+of the whole swing or **Q** for a close-up. Press **T** to trace the hand
+and strings. The overhead diagram shows
 the shoulders in green and hips in blue. Press **N** to freeze contact.
 Press **B** for two shots by the same athlete or **Tab** to compare
 the players in your lineup at the same instant in their swings.

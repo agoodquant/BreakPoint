@@ -21,14 +21,22 @@ $Flags=@('-game','-BreakPointRoster','-PortraitsOnly','-d3d11','-windowed','-Res
     '-nosplash','-NoZenAutoLaunch','-NoAnalytics','-NoSteam','-corelimit=4',
     '-ddc=HarbourLocal',"-LocalDataCachePath=$Root\DerivedDataCache",
     '-ShaderWorkingDir=Intermediate/Shaders/Working',"-AbsLog=$Log")
-$Started=[datetime]::UtcNow.AddSeconds(-2)
-& $Editor "$Root\BreakPoint.uproject" @Flags
-if ($LASTEXITCODE -or !(Test-Path -LiteralPath $Log) -or
-    !(Select-String -LiteralPath $Log -Pattern 'BREAKPOINT_ROSTER PASS 12 athletes' -Quiet)) {
-    throw "The portrait capture did not finish. Check $Log"
+for ($Attempt=1; $Attempt -le 2; ++$Attempt) {
+    $Started=[datetime]::UtcNow.AddSeconds(-2)
+    & $Editor "$Root\BreakPoint.uproject" @Flags
+    if ($LASTEXITCODE -or !(Test-Path -LiteralPath $Log) -or
+        !(Select-String -LiteralPath $Log -Pattern 'BREAKPOINT_ROSTER PASS 12 athletes' -Quiet)) {
+        throw "The portrait capture did not finish. Check $Log"
+    }
+    foreach ($Id in 0..11) {
+        $Path=Join-Path $Root ('Saved\HarbourPlayer{0:D2}.png' -f $Id)
+        if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Started) {throw "Stale portrait $Path"}
+    }
+    try {
+        & "$PSScriptRoot\BuildPortraits.ps1" -GameRoot $Root
+        break
+    } catch [IO.InvalidDataException] {
+        if ($Attempt -eq 2) {throw}
+        Write-Warning "$($_.Exception.Message) Retrying the portrait pass with the materials cached."
+    }
 }
-foreach ($Id in 0..11) {
-    $Path=Join-Path $Root ('Saved\HarbourPlayer{0:D2}.png' -f $Id)
-    if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Started) {throw "Stale portrait $Path"}
-}
-& "$PSScriptRoot\BuildPortraits.ps1" -GameRoot $Root

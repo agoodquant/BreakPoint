@@ -33,6 +33,23 @@ try {
                 [single](470*$Scale),[single](357*$Scale),[Drawing.GraphicsUnit]::Pixel)
         } finally {$Frame.Dispose()}
     }
+    # The first frame on a cold shader cache can show the stadium
+    # before the portrait backdrop appears. Compare both clear corners
+    # with the other eleven cards before replacing the previous atlas.
+    $Painter.Flush()
+    foreach ($X in @(12,($Width-13))) {
+        $Colors=foreach ($Id in 0..11) {
+            $Atlas.GetPixel(($Id%4)*$Width+$X,[int][math]::Floor($Id/4)*$Height+12)
+        }
+        $Middle=($Colors | Sort-Object G)[6]
+        foreach ($Id in 0..11) {
+            $C=$Colors[$Id]
+            if (($C.B-$C.R) -lt 18 -or [math]::Abs($C.R-$Middle.R) -gt 12 -or
+                [math]::Abs($C.G-$Middle.G) -gt 12 -or [math]::Abs($C.B-$Middle.B) -gt 12) {
+                throw [IO.InvalidDataException]::new("Unexpected backdrop on roster portrait $Id.")
+            }
+        }
+    }
     $File=Join-Path $Players 'Tour.portraits'
     $Atlas.Save($File,[Drawing.Imaging.ImageFormat]::Png)
     Write-Output "Twelve athlete cards saved in $File"

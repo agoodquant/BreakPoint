@@ -235,6 +235,24 @@ template<class Fabric> void CheckKit(const Rig& rig)
             Check(std::isfinite(length) && std::isfinite(a.Normal.Length()),"finite animated fabric");
             largest=std::max(largest,length);
         }
+        if constexpr (Fabric::Close || Fabric::Track)
+        {
+            const auto& spine=pose.bone[1];
+            for (int i=0;i<Fabric::Around;++i)
+            {
+                const float q=2*Pi*i/Fabric::Around;
+                const Vec outward=spine.right*std::cos(q)+spine.front*std::sin(q);
+                const auto& lip=kit.Vertices[Fabric::Torso(i,Fabric::NeckEdge)];
+                const auto& fold=kit.Vertices[Fabric::Torso(i,Fabric::NeckEdge+1)];
+                const auto& inside=kit.Vertices[Fabric::Torso(i,Fabric::Rows-1)];
+                Check((lip.Position-fold.Position).Dot(spine.up)>.006f &&
+                      (fold.Position-inside.Position).Dot(spine.up)>.009f &&
+                      (lip.Position-inside.Position).Dot(outward)>.012f &&
+                      fold.Normal.Dot(outward)<-.45f && inside.Normal.Dot(outward)<-.32f &&
+                      inside.Color.Length()<lip.Color.Length(),
+                      "lining faces into the neck opening and darkens below the rim");
+            }
+        }
         for (int side:{-1,1})
         {
             const int leg=side<0?4:7;

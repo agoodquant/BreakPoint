@@ -53,7 +53,8 @@ template<KitDetail Detail> struct PlayerKit
     static constexpr int Around=Close?96:Track?56:36, Arc=Close?11:Track?6:4;
     static constexpr int Underarm=Close?35:Track?21:14, Shoulder=Close?55:Track?34:23;
     static constexpr int Loop=4*Arc+2*(Shoulder-Underarm);
-    static constexpr int Rows=Shoulder+13;
+    static constexpr int NeckEdge=Shoulder+12;
+    static constexpr int Rows=NeckEdge+1+(Close || Track ? 2 : 0);
     static constexpr int SleeveRows=Close?23:Track?13:9;
     static constexpr int ShirtCount=Rows*Around+2*Loop*SleeveRows;
     static constexpr int LegLoop=Close?64:Track?40:28, LegRows=Close?27:Track?16:11;
@@ -303,7 +304,7 @@ template<KitDetail Detail> struct PlayerKit
             const Vec lag=Mix(motion.Offset(ClothMotion::LeftHem),motion.Offset(ClothMotion::RightHem),.5f+.5f*x);
             const float slack=lag.y+.52f*lag.Dot(hips.front)*z+.43f*lag.Dot(hips.right)*x;
             const auto tensionLine=ShirtTension::Chest(shoulderPanel,x,z,twist,slack);
-            for (int j=0;j<Rows;++j)
+            for (int j=0;j<=NeckEdge;++j)
             {
                 const int band=std::min(j,Shoulder);
                 const float h=heights[band];
@@ -376,6 +377,19 @@ template<KitDetail Detail> struct PlayerKit
             }
             if constexpr (Close || Track)
             {
+                // Turn the binding down and under the collar. During a
+                // high toss the camera can see inside the back of the shirt.
+                const auto& lip=Vertices[Torso(i,NeckEdge)];
+                const Vec radial=spine.right*x+spine.front*z;
+                auto facing=[&](int row,float drop,float inset,float light)
+                {
+                    const int index=Torso(i,NeckEdge+row);
+                    const Vec p=lip.Position-spine.up*drop-radial*inset;
+                    Vertices[index]={p,{},base*light,lip.U,lip.V+.056f*row};
+                    if constexpr (Close) if (fittedNeck) Tension[index]=tensionLine;
+                };
+                facing(1,.0065f,.0017f,.084f);
+                facing(2,.0165f,.0135f,.038f);
                 if (fittedNeck)
                 {
                     // Both anchors are in this column. Adjacent strips

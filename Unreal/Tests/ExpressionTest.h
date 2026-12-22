@@ -1,4 +1,5 @@
 #pragma once
+#include "ImpactReactionTest.h"
 
 void CheckLipLight()
 {
@@ -139,6 +140,10 @@ void CheckLidPursuit()
             Check(lid+pitch>-.039f && lid+pitch<.17f,"the upper lid follows a fast rising gaze");
         }
         Check(lid>.279f,"the lid clears the iris on the high exit");
+        const auto high=ContactGaze::Aperture(player,.14f,-.31f,.152f,true);
+        const auto level=ContactGaze::Aperture(player,.14f,0.f,.152f,true);
+        Check(high.Squint(.21f)<.68f*level.Squint(.21f) && high.Rate(0)>3.f*level.Rate(0) &&
+              high.Squint(.21f)>.08f,"the rising gaze releases some effort squint without staring");
         const auto rest=ContactGaze::Aperture(player,.14f,-.31f,.5f,true);
         const auto off=ContactGaze::Aperture(player,.14f,-.31f,.1f,false);
         player.Feeding=true;
@@ -151,6 +156,11 @@ void CheckLidPursuit()
         const auto serve=ContactGaze::Aperture(player,.10f,.21f,-.062f,true);
         Check(serve.Follow==ContactGaze::TossLids(-.21f,-.062f) && serve.Relax==1.f,
               "keep the calibrated opening on a high toss before contact");
+        const auto crest=ContactGaze::Aperture(player,.36f,-.187f,.05f,true);
+        Check(crest.Follow<=.17001f,"keep the toss opening while the high gaze reverses");
+        const auto drop=ContactGaze::Aperture(player,.09f,.191f,.103f,true);
+        Check(drop.Follow<-.172f && drop.Follow>-.264f && drop.Rise==0,
+              "the lower margin descends on the first downward glance after serving");
     }
 }
 
@@ -230,6 +240,7 @@ void CheckExpressions(const Rig& rig)
     CheckLidPursuit();
     CheckFaceSample();
     CheckCoolingDown(rig);
+    CheckImpactReaction(rig);
     CheckLipLight();
     CheckSkinMoisture();
     CheckShoulderLight();

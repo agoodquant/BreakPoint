@@ -28,9 +28,9 @@ struct MuscleLoad
         const float t=pulse.Time,effort=pulse.Effort;
         const bool fitted=StrokeBreath::Fitted(p.Identity);
         const RecoveryPose rest(p);
+        const StrokeBreath air(p,pulse);
         if (fitted)
         {
-            const StrokeBreath air(p,pulse);
             const auto& recovery=rest.Air;
             const float active=recovery.Activity;
             load.Expansion=air.Expansion()*(1-active)+recovery.Expansion();
@@ -81,9 +81,21 @@ struct MuscleLoad
                 const float pull=share*chop;
                 const float stopArm=share*catchArm;
                 load.Pull[side]=pull+.19f*guide;
-                load.Check[side]=stopArm+.25f*guide;
+                const auto& response=air.Reaction;
+                // First the forearm takes the load. The outside of the
+                // forearm works longer through a brushing motion. Then
+                // the flexors and rear shoulder check the moving racket.
+                const float portion=hitting ? (p.TwoHands() ? .72f : 1.f) : support ? .67f : 0.f;
+                const float arrest=portion*response.Shoulder;
+                const float squeeze=portion*response.Forearm;
+                const float roll=portion*response.Turn;
+                load.Check[side]=std::min(1.f,stopArm+.25f*guide+.18f*arrest);
                 auto& upper=load.Limb[arm];
                 auto& lower=load.Limb[arm+1];
+                upper.Flex+=.218f*arrest;
+                upper.Extend*=1-.146f*arrest;
+                lower.Flex+=.238f*squeeze;
+                lower.Extend=std::min(1.f,lower.Extend+.27f*roll);
                 // Recruit the free arm on the pull, then release it
                 // as the athlete catches breath and drops the fist.
                 const float pump=hitting ? 0.f : rest.Fist*(.306f+.419f*rest.Air.Push+.275f*rest.Snap);
@@ -95,8 +107,8 @@ struct MuscleLoad
                 upper.Shorten=std::clamp(upper.Flex*(.38f+.62f*flex)-.81f*reach*upper.Extend,-1.f,1.f);
                 upper.Flex*=1-.32f*reach*tension;
                 upper.Extend*=1-.21f*flex*stopArm;
-                lower.Grip=std::min(1.f,tight+.194f*stopArm+.13f*pull+.85f*pump);
-                load.Shoulder[side]=std::min(1.f,load.Shoulder[side]+.291f*pull+.234f*stopArm+.32f*pump);
+                lower.Grip=std::min(1.f,tight+.194f*stopArm+.13f*pull+.85f*pump+.21f*squeeze+.138f*roll);
+                load.Shoulder[side]=std::min(1.f,load.Shoulder[side]+.291f*pull+.234f*stopArm+.32f*pump+.172f*arrest);
             }
 
             // A bent knee in the air is not a loaded leg. Follow the

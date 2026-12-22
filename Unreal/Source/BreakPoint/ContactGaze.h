@@ -83,6 +83,9 @@ struct ContactGaze
     struct LidAim
     {
         float Follow,Speed,Relax;
+        float Rise{};
+        float Squint(float effort) const {return effort*Relax*(1-.34f*Rise);}
+        float Rate(float fixation) const {return 10.f+12.f*fixation+54.f*Rise;}
     };
 
     // As the gaze leaves the strings it can rise through the entire
@@ -96,15 +99,28 @@ struct ContactGaze
         if (!tracking || p.Feeding || p.Motion<0) return {rest,19.f,1.f};
         // Let the high toss settle before switching to pursuit. Both eyes
         // can pass the horizon in a single frame on an isolated serve seek.
-        const float pickUp=serve ? Ease(.037f,.092f,seconds) : Ease(-.50f,-.184f,seconds);
+        const float pickUp=serve ? Ease(.016f,.102f,seconds) : Ease(-.50f,-.184f,seconds);
         const float live=pickUp*(1-Ease(.263f,.483f,seconds));
         // The two fitted eyes have different neutral lid heights.
         const float lifted=p.Identity==7 ? .092f : .051f;
         const float wide=.031f*Ease(.04f,.31f,std::abs(yaw));
         const float release=.02f*Ease(.03f,.115f,seconds)*(1-Ease(.186f,.29f,seconds));
-        const float follow=std::clamp(lifted+wide+release-pitch*(pitch>0 ? .91f : 1.f),-.28f,.326f);
+        // On a serve the skull is still tipped back while the eyes
+        // turn steeply down. Let the lower lid descend with the globe.
+        // When the gaze rises instead, ease out of the effort squint
+        // faster. Neither action can hold an eye open through a blink.
+        const float drop=serve ? .129f*Ease(-.18f,.128f,pitch)*(1-Ease(.105f,.274f,seconds)) : 0.f;
+        // At the top of a toss the margin is already lifted. Hold that
+        // limit until the eyes have started to descend. Otherwise the
+        // first pursuit sample can kick the lid up before it drops.
+        const float limit=serve ? .17f+.156f*Ease(.076f,.156f,seconds) : .326f;
+        const float follow=std::clamp(lifted+wide+release-pitch*(pitch>0 ? .91f : 1.f)-drop,-.28f,limit);
         const float ease=.238f+.10f*Ease(-.239f,.135f,-pitch);
-        return {rest+live*(follow-rest),19.f+103.f*live,1.f-ease*live};
+        const float rise=live*Ease(.073f,.288f,-pitch);
+        // With the neck still extended the descent spans nearly the
+        // entire lid range. Round that turn over a few extra frames.
+        const float speed=19.f+(serve ? 70.f : 103.f)*live;
+        return {rest+live*(follow-rest),speed,1.f-ease*live,rise};
     }
 
     static float Narrow(float effort,float fixation,float pitch)

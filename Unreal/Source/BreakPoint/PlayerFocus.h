@@ -108,6 +108,7 @@ struct PlayerFocus
         const bool fitted=StrokeExpression::Fitted(player.Identity);
         const float phase=fitted && !portrait && player.Cloth.Warm ? player.Cloth.Clock : time;
         const float clock=Clock(phase,player.Identity,away);
+        const float previousTime=SurfaceTime;
         SurfaceTime=fitted && !portrait ? clock : -1.f;
         const float sign=away?-1.f:1.f;
         Vec delta{(ball.x-player.X)*sign*player.Hand,ball.y,(ball.z-player.Z)*sign};
@@ -267,7 +268,7 @@ struct PlayerFocus
             .077f+.087f*player.ReturnLoad+.088f*drive+.054f*after.Win+.047f*player.Effort+.052f*Brace;
         const auto lids=ContactGaze::Aperture(player,EyesX,EyesY,swing,trackingBall);
         const float narrow=fitted && !portrait ? ContactGaze::Narrow(tension,fixation,EyesY) : tension;
-        Squint=move(Squint,narrow*lids.Relax,10.f+12.f*fixation);
+        Squint=move(Squint,lids.Squint(narrow),lids.Rate(fixation));
         LidFollow=move(LidFollow,lids.Follow,lids.Speed);
         const float inhale=.5f+.5f*std::sin(clock*2.31f+.17f*std::sin(.78f*clock));
         const float effort=portrait ? 0.f : player.Effort;
@@ -284,7 +285,10 @@ struct PlayerFocus
         if (fitted && !portrait)
             Perspiration=std::clamp(.188f+player.Fatigue*1.32f+.42f*effort,.188f,1.f);
         pose.bone[3]=head;
+        const auto prior=Actions;
         Actions.Sample(player,pose,after,phase,portrait,Composure);
+        if (Initialized && previousTime>=0 && SurfaceTime>=0)
+            Actions.Follow(prior,SurfaceTime-previousTime);
         if (fitted) Actions.Lids(Blink,Squint,LidFollow);
         CheekLag=fitted && !portrait ? player.Tissue.CheekLag(Actions[FaceAction::Clench]) : Vec{};
         Initialized=true;

@@ -10,12 +10,18 @@ namespace Harbour
 struct ContactLoad
 {
     Vec Push{};
+    // Store the launch once, before flight and drag. Both speeds are
+    // metres per second. Surface speed measures the ball turning about its
+    // centre so a heavily brushed shot can carry a slower forward pace.
+    float Speed{},SurfaceSpeed{};
 
     static ContactLoad From(const BallMotion& before,const BallMotion& after,int player,int hand)
     {
         const float side=player ? -1.f : 1.f;
         const Vec delta{(before.Vx-after.Vx)*side*hand,before.Vy-after.Vy,(before.Vz-after.Vz)*side};
-        return {delta*(1.f/std::max(53.f,delta.Length()))};
+        return {delta*(1.f/std::max(53.f,delta.Length())),
+                BallMotion::Length(after.Vx,after.Vy,after.Vz),
+                BallMotion::Radius*BallMotion::Length(after.Wx,after.Wy,after.Wz)};
     }
 
     // The string pocket lasts only a few milliseconds. The head gives

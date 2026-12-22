@@ -240,6 +240,52 @@ def settle_grip(p,n,h,nn,tri,names):
     nf=unit(nn+(surf[weld]-nn)*blend*.29)
     return p+(x[weld]-p)*anchor[weld],nf
 
+def finger_weights(points,names,triangles):
+    """Guide-hand extension about each knuckle, in index-to-little order.
+
+    Keep the fingertips rigid. Ease into the web over actual mesh edges
+    so neighbouring fingers can pass close without sharing their weights.
+    Weld UV splits first and send the same weights to both copies.
+    """
+    sites,weld=np.unique(points,axis=0,return_inverse=True)
+    weld=weld.reshape(-1)
+    faces=weld[triangles]
+    edges=np.column_stack((faces.ravel(),np.roll(faces,1,axis=1).ravel()))
+    a,b=np.unique(np.sort(edges,axis=1),axis=0).T
+    a,b=np.r_[a,b],np.r_[b,a]
+    distances=np.linalg.norm(sites[a]-sites[b],axis=1)
+    links=1./np.maximum(.001,distances)
+    count=len(sites)
+    total=np.maximum(1.,np.bincount(a,links,minlength=count))
+    copies=np.bincount(weld,minlength=count)
+    reach=sites[:,0]
+    lever=ease(.063,.113,reach)
+    tip=ease(.076,.122,reach)
+    weights=[]
+    for digit in ('index','middle','ring','pinky'):
+        joint=np.char.startswith(names,digit+'_0')
+        control=lever*np.bincount(weld,joint.astype(float),minlength=count)/copies
+        for _ in range(36):
+            smooth=np.bincount(a,links*control[b],minlength=count)/total
+            control=smooth+tip*(control-smooth)
+        weights.append(control[weld])
+    # The crease between index and middle travels as one surface.
+    # Blend in the palm's transverse coordinate until the fingers have
+    # separated, then follow each joint all the way to the nail.
+    across=np.clip(.5+10.*(points[:,1]-.036),0.,1.)
+    common=(weights[0]+weights[1])*across
+    shift=(common-weights[0])*(1.-ease(.098,.128,points[:,0]))
+    weights[0]+=shift
+    weights[1]-=shift
+    # Quantize the cumulative weights to leave the rest on the palm.
+    bands=np.cumsum(np.stack(weights,axis=1),axis=1)
+    levels=np.rint(255.*np.clip(bands,0.,1.)).astype(int)
+    result=np.diff(levels,axis=1,prepend=0)
+    assert result.min()>=0 and result.sum(axis=1).max()<=255
+    assert np.all(result.max(axis=0)==255)
+    return result.astype(np.uint8)
+
+
 def bake(slot):
     joints,parts=read_limb(PLAYERS/(slot+'.limbs'))
     skel={name:to_game(p)*.01 for name,p in joints}
@@ -330,11 +376,17 @@ def bake(slot):
     assert len(verts)>3000 and np.isfinite(verts).all()
     assert set(verts[:,21].astype(int))=={4,7,10,11,13,14}
     assert np.min(verts[:,20])>=0 and np.max(verts[:,20])<=1
+    left=verts[:,21]==11
+    remap=np.cumsum(left)-1
+    faces=indices.reshape((-1,3))
+    hand=remap[faces[left[faces].all(axis=1)]]
+    control=finger_weights(verts[left,6:9],names[used][left],hand)
     dest=PLAYERS/(slot+'.skin')
     with dest.open('wb') as out:
-        out.write(struct.pack('<4sii',b'BPS2',len(verts),len(tri)*3))
+        out.write(struct.pack('<4sii',b'BPS3',len(verts),len(tri)*3))
         out.write(verts.astype('<f4').tobytes())
         out.write(indices.astype('<i4').tobytes())
+        out.write(control.tobytes())
     print(slot,len(verts),'vertices,',len(tri),'triangles,',dest.stat().st_size,'bytes')
 
 if __name__=='__main__':

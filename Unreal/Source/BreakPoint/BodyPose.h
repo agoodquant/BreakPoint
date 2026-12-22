@@ -1,5 +1,6 @@
 #pragma once
 #include "GripPose.h"
+#include "FreeFingers.h"
 #include "TossGrip.h"
 #include "WristTurn.h"
 #include "ElbowVolume.h"
@@ -33,6 +34,7 @@ struct BodyPose
     ArmGuide Guides[2];
     ElbowVolume Elbows[2];
     GripPose Fingers[2];
+    FreeFingers Guide;
     WristTurn Wrists[2];
     static constexpr Vec Handle=GripPose::Handle;
     static Vec Perpendicular(Vec v,Vec axis,Vec preferred)
@@ -97,7 +99,7 @@ struct BodyPose
                 // against the ribs as the hitting hand accelerates past.
                 const float release=Ease(-.194f,.035f,player.MotionTime);
                 const float relax=1-Ease(.24f,.798f,player.MotionTime);
-                close+=.377f*(1-clasp)*release*relax*player.Preparation;
+                close+=.308f*(1-clasp)*release*relax*player.Preparation;
             }
         }
         const int slot=int(racket);
@@ -135,6 +137,7 @@ struct BodyPose
             const Vec tip=pose.joint[16]+shaft*RacketGeometry::TrimTop;
             wrist=wrist+fingers.ClearHandle(hand,tip-wrist);
         }
+        if (!racket) Guide.Follow(player,clasp,fingers.Spread);
         if (!racket && (wrist-anchor).Dot(wrist-anchor)>1.e-10f)
             ArmPath::FollowGrip(shoulder,anchor,elbow,wrist);
         fingers.Height=(grip-pose.joint[15]+(wrist-anchor)).Dot(shaft);

@@ -1,4 +1,5 @@
 #pragma once
+#include "FreeFingersTest.h"
 
 // This check also runs on a checkout without the local MetaHuman data.
 void CheckHandMotion()
@@ -52,6 +53,7 @@ void CheckHandMotion()
 void CheckTossGrip(const Rig& rig)
 {
     CheckHandMotion();
+    CheckBalanceHand();
     int players=0,held=0,flight=0;
     float closest=1.f,farthest=0.f,change=0.f;
     for (int id=0;id<TourSize;++id)
@@ -65,6 +67,7 @@ void CheckTossGrip(const Rig& rig)
         Check(skin.Load({bytes.data(),bytes.size()},athlete.Scale()) && skin.Toss.Fitted,
               "fit the hand to the regulation ball");
         ++players;
+        CheckFingerBinding(skin,bytes);
         std::vector<BodyVertex> fingers;
         for (const auto& v:skin.Vertices)
         {

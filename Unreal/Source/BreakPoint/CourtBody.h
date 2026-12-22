@@ -6,7 +6,8 @@
 
 namespace Harbour
 {
-struct BodyVertex
+// The original two-bone record is shared by BPS2 and BPS3.
+struct BodyPoint
 {
     Vec PositionA,NormalA,PositionB,NormalB,Fist,FistNormal;
     float U,V,Weight,Segment;
@@ -18,6 +19,11 @@ struct BodyVertex
             if (!(v.Dot(v)<16)) return false;
         return true;
     }
+};
+
+struct BodyVertex : BodyPoint
+{
+    FingerWeights Extension{};
     void Sample(const BodyPose& pose,Vec& point,Vec& normal) const
     {
         const int j=int(Segment);
@@ -37,6 +43,7 @@ struct BodyVertex
         {
             const auto& grip=pose.Fingers[j==14];
             grip.Curl.Sample(PositionB,Fist,NormalB,FistNormal,local,facing);
+            if (j==11) pose.Guide.Apply(Extension,local,facing);
             grip.Apply(PositionB,local,facing);
         }
         Vec endpoint=b.Point(local),face=b.Normal.Apply(facing);
@@ -268,17 +275,28 @@ struct BodyMesh
 
     bool Load(Reader data,float scale=1.f)
     {
-        static_assert(sizeof(BodyVertex)==88);
+        static_assert(sizeof(BodyPoint)==88 && sizeof(FingerWeights)==4);
+        char tag[4];
+        if (!data.Take(tag)) return false;
+        const bool digits=!std::memcmp(tag,"BPS3",4);
+        if (!digits && std::memcmp(tag,"BPS2",4)) return false;
         int32_t n,m;
-        if (!data.Header("BPS2") || !data.Take(n) || !data.Take(m) || n<3 || n>125000 ||
-            m<3 || m%3 || m>750000 || data.remaining!=n*sizeof(BodyVertex)+m*sizeof(int32_t)) return false;
+        if (!data.Take(n) || !data.Take(m) || n<3 || n>125000 || m<3 || m%3 || m>750000) return false;
+        const size_t base=n*sizeof(BodyPoint)+m*sizeof(int32_t);
+        if (data.remaining<base || data.remaining>base+(digits ? n*sizeof(FingerWeights) : 0)) return false;
         BodyMesh body;
         body.Vertices.resize(n);
         body.Indices.resize(m);
-        for (auto& v:body.Vertices) if (!data.Take(v) || !v.Valid()) return false;
+        for (auto& v:body.Vertices)
+            if (!data.Take(static_cast<BodyPoint&>(v)) || !v.Valid()) return false;
+        for (auto& i:body.Indices) if (!data.Take(i) || i<0 || i>=n) return false;
+        // Only the guide hand has independent finger controls. Keep
+        // them on the vertex so mesh reduction preserves the binding.
+        if (digits) for (auto& v:body.Vertices)
+            if (v.Segment==11 && (!data.Take(v.Extension) || v.Extension.Total()>255)) return false;
+        if (data.remaining) return false;
         for (int arm:{10,13}) body.FitSleeve(arm);
         for (int leg:{4,7}) body.FitLeg(leg);
-        for (auto& i:body.Indices) if (!data.Take(i) || i<0 || i>=n) return false;
         body.Toss.Fit(body.Vertices,scale);
         for (int side:{0,1}) body.Mount[side].Fit(body.Vertices,side);
         body.Arms.Fit(body.Vertices);

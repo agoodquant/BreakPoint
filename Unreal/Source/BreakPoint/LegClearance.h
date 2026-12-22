@@ -31,10 +31,14 @@ struct LegClearance
         return gate*(std::max(0.f,gap)+edge*edge/.172f);
     }
 
-    Vec Racket(Vec grip,Vec shaft,float seconds) const
+    Vec Racket(Vec grip,Vec shaft,float seconds,float preparation) const
     {
-        const float active=Ease(-.285f,-.161f,seconds)*(1-Ease(.298f,.434f,seconds))*
-            Ease(.001f,.04f,std::abs(seconds));
+        // On a late block there is only a tenth of a second to meet the
+        // ball. Start yielding the lateral detour as soon as the arm
+        // accelerates. A full swing can stay wide until the final 40 ms.
+        const float rushed=1-Ease(.26f,.63f,preparation);
+        const float opening=Ease(.001f+.009f*rushed,.04f+.064f*rushed,std::abs(seconds));
+        const float active=Ease(-.285f,-.161f,seconds)*(1-Ease(.298f,.434f,seconds))*opening;
         if (active<=0) return {};
         // Guide the whole racket, including the hoop as it drops.
         // Combine both needs smoothly so the wrist doesn't jerk when

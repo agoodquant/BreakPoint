@@ -477,7 +477,7 @@ struct Pose
             const float room=Ease(.012f,.069f,std::abs(travel));
             const int leg=p.Motion==1 ? 7 : 4;
             const LegClearance path(joint[leg],joint[leg+1],p.Motion==1 ? 1.f : -1.f);
-            const Vec target=desired+path.Racket(desired,axis,travel);
+            const Vec target=desired+path.Racket(desired,axis,travel,p.Preparation);
             const Vec lead=ArmPath::Draw(p.Arms[1],joint[13],target,room);
             const float stride=.147f-.028f*braking;
             joint[15]=ArmPath::Move(p.Arms[1],lead,stride,guard,advance);

@@ -47,12 +47,24 @@ struct SwingRoomTest
             const Vec hand=hip+leg*.29f+Vec{.088f*side,0,0};
             const Vec shaft{0,-1,0};
             const LegClearance zone(hip,hip+leg,side);
-            const Vec shift=zone.Racket(hand,shaft,-.08f);
+            const Vec shift=zone.Racket(hand,shaft,-.08f,1.f);
             Check(shift.x*side>.05f && shift.y>0 &&
                   std::abs(shift.Dot(leg))<.00001f,"draw around the loaded leg");
-            Check(zone.Racket(hand,shaft,0)==Vec{} && zone.Racket(hand,shaft,.5f)==Vec{},
+            Check(zone.Racket(hand,shaft,0,1.f)==Vec{} && zone.Racket(hand,shaft,.5f,1.f)==Vec{},
                   "preserve the exact contact and the recovered ready position");
             Check(zone.FreeHand(hand,hand+shaft*.08f)==Vec{},"never split a locked two-hander");
+            // Use a nearly vertical racket beside a bent knee. At 120 Hz
+            // a late block must unwind the detour over the whole approach.
+            Vec prior=zone.Racket(hand,shaft,-.1f,.23f);
+            Check(prior.Length()>.9f*shift.Length(),"make space before the block");
+            for (int tick=-11;tick<=0;++tick)
+            {
+                const Vec at=zone.Racket(hand,shaft,tick/120.f,.23f);
+                Check((at-prior).Length()<.032f && at.Length()<=prior.Length(),
+                      "return the hand gradually to a jammed contact");
+                prior=at;
+            }
+            Check(prior==Vec{},"late block keeps exact contact");
         }
     }
 };
